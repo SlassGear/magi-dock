@@ -17,7 +17,7 @@ import (
 // Agents asking and telling each other (docs/architecture.md#agent-messages).
 
 const messageUsage = `usage:
-  agent-workbench ask TARGET TEXT [--now] [--wait 10m]
+  agent-workbench ask TARGET TEXT [--wait 10m]
   agent-workbench reply MESSAGE-ID TEXT
   agent-workbench sessions [--all]
 
@@ -28,9 +28,9 @@ sends replies with reply, as often as it needs; each comes back to this
 session as a new message. A receiver that goes idle without ever replying
 has its last reply forwarded, marked automatic. --wait instead waits here
 for the first reply, for a caller with no session, such as a terminal.
-A message waits for the receiver's current turn to end; --now sends it
-into that turn instead (a steer), for what it must see or answer now. A
-receiver waiting for the user's approval still gets it after.
+Messages and replies go into the receiver's current turn (a steer), or
+start one when none runs; a receiver waiting for the user's approval gets
+them after.
 `
 
 func messageCommand(action string, args []string) error {
@@ -46,12 +46,9 @@ func messageCommand(action string, args []string) error {
 	}
 	flags.StringVar(&dataDir, "data-dir", dataDir, "the workbench's data directory")
 	var wait time.Duration
-	var all, now bool
+	var all bool
 	if action == "ask" {
 		flags.DurationVar(&wait, "wait", 0, "wait here for the answer, at most this long")
-	}
-	if action == "ask" {
-		flags.BoolVar(&now, "now", false, "into the receiver's running turn, not after it")
 	}
 	if action == "sessions" {
 		flags.BoolVar(&all, "all", false, "every session, not only the latest 30")
@@ -127,7 +124,7 @@ func messageCommand(action string, args []string) error {
 		return fmt.Errorf(`%s TARGET "message"`, action)
 	}
 	var res workbench.AgentMessageResult
-	req := workbench.AgentMessageRequest{Caller: c.caller, To: rest[0], Text: strings.Join(rest[1:], " "), Now: now}
+	req := workbench.AgentMessageRequest{Caller: c.caller, To: rest[0], Text: strings.Join(rest[1:], " ")}
 	if err := c.call("POST", "messages", req, &res); err != nil {
 		return err
 	}

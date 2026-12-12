@@ -444,10 +444,10 @@ func acceptSteers(t *testing.T, m *Manager, p *fakeProcess, id string) {
 	}()
 }
 
-// A message sent with --now goes into the receiver's running turn and
+// A message goes into the receiver's running turn (no flag needed) and
 // asks it to reply first; that turn's end does not answer it, and the
 // turn's own work is left alone.
-func TestAskNowSteersIntoTheRunningTurn(t *testing.T) {
+func TestMessagesSteerIntoTheRunningTurn(t *testing.T) {
 	m, p, sent, end := messagePair(t)
 	if err := m.Send("codex:nb", "Long task"); err != nil {
 		t.Fatal(err)
@@ -457,12 +457,12 @@ func TestAskNowSteersIntoTheRunningTurn(t *testing.T) {
 	m.mu.Unlock()
 	m.receive("codex:nb", gen, map[string]any{"method": "turn/started", "params": map[string]any{"turn": map[string]any{"id": "t-1"}}})
 	acceptSteers(t, m, p, "codex:nb")
-	res, err := m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Which branch?", Now: true})
+	res, err := m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Which branch?"})
 	if err != nil || res.State != "steered" {
 		t.Fatalf("ask --now: %+v %v", res, err)
 	}
 	id := res.Message.ID
-	if got := steerInputs(m, p, "codex:nb"); len(got) != 1 || !strings.Contains(got[0], "· now]") || !strings.Contains(got[0], "reply first with") || !strings.Contains(got[0], "Which branch?") {
+	if got := steerInputs(m, p, "codex:nb"); len(got) != 1 || !strings.Contains(got[0], "· message "+res.Message.ID+"]") || !strings.Contains(got[0], "in the middle of other work") || !strings.Contains(got[0], "Which branch?") {
 		t.Fatalf("steered %q", got)
 	}
 	if n := len(sent("nb")); n != 1 {
@@ -497,7 +497,7 @@ func TestAskNowSteersIntoTheRunningTurn(t *testing.T) {
 // one in its turn leaves it to the fallback, which says so.
 func TestNowFallsBackAndEnds(t *testing.T) {
 	m, p, sent, end := messagePair(t)
-	res, err := m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Idle?", Now: true})
+	res, err := m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Idle?"})
 	if err != nil || res.State != "sent" || len(sent("nb")) != 1 {
 		t.Fatalf("idle: %+v %v %d", res, err, len(sent("nb")))
 	}
@@ -515,7 +515,7 @@ func TestNowFallsBackAndEnds(t *testing.T) {
 	m.mu.Unlock()
 	m.receive("codex:nb", gen, map[string]any{"method": "turn/started", "params": map[string]any{"turn": map[string]any{"id": "t-2"}}})
 	m.receive("codex:nb", gen, map[string]any{"id": "req-1", "method": "item/commandExecution/requestApproval", "params": map[string]any{"command": "deploy"}})
-	res, err = m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Status?", Now: true})
+	res, err = m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Status?"})
 	if err != nil || res.State != "queued" {
 		t.Fatalf("waiting: %+v %v", res, err)
 	}
@@ -539,7 +539,7 @@ func TestNowFallsBackAndEnds(t *testing.T) {
 	}
 	m.receive("codex:nb", gen, map[string]any{"method": "turn/started", "params": map[string]any{"turn": map[string]any{"id": "t-3"}}})
 	acceptSteers(t, m, p, "codex:nb")
-	res, err = m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Still there?", Now: true})
+	res, err = m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Still there?"})
 	if err != nil || res.State != "steered" {
 		t.Fatalf("ask --now: %+v %v", res, err)
 	}
@@ -614,7 +614,7 @@ func TestNowSteerRacesTheTurnEnd(t *testing.T) {
 
 	turn("First", "t-1")
 	onSteer(m, p, "codex:nb", 0, endedMeanwhile("main"), map[string]any{"result": map[string]any{"turnId": "t-1"}})
-	res, err := m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Which branch?", Now: true})
+	res, err := m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Which branch?"})
 	if err != nil || res.State != "steered" {
 		t.Fatalf("taken: %+v %v", res, err)
 	}
@@ -622,7 +622,7 @@ func TestNowSteerRacesTheTurnEnd(t *testing.T) {
 
 	turn("Second", "t-2")
 	onSteer(m, p, "codex:nb", 1, endedMeanwhile("Unrelated"), map[string]any{"error": map[string]any{"message": "no active turn"}})
-	res, err = m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Status?", Now: true})
+	res, err = m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Status?"})
 	if err != nil || res.State == "steered" {
 		t.Fatalf("refused: %+v %v", res, err)
 	}
@@ -636,7 +636,7 @@ func TestNowSteerRacesTheTurnEnd(t *testing.T) {
 
 	turn("Third", "t-3")
 	acceptSteers(t, m, p, "codex:nb")
-	res, err = m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Alive?", Now: true})
+	res, err = m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Alive?"})
 	if err != nil || res.State != "steered" {
 		t.Fatalf("third: %+v %v", res, err)
 	}
@@ -715,4 +715,30 @@ func TestARestartSendsOnlyTheReplyOnItsWay(t *testing.T) {
 	if v, _ := m.store.message("m-r"); v.Reply != "First.\n\nSecond." {
 		t.Fatalf("record %q", v.Reply)
 	}
+}
+
+// A reply goes into the sender's running turn too, rather than waiting
+// for it to end.
+func TestRepliesSteerIntoTheSendersTurn(t *testing.T) {
+	m, p, sent, _ := messagePair(t)
+	res, _ := m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "codex:nb", Text: "Build status?"})
+	msgWait(t, "message", func() bool { return len(sent("nb")) == 1 })
+	if err := m.Send("codex:na", "Other work"); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	gen := m.find("codex:na").generation
+	m.mu.Unlock()
+	m.receive("codex:na", gen, map[string]any{"method": "turn/started", "params": map[string]any{"turn": map[string]any{"id": "t-a"}}})
+	acceptSteers(t, m, p, "codex:na")
+	if _, err := m.AgentReply("codex:nb", res.Message.ID, "Green."); err != nil {
+		t.Fatal(err)
+	}
+	if got := steerInputs(m, p, "codex:na"); len(got) != 1 || !strings.HasPrefix(got[0], "[Reply from ") || !strings.HasSuffix(got[0], "Green.") {
+		t.Fatalf("steered %q", got)
+	}
+	if n := len(sent("na")); n != 1 {
+		t.Fatalf("a turn was started for the reply: %d", n)
+	}
+	msgWait(t, "delivered", func() bool { v, _ := m.store.message(res.Message.ID); return v.ReplyStatus == "delivered" })
 }

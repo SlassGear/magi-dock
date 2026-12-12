@@ -81,7 +81,7 @@ type AgentMessage struct {
 	Answered string `json:"answered,omitempty"`
 	// Waiting in a queue the user paused (computed, not stored).
 	Held bool `json:"held,omitempty"`
-	// Sent with --now: steered into the receiver's running turn, if one ran.
+	// Older records: sent with --now (every message is steered now).
 	Now bool `json:"now,omitempty"`
 	// Until it replies, the receiver's last reply of its latest turn, and
 	// how that turn ended when it did not end well: what the fallback
@@ -165,15 +165,14 @@ type AgentMessageRequest struct {
 	Caller string `json:"caller"`
 	To     string `json:"to"`
 	Text   string `json:"text"`
-	// Now: into the receiver's running turn (a steer) rather than after it.
-	Now bool `json:"now,omitempty"`
 }
 
 // AgentMessageResult says where a message went and how far it got.
 type AgentMessageResult struct {
 	Message AgentMessage `json:"message"`
-	// sent | steered (into the running turn) | queued | held (in a queue
-	// the user paused)
+	// sent | steered (into the running turn) | queued (the turn waits for
+	// the user, or the engine refused the steer) | held (in a queue the
+	// user paused)
 	State string `json:"state"`
 	Ahead int    `json:"ahead,omitempty"`
 }
@@ -189,7 +188,7 @@ func (m *Manager) AgentAsk(req AgentMessageRequest) (AgentMessageResult, error) 
 		return AgentMessageResult{}, fmt.Errorf("the message: at most %d bytes", agentMessageMax)
 	}
 	from, fromOK := m.callerSession(req.Caller)
-	v := AgentMessage{ID: "m-" + token()[:8], Kind: "ask", Text: text, Created: time.Now().UTC().Format(time.RFC3339Nano), Now: req.Now}
+	v := AgentMessage{ID: "m-" + token()[:8], Kind: "ask", Text: text, Created: time.Now().UTC().Format(time.RFC3339Nano)}
 	v.FromLabel = "a terminal"
 	if dir, ok := strings.CutPrefix(req.Caller, backgroundCaller); ok {
 		// A background run: no session to answer to; ask --wait takes the
@@ -346,38 +345,16 @@ func messageHeader(v AgentMessage) string {
 	label := strings.ReplaceAll(strings.ReplaceAll(v.FromLabel, "]", ")"), "\n", " ")
 	head := agentMessagePrefix + label + " · message " + v.ID
 	reply := "\"$AGENT_WORKBENCH_BIN\" reply " + v.ID + " \"…\""
-	note := "(Workbench: the sender is waiting for your reply. Send it with " + reply + ": the text of your turn does not reach the sender. Reply as often as you need (for example progress first, then the result), and always send the final result when you are done. If you finish without ever replying, your last reply is forwarded to the sender, marked as automatic.)"
-	if v.Now {
-		head += " · now"
-		note = "(Workbench: the sender needs this now, so it may reach you in the middle of other work: reply first with " + reply + ", then carry on with what you were doing. The text of your turn does not reach the sender. Reply as often as you need, and always send the final result when you are done. If you finish without ever replying, your last reply is forwarded to the sender, marked as automatic.)"
-	}
+	note := "(Workbench: the sender is waiting for your reply. This may reach you in the middle of other work: take it into account, reply with " + reply + " (the text of your turn does not reach the sender), and carry on with what you were doing. Reply as often as you need (for example progress first, then the result), and always send the final result when you are done. If you finish without ever replying, your last reply is forwarded to the sender, marked as automatic.)"
 	return head + "]\n\n" + v.Text + "\n\n" + note
 }
 
+// deliverMessage steers the message into the receiver's running turn (a
+// new turn when none runs); an assistant without an ongoing conversation
+// gets it in a new session.
 func (m *Manager) deliverMessage(v AgentMessage, t messageTarget) (AgentMessageResult, error) {
 	text := messageHeader(v)
-	var sid string
-	var queued, steered bool
-	var err error
-	if v.Now && t.dir != "" {
-		// An assistant's ongoing conversation takes it as a session would.
-		if cur := m.assistantTopicNow(t.dir); cur != "" {
-			t = messageTarget{session: cur, label: t.label}
-		}
-	}
-	if v.Now && t.session != "" {
-		sid = t.session
-		var res SteerResult
-		res, err = m.steerWith(sid, text, nil, msgTag+v.ID)
-		queued, steered = res.Queued, res.Steered
-	} else if t.dir != "" {
-		var s Session
-		s, queued, err = m.AssistantMessage(t.dir, text, nil, msgTag+v.ID)
-		sid = s.ID
-	} else {
-		sid = t.session
-		queued, err = m.enqueue(sid, text, nil, msgTag+v.ID)
-	}
+	sid, queued, steered, err := m.steerTagged(t, text, msgTag+v.ID)
 	if err != nil && sid == "" {
 		m.updateMessage(v.ID, func(x *AgentMessage) { x.Status = "undeliverable" })
 		return AgentMessageResult{}, err
@@ -707,7 +684,28 @@ func replyText(v AgentMessage, from, answer string, auto bool) string {
 	return head + "]\n\n" + answer
 }
 
-// deliverReply hands one reply (text, as replyText made it) to the sender.
+// steerTagged steers a tagged message into a session's running turn, or
+// an assistant's ongoing conversation's; a new turn takes it when none
+// runs, the queue while the turn waits for the user or the engine refuses
+// the steer, and a new session an assistant without an ongoing
+// conversation.
+func (m *Manager) steerTagged(t messageTarget, text, tag string) (sid string, queued, steered bool, err error) {
+	if t.dir != "" {
+		if cur := m.assistantTopicNow(t.dir); cur != "" {
+			t = messageTarget{session: cur, label: t.label}
+		}
+	}
+	if t.session == "" {
+		var s Session
+		s, queued, err = m.AssistantMessage(t.dir, text, nil, tag)
+		return s.ID, queued, false, err
+	}
+	res, err := m.steerWith(t.session, text, nil, tag)
+	return t.session, res.Queued, res.Steered, err
+}
+
+// deliverReply hands one reply (text, as replyText made it) to the sender,
+// steered into its running turn as a message is.
 func (m *Manager) deliverReply(v AgentMessage, text string) (AgentMessage, error) {
 	replyTo, replyStatus := "", "undeliverable"
 	if v.From != "" {
@@ -715,7 +713,7 @@ func (m *Manager) deliverReply(v AgentMessage, text string) (AgentMessage, error
 		var deliverErr error
 		switch {
 		case dest != "":
-			_, deliverErr = m.enqueue(dest, text, nil, repTag+v.ID)
+			_, _, _, deliverErr = m.steerTagged(messageTarget{session: dest}, text, repTag+v.ID)
 			replyTo = dest
 		case dir != "":
 			// Another topic than the one that asked: with the question.
@@ -723,9 +721,7 @@ func (m *Manager) deliverReply(v AgentMessage, text string) (AgentMessage, error
 			if len(q) > 300 {
 				q = append(q[:300], '…')
 			}
-			var s Session
-			s, _, deliverErr = m.AssistantMessage(dir, text+"\n\n(Workbench: it answers what "+shortID(v.From)+" asked: \""+string(q)+"\")", nil, repTag+v.ID)
-			replyTo = s.ID
+			replyTo, _, _, deliverErr = m.steerTagged(messageTarget{dir: dir}, text+"\n\n(Workbench: it answers what "+shortID(v.From)+" asked: \""+string(q)+"\")", repTag+v.ID)
 		default:
 			deliverErr = errors.New("its session is gone")
 		}

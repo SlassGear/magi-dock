@@ -94,7 +94,7 @@ func TestTheMailboxStandsInForTheNetwork(t *testing.T) {
 	}
 }
 
-// --now asks for the receiver's running turn; the command says it went in.
+// A message goes into the receiver's running turn; the command says so.
 func TestNowSendsIntoTheRunningTurn(t *testing.T) {
 	var told map[string]any
 	dir := agentServer(t, func(r *http.Request, body map[string]any) any {
@@ -106,8 +106,8 @@ func TestNowSendsIntoTheRunningTurn(t *testing.T) {
 	})
 	t.Setenv(workbench.EnvDataDir, dir)
 	t.Setenv(workbench.EnvSession, "claude:me")
-	out := captureStdout(t, func() error { return messageCommand("ask", []string{"mail", "Stop", "the", "send", "--now"}) })
-	if told["now"] != true || told["text"] != "Stop the send" {
+	out := captureStdout(t, func() error { return messageCommand("ask", []string{"mail", "Stop", "the", "send"}) })
+	if told["text"] != "Stop the send" {
 		t.Fatalf("told %v", told)
 	}
 	if !strings.Contains(out, "Sent into Mail's current turn (message m-2).") {
