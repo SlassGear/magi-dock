@@ -8,8 +8,10 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -41,12 +43,76 @@ func (m *Manager) engineEnv(env []string, session string) []string {
 	}
 	if bin, err := os.Executable(); err == nil {
 		env = withEnv(env, EnvBin, bin)
+		if dir := m.commandDir(bin); dir != "" {
+			env = prependPath(env, dir)
+		}
 	}
 	env = withEnv(env, EnvDataDir, m.store.dir)
 	if box := mailboxDir(m.store.dir); box != "" {
 		env = withEnv(env, EnvMailbox, box)
 	}
 	return withEnv(env, EnvSession, session)
+}
+
+// commandLink guards the link commandDir keeps up to date.
+var commandLink sync.Mutex
+
+// commandDir is a folder holding only agent-workbench, the running binary, so
+// that the name in a session is always this workbench (Claude's allow rules
+// name it, claudeMessageRules) without putting the rest of its folder, such
+// as ~/.local/bin, ahead of the user's PATH. A link, or a hard link where
+// links need privileges (Windows); failing both, the binary's own folder when
+// it has the name; else nothing.
+func (m *Manager) commandDir(bin string) string {
+	name := "agent-workbench"
+	if goruntime.GOOS == "windows" {
+		name += ".exe"
+	}
+	dir := filepath.Join(m.store.dir, "bin")
+	link := filepath.Join(dir, name)
+	commandLink.Lock()
+	defer commandLink.Unlock()
+	if sameFile(link, bin) {
+		return dir
+	}
+	if os.MkdirAll(dir, 0o755) == nil {
+		_ = os.Remove(link)
+		if os.Symlink(bin, link) == nil || os.Link(bin, link) == nil {
+			return dir
+		}
+	}
+	if filepath.Base(bin) == name {
+		return filepath.Dir(bin)
+	}
+	return ""
+}
+
+func sameFile(a, b string) bool {
+	x, err := os.Stat(a)
+	if err != nil {
+		return false
+	}
+	y, err := os.Stat(b)
+	return err == nil && os.SameFile(x, y)
+}
+
+// prependPath puts dir first on env's PATH (Path on Windows, whose names
+// ignore case).
+func prependPath(env []string, dir string) []string {
+	out := make([]string, 0, len(env)+1)
+	key, value := "PATH", ""
+	for _, e := range env {
+		k, v, _ := strings.Cut(e, "=")
+		if k == "PATH" || goruntime.GOOS == "windows" && strings.EqualFold(k, "PATH") {
+			key, value = k, v
+			continue
+		}
+		out = append(out, e)
+	}
+	if value != "" {
+		dir += string(os.PathListSeparator) + value
+	}
+	return append(out, key+"="+dir)
 }
 
 // AgentRoutineRequest is a routine an agent asks for.

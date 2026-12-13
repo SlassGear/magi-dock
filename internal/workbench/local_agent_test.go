@@ -191,8 +191,22 @@ func TestEnginesLearnWhereTheWorkbenchIs(t *testing.T) {
 		k, v, _ := strings.Cut(kv, "=")
 		got[k] = v
 	}
-	if got[EnvSession] != "claude:x" || got[EnvDataDir] != m.store.dir || got[EnvBin] == "" || got["PATH"] != "/bin" {
+	dir := filepath.Join(m.store.dir, "bin")
+	if got[EnvSession] != "claude:x" || got[EnvDataDir] != m.store.dir || got[EnvBin] == "" || got["PATH"] != dir+string(os.PathListSeparator)+"/bin" {
 		t.Fatalf("env: %v", got)
+	}
+	// The name Claude's allow rules use is this binary, kept up to date.
+	name := "agent-workbench"
+	if goruntime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if !sameFile(filepath.Join(dir, name), got[EnvBin]) {
+		t.Fatal("agent-workbench in the session's PATH is not this binary")
+	}
+	_ = os.Remove(filepath.Join(dir, name))
+	m.engineEnv(nil, "claude:x")
+	if !sameFile(filepath.Join(dir, name), got[EnvBin]) {
+		t.Fatal("a missing link is not made again")
 	}
 }
 

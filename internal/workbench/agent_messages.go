@@ -344,7 +344,7 @@ func (m *Manager) assistantAt(cwd string) (Assistant, bool) {
 func messageHeader(v AgentMessage) string {
 	label := strings.ReplaceAll(strings.ReplaceAll(v.FromLabel, "]", ")"), "\n", " ")
 	head := agentMessagePrefix + label + " · message " + v.ID
-	reply := "\"$AGENT_WORKBENCH_BIN\" reply " + v.ID + " \"…\""
+	reply := "agent-workbench reply " + v.ID + " \"…\""
 	note := "(Workbench: the sender is waiting for your reply. This may reach you in the middle of other work: take it into account, reply with " + reply + " (the text of your turn does not reach the sender), and carry on with what you were doing. Reply as often as you need (for example progress first, then the result), and always send the final result when you are done. If you finish without ever replying, your last reply is forwarded to the sender, marked as automatic.)"
 	return head + "]\n\n" + v.Text + "\n\n" + note
 }

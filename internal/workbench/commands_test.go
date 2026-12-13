@@ -3,6 +3,7 @@ package workbench
 import (
 	"encoding/json"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -438,7 +439,7 @@ func TestClaudeForkWaitsForItsFirstMessage(t *testing.T) {
 	gen := nr.generation
 	m.mu.Unlock()
 	_, args, _ := agentCommand(launched)
-	if !strings.Contains(strings.Join(args, " "), "--resume src-native --fork-session --session-id "+f.Session+" --name Fork: src") {
+	if !strings.Contains(strings.Join(args, " "), "--resume src-native --fork-session --session-id "+f.Session+" --name Fork: src") || !slices.Contains(args, "--allowedTools="+claudeMessageRules) {
 		t.Fatalf("args: %v", args)
 	}
 	m.receive(res.Session, gen, map[string]any{"type": "system", "subtype": "init", "session_id": f.Session})

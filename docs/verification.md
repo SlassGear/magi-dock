@@ -1521,3 +1521,12 @@ These are maintainer notes on how each feature of Agent Workbench was verified, 
 ## Messages and replies are always steered (after v0.7.73)
 
 - Go (`agent_messages_test.go`): a message without any flag goes into the receiver's running turn as `turn/steer` with no new `turn/start`, and its note says it may come in the middle of other work; a reply goes into the sender's running turn the same way and is marked delivered; an idle receiver gets a turn of its own, one waiting for approval a queued message; the earlier message, fallback and approval tests pass with every message steered. CLI (`messages_test.go`): `ask` without `--now` reports "Sent into …'s current turn". Full Go tests pass.
+
+## Steering with real sessions (v0.7.74)
+
+- Isolated instance, two Claude Haiku sessions and one Codex session, auto permissions. A message sent to a receiver busy with a six-step task went into its running turn (Claude after the step under way, Codex at once) and was answered with `reply` before the task ended; a reply sent while the sender was busy went into the sender's turn, which carried on with no new turn; an idle receiver got a turn of its own. Once, auto mode's classifier blocked Claude's `"$AGENT_WORKBENCH_BIN" reply` as unsanctioned communication; the idle fallback then forwarded its last words, marked automatic, about 1.5 minutes after its turn ended.
+
+## Claude may always send ask and reply (after v0.7.74)
+
+- `claude -p` with `--allowedTools=Bash(agent-workbench reply *),Bash(agent-workbench ask *)` in default mode: `agent-workbench reply …` and `ask …` ran without approval, also with line breaks in the text; `agent-workbench routine list` was refused, and a `touch` chained with `&&` or put in `$(…)` still needed approval. A rule on `"$AGENT_WORKBENCH_BIN" reply *` never matched ("a variable in this command can't be checked").
+- Isolated instance run as a systemd user unit (the `SystemLaunch` path): each Claude engine got the rules and `<data dir>/bin` first on its `PATH`, and `command -v agent-workbench` in Claude's shell gave the link there. Three messages steered into a busy Claude session in auto mode were all answered mid-turn with no classifier denial; in a session in manual mode a `reply` ran with no approval request while `agent-workbench routine list` waited for approval. Go tests (`TestEnginesLearnWhereTheWorkbenchIs` checks the link and that a missing one is made again) and the web composer/transcript tests pass.

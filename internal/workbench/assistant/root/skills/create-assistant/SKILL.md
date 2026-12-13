@@ -76,7 +76,7 @@ It makes the folder from the template, commits it and prints its path. It never 
 **Base capabilities**, to be named in its `AGENTS.md`:
 
 - Scheduled tasks: `"$AGENT_WORKBENCH_BIN" routine add --in 2h|--at "YYYY-MM-DD HH:MM"|--daily HH:MM [--days mon,fri]|--every 1d --message "…" [--to this|<assistant>]`, `routine list`, `routine rm <id>` (messages only, at least 15 minutes apart).
-- The shared wiki: read `../shared/wiki/index.md` and the pages it points to; hand what lasts to the personal assistant with `"$AGENT_WORKBENCH_BIN" ask main "Remember: …"`; never edit `../shared/wiki/` directly.
+- The shared wiki: read `../shared/wiki/index.md` and the pages it points to; hand what lasts to the personal assistant with `agent-workbench ask main "Remember: …"`; never edit `../shared/wiki/` directly.
 
 ## 5. Check and finish
 

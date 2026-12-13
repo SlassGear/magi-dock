@@ -1706,6 +1706,14 @@ func unitArgs(unit, cwd string) []string {
 	return []string{"--user", "--quiet", "--pipe", "--wait", "--collect", "--service-type=exec", "--unit=" + unit, "--working-directory=" + cwd, "--property=KillMode=control-group", "--property=TimeoutStopSec=10s", "--property=SuccessExitStatus=143", "--property=BindsTo=" + Service, "--property=After=" + Service, "--setenv=PATH=" + os.Getenv("PATH")}
 }
 
+// claudeMessageRules let a Claude session send messages and replies without
+// an approval: auto mode's classifier judged a reply to another session
+// "unsanctioned communication" and blocked it, leaving the sender with only
+// the automatic fallback. Claude Code matches no rule on a command that starts
+// with a variable, so these name the command engineEnv puts on the PATH; a
+// command chained or substituted into one still needs its own approval.
+const claudeMessageRules = "Bash(agent-workbench reply *),Bash(agent-workbench ask *)"
+
 // agentCommand is the agent binary and arguments for a session's engine.
 func agentCommand(s Session) (string, []string, error) {
 	binary := s.run.Binary
@@ -1722,7 +1730,7 @@ func agentCommand(s Session) (string, []string, error) {
 	case "agy":
 		return binary, []string{"acp", "--disable-telemetry"}, nil
 	}
-	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio"}
+	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio", "--allowedTools=" + claudeMessageRules}
 	// Hook events: which hook runs, and when one fails. Prompt suggestions:
 	// what the user would likely type next (suggest.go).
 	args = append(args, claudeTakes(binary, "--include-hook-events", "--prompt-suggestions")...)

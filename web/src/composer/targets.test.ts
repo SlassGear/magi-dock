@@ -118,7 +118,7 @@ describe("% targets", () => {
           "check with BILIBILI 运营助手 what's due\n\n(Workbench: ask BILIBILI 运营助手 with",
         ),
       ).toBe(true);
-      expect(via.text).toContain('"$AGENT_WORKBENCH_BIN" ask bilibili "…"');
+      expect(via.text).toContain('agent-workbench ask bilibili "…"');
     }
     expect(routeTargets("%moss %%main x", targets, "T").kind).toBe("error");
     expect(routeTargets("%moss", targets, "T").kind).toBe("error");
