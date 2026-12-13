@@ -26,7 +26,25 @@ Keep your everyday workbench untouched by running a second one in the foreground
 ./bin/agent-workbench serve --listen 127.0.0.1:17890 --data-dir /tmp/aw-dev
 ```
 
-It reads the same `~/.claude` and `~/.codex` records, so test in a scratch project directory. The interface is embedded at build time: after changing `web/`, run `make build` (or `npm run build` in `web/` and `go build -o bin/agent-workbench ./cmd/agent-workbench`) and restart `serve`; open pages offer to reload when the build changes.
+It reads the same `~/.claude` and `~/.codex` records, so test in a scratch project directory. The interface is embedded at build time: after changing `web/`, run `make build` (or `npm run build` in `web/` and `go build -o bin/agent-workbench ./cmd/agent-workbench`) and restart `serve`; open pages offer to reload when the build changes. Once the service is installed, `./bin/agent-workbench start` starts the installed binary, not your fresh build; use `serve` to try a build.
+
+If a test instance works on a copy of a real repository (your assistants folder or a project), remove the copy's remotes right after copying (`git remote remove origin`, or point it at a local bare repository), and stop the instance before reusing the copy: the workbench pushes assistant commits to `origin` on its own (see [Backup to GitHub](docs/usage.md)), so test commits would land in the real remote.
+
+## Updating the workbench you are working in
+
+If you work from a session that runs inside the workbench you are about to replace, `install` restarts the service and ends that session with it: anything after it may never run, and a broken build leaves the session unable to come back.
+
+- Finish everything else first: commits, pushes, releases and your report.
+- Run the tests and `make build` separately and check they pass.
+- Make the install the single last command, in its own transient unit so the restart can't kill it. `setsid` and `nohup` stay in the session's cgroup and die with it:
+
+  ```sh
+  systemd-run --user --unit aw-install --collect --setenv=PATH="$PATH" --setenv=HOME="$HOME" \
+    sh -c './bin/agent-workbench install > /dev/shm/aw-install.log 2>&1'
+  ```
+
+  Pass `PATH`: `install` records the caller's `PATH` for the service (see [docs/install.md](docs/install.md)), and the systemd user `PATH` usually lacks the directories where `claude` and `codex` live.
+- Afterwards check `agent-workbench status` and that `curl -H "Origin: http://127.0.0.1:17880" http://127.0.0.1:17880/api/agents/setup` finds both programs.
 
 ## Tests
 
@@ -39,6 +57,7 @@ cd web && npm test && npm run typecheck && npm run format:check
 - Go tests sit next to the code (`*_test.go`). Engines are faked in process; `internal/workbench/testdata/fakeagent` is a small program for process-level tests that run on every OS.
 - Web tests use Vitest (`*.test.ts`) and cover pure logic (the transcript reducer, sidebar model, command routing, …).
 - CI runs on Linux for every push; macOS and Windows run for releases and on manual dispatch.
+- Browser tests and screenshot scripts run headless (Playwright's default; never pass `--headed`), so nothing opens on the desktop of someone using the same machine.
 
 Optional acceptance scripts in `scripts/` use real agents or the real service:
 
@@ -70,6 +89,7 @@ Each fact lives in the one document that owns it; another document links to it r
 - Go: `gofmt`; short, domain-named packages.
 - TypeScript/React: Prettier (`npm run format`); components in PascalCase.
 - Colors: use the tokens in `web/src/style.css`. A new color token needs a value in every theme in `web/src/themes.css`; `themes.test.ts` checks that, and the contrast of each theme.
+- Browser memory: caches and heavy objects belong to the view that made them (for example one session's transcript) and are released when the user leaves it. No module-level caches that grow with use; bound each cache, clear it on theme or session change, disconnect listeners and observers on unmount, and cancel pending async work. Check new caches with a forced-GC heap snapshot over repeated open/leave cycles. The page follows the same rule as the server: nothing grows with uptime (see [docs/architecture.md](docs/architecture.md)).
 - Comments explain why, in plain English.
 - Commits: short imperative subjects in Conventional Commits style (`feat: …`, `fix: …`, `docs: …`), with a body when the reason isn't obvious.
 - Pull requests: describe the change, list the commands you ran to verify it, and include screenshots for visible changes (light and dark, and a phone width if the layout changes).
@@ -83,3 +103,6 @@ The images in `docs/screenshots/` come from a demo project (`/dev/shm/aw-demo/ac
 - `make dist` builds every archive, the `.deb` and `.rpm` packages and `checksums.txt` into `dist/` (a snapshot; needs Go and Node.js).
 - Pushing a tag `vX.Y.Z` runs the tests on Linux, macOS and Windows, then GoReleaser publishes the GitHub release.
 - `make release-check` validates the GoReleaser configuration.
+- CI on `main` runs only on Linux, so check before tagging what only macOS and Windows catch: file names that differ only by case, paths compared through `/var` → `/private/var` and Windows short names, and templates with CRLF line endings (`.gitattributes` keeps LF). A CI-like local run keeps your own tools off `PATH`: `env -i PATH=/usr/bin:/bin HOME=<scratch dir outside /tmp> GOCACHE=… GOMODCACHE=… $(command -v go) test ./...`, with test servers run outside the repository.
+- Wait for one release workflow to finish before pushing the next tag. Release notes are GoReleaser's changelog; add highlights at the top with `gh release edit --notes-file`. Move a tag whose release never published only with the maintainer's OK.
+- Releasing does not install. Installing restarts the service and ends every running session, so leave updating to whoever runs that workbench unless they ask; then follow [Updating the workbench you are working in](#updating-the-workbench-you-are-working-in).
