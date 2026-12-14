@@ -112,7 +112,7 @@ The interface uses a JSON API under `/api/`. Any other address outside `/assets/
 | Endpoint | Purpose |
 | --- | --- |
 | `GET /api/sessions` | All sessions (native and managed) with status |
-| `POST /api/sessions` | Create a session: `{agent, cwd, initialMessage, options?, requestID}` |
+| `POST /api/sessions` | Create a session: `{agent, cwd, initialMessage, options?, requestID}`, or `command: {name, args}` instead of a first message for a command that starts one (`fresh: "start"`) |
 | `GET /api/history?session=&limit=&before=` | A page of native history, newest first |
 | `GET /api/events` | Server-sent events |
 | `POST /api/sessions/{id}/send` | `{text}`; `queue: true` queues during a turn, `steer: true` steers |
@@ -129,6 +129,7 @@ The interface uses a JSON API under `/api/`. Any other address outside `/assets/
 | `POST /api/folders/sessions` | Archive or delete (`op`) every session started in a project folder and the folders under it: Codex threads (`codex exec` runs included) through one app-server, Claude sessions hidden; `dryRun` only counts |
 | `GET /api/sessions/{id}/telemetry`, `PATCH …/options` | Usage and settings |
 | `GET /api/agents/{agent}/capabilities?cwd=`, `/usage`, `GET/PUT …/defaults` | Models, modes, quotas, default settings |
+| `GET /api/agents/{agent}/commands?cwd=` | The new session box's commands and skills: the CLI's own, and the workbench commands that work before a session exists, each with `fresh` (`option`: a setting it starts with, `start`: starts the session, `page`) |
 | `GET/PUT /api/agents/setup`, `POST /api/agents/{agent}/check` | Each agent's program and home: as in use, with version, sign-in and candidates on PATH; saved after checking (409 while that agent's sessions are at work); checked without saving |
 | `POST/GET/DELETE /api/agents/{agent}/login`, `POST …/login/code` | Sign a CLI in from the page: start (link, one-time code or a code to paste), follow, cancel; give the code the sign-in page showed |
 | `GET /api/media?session=&path=&base=` | Images and video |

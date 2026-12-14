@@ -26,6 +26,8 @@ type Command struct {
 	// Action is done by the page itself: new, status, skills, snippet,
 	// snippets.
 	Action string `json:"action,omitempty"`
+	// In the new session box only: option, start or page (workbenchCommand).
+	Fresh string `json:"fresh,omitempty"`
 }
 
 type Skill struct {
@@ -42,6 +44,11 @@ type Catalog struct {
 type workbenchCommand struct {
 	Command
 	agents string // "", or comma-separated agents e.g. "codex", "claude", "codex,agy"
+	// What it does in the new session box, before a session exists:
+	// "option" changes the settings the session starts with, "start" starts
+	// the session with it, "page" is done by the page; "" needs a
+	// conversation and is not offered there.
+	fresh string
 }
 
 func (c workbenchCommand) matches(agent string) bool {
@@ -59,15 +66,15 @@ func (c workbenchCommand) matches(agent string) bool {
 var workbenchCommands = []workbenchCommand{
 	{agents: "codex,agy", Command: Command{Name: "side", Aliases: []string{"btw"}, ArgumentHint: "[question]", Description: "Open a side chat without interrupting this task"}},
 	{agents: "claude", Command: Command{Name: "btw", ArgumentHint: "[question]", Description: "Ask a side question without interrupting this task"}},
-	{Command: Command{Name: "plan", ArgumentHint: "[task]", Description: "Switch to plan mode, and send the task if given"}},
-	{Command: Command{Name: "default", ArgumentHint: "[task]", Description: "Leave plan mode, and send the task if given"}},
-	{Command: Command{Name: "model", ArgumentHint: "<model>", Description: "Set the model for this session"}},
-	{Command: Command{Name: "effort", ArgumentHint: "<level>", Description: "Set the reasoning effort"}},
-	{Command: Command{Name: "permissions", ArgumentHint: "<profile>", Description: "Set what the agent may do"}},
-	{agents: "claude,codex", Command: Command{Name: "fast", ArgumentHint: "[on|off]", Description: "Toggle fast mode"}},
+	{fresh: "option", Command: Command{Name: "plan", ArgumentHint: "[task]", Description: "Switch to plan mode, and send the task if given"}},
+	{fresh: "option", Command: Command{Name: "default", ArgumentHint: "[task]", Description: "Leave plan mode, and send the task if given"}},
+	{fresh: "option", Command: Command{Name: "model", ArgumentHint: "<model>", Description: "Set the model for this session"}},
+	{fresh: "option", Command: Command{Name: "effort", ArgumentHint: "<level>", Description: "Set the reasoning effort"}},
+	{fresh: "option", Command: Command{Name: "permissions", ArgumentHint: "<profile>", Description: "Set what the agent may do"}},
+	{agents: "claude,codex", fresh: "option", Command: Command{Name: "fast", ArgumentHint: "[on|off]", Description: "Toggle fast mode"}},
 	{agents: "codex", Command: Command{Name: "compact", Description: "Summarize the conversation to free context"}},
-	{agents: "codex,agy", Command: Command{Name: "review", ArgumentHint: "[instructions]", Description: "Review the current changes for issues"}},
-	{agents: "codex", Command: Command{Name: "goal", ArgumentHint: "[<objective>|clear|edit|pause|resume]", Description: "Set, show, pause or clear the goal of a long task"}},
+	{agents: "codex,agy", fresh: "start", Command: Command{Name: "review", ArgumentHint: "[instructions]", Description: "Review the current changes for issues"}},
+	{agents: "codex", fresh: "start", Command: Command{Name: "goal", ArgumentHint: "[<objective>|clear|edit|pause|resume]", Description: "Set, show, pause or clear the goal of a long task"}},
 	{agents: "codex,agy", Command: Command{Name: "rename", ArgumentHint: "<name>", Description: "Rename the current session"}},
 	{Command: Command{Name: "fork", Description: "Fork the current chat into a new session"}},
 	{agents: "codex", Command: Command{Name: "mcp", Description: "List MCP servers and their tools"}},
@@ -75,11 +82,11 @@ var workbenchCommands = []workbenchCommand{
 	{agents: "codex,agy", Command: Command{Name: "new", Description: "Start a new chat in this project", Action: "new"}},
 	{agents: "codex,agy", Command: Command{Name: "status", Description: "Show session configuration and token usage", Action: "status"}},
 	{Command: Command{Name: "usage", Description: "Show account usage and limits", Action: "status"}},
-	{agents: "codex", Command: Command{Name: "skills", Description: "Use skills for specific tasks", Action: "skills"}},
+	{agents: "codex", fresh: "page", Command: Command{Name: "skills", Description: "Use skills for specific tasks", Action: "skills"}},
 	{agents: "codex,agy", Command: Command{Name: "quit", Aliases: []string{"exit"}, Description: "Put the engine to sleep"}},
 	// Snippets (docs/architecture.md#snippets): the page inserts or edits them; never sent.
-	{Command: Command{Name: "s", ArgumentHint: "<filter>", Description: "Insert a snippet", Action: "snippet"}},
-	{Command: Command{Name: "snippets", Description: "Edit your snippets", Action: "snippets"}},
+	{fresh: "page", Command: Command{Name: "s", ArgumentHint: "<filter>", Description: "Insert a snippet", Action: "snippet"}},
+	{fresh: "page", Command: Command{Name: "snippets", Description: "Edit your snippets", Action: "snippets"}},
 }
 
 // Argument hints for Claude commands that report none in stream-json mode
@@ -98,11 +105,47 @@ func workbenchFor(agent string) []Command {
 	return out
 }
 
+// freshFor is workbenchFor in the new session box: the commands that work
+// before a session exists, with what each does there (Command.Fresh).
+func freshFor(agent string) []Command {
+	out := []Command{}
+	for _, c := range workbenchCommands {
+		if c.matches(agent) && c.fresh != "" {
+			cmd := c.Command
+			cmd.Kind, cmd.Source, cmd.Fresh = "command", "workbench", c.fresh
+			out = append(out, cmd)
+		}
+	}
+	return out
+}
+
+// freshCommand is a command that starts a session (fresh "start").
+func freshCommand(agent, name string) bool {
+	for _, c := range freshFor(agent) {
+		if c.Fresh == "start" && c.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // buildCatalog merges the workbench commands with what the CLI reports.
 func buildCatalog(agent string, meta metadata) Catalog {
-	cat := Catalog{Commands: workbenchFor(agent), Skills: []Skill{}}
+	return mergeCatalog(agent, workbenchFor(agent), meta)
+}
+
+// freshCatalog is the catalog of the new session box (freshFor).
+func freshCatalog(agent string, meta metadata) Catalog {
+	return mergeCatalog(agent, freshFor(agent), meta)
+}
+
+// mergeCatalog adds what the CLI reports to the given workbench commands.
+// Every workbench command's name stays taken, offered here or not, so a CLI
+// command of the same name never stands in for it.
+func mergeCatalog(agent string, commands []Command, meta metadata) Catalog {
+	cat := Catalog{Commands: commands, Skills: []Skill{}}
 	taken := map[string]bool{}
-	for _, c := range cat.Commands {
+	for _, c := range workbenchFor(agent) {
 		taken[c.Name] = true
 		for _, a := range c.Aliases {
 			taken[a] = true

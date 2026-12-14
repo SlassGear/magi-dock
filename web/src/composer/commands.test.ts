@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { complete, items, route, trigger, type Catalog } from "./commands";
+import {
+  complete,
+  freshRoute,
+  items,
+  route,
+  trigger,
+  type Catalog,
+} from "./commands";
 
 const catalog: Catalog = {
   commands: [
@@ -159,5 +166,120 @@ it("routes native side commands to the workbench even when the main turn runs", 
     kind: "command",
     name: "btw",
     args: "explain",
+  });
+});
+
+describe("the first message in the new session box", () => {
+  const fresh: Catalog = {
+    commands: [
+      {
+        name: "plan",
+        argumentHint: "[task]",
+        kind: "command",
+        source: "workbench",
+        fresh: "option",
+      },
+      {
+        name: "model",
+        argumentHint: "<model>",
+        kind: "command",
+        source: "workbench",
+        fresh: "option",
+      },
+      {
+        name: "fast",
+        argumentHint: "[on|off]",
+        kind: "command",
+        source: "workbench",
+        fresh: "option",
+      },
+      {
+        name: "goal",
+        argumentHint: "[<objective>]",
+        kind: "command",
+        source: "workbench",
+        fresh: "start",
+      },
+      {
+        name: "skills",
+        kind: "command",
+        source: "workbench",
+        fresh: "page",
+        action: "skills",
+      },
+      { name: "init", kind: "command", source: "native" },
+    ],
+    skills: [],
+  };
+  it("takes settings into the session it starts", () => {
+    expect(
+      freshRoute(
+        "/plan fix the build",
+        fresh,
+        "claude",
+        { model: "opus" },
+        true,
+      ),
+    ).toEqual({
+      kind: "options",
+      options: { model: "opus", mode: "plan" },
+      text: "fix the build",
+    });
+    expect(
+      freshRoute(
+        "/model gpt-5",
+        fresh,
+        "codex",
+        { effort: "high", speed: "priority" },
+        true,
+      ),
+    ).toEqual({
+      kind: "options",
+      options: { model: "gpt-5", effort: undefined, speed: undefined },
+      text: "",
+    });
+    expect(freshRoute("/fast", fresh, "codex", {}, true)).toMatchObject({
+      options: { speed: "priority" },
+    });
+    expect(freshRoute("/fast off", fresh, "claude", {}, true)).toMatchObject({
+      options: { speed: "standard" },
+    });
+    expect(freshRoute("/model", fresh, "codex", {}, true)).toEqual({
+      kind: "error",
+      message: "usage: /model <model>",
+    });
+  });
+  it("starts a session with a command, only where it makes a new one", () => {
+    expect(freshRoute("/goal ship it", fresh, "codex", {}, true)).toEqual({
+      kind: "start",
+      name: "goal",
+      args: "ship it",
+    });
+    expect(freshRoute("/goal", fresh, "codex", {}, true).kind).toBe("error");
+    expect(freshRoute("/goal ship it", fresh, "codex", {}, false).kind).toBe(
+      "error",
+    );
+  });
+  it("sends the agent's own commands, and refuses Codex commands that need a conversation", () => {
+    expect(freshRoute("/init", fresh, "claude", {}, true)).toEqual({
+      kind: "send",
+    });
+    expect(freshRoute("/clear", fresh, "claude", {}, true)).toEqual({
+      kind: "send",
+    });
+    expect(freshRoute("/compact", fresh, "codex", {}, true)).toMatchObject({
+      kind: "error",
+    });
+    expect(freshRoute("//compact", fresh, "codex", {}, true)).toEqual({
+      kind: "send",
+    });
+    expect(freshRoute("/skills", fresh, "codex", {}, true)).toEqual({
+      kind: "action",
+      action: "skills",
+      args: "",
+    });
+    expect(freshRoute("hello", fresh, "codex", {}, true)).toEqual({
+      kind: "send",
+    });
   });
 });

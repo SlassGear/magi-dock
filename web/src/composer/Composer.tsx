@@ -21,6 +21,7 @@ import { newlineKey } from "../lib/newline";
 import {
   complete,
   items as menuItems,
+  loadCatalog,
   route,
   trigger,
   type Catalog,
@@ -69,21 +70,9 @@ type ComposerSession = {
 const drafts = new Map<string, string>();
 const imageDrafts = new Map<string, Attachment[]>();
 
-// Command and skill catalogs per session, refreshed after a minute.
-const catalogs = new Map<string, { at: number; value: Promise<Catalog> }>();
-function catalogFor(id: string): Promise<Catalog> {
-  const hit = catalogs.get(id);
-  if (hit && Date.now() - hit.at < 60_000) return hit.value;
-  const value = fetch(`/api/sessions/${encodeURIComponent(id)}/commands`).then(
-    async (r) => {
-      if (!r.ok) throw new Error(await r.text());
-      return r.json() as Promise<Catalog>;
-    },
-  );
-  value.catch(() => catalogs.delete(id));
-  catalogs.set(id, { at: Date.now(), value });
-  return value;
-}
+// A session's commands and skills (commands.ts keeps them a minute).
+const catalogFor = (id: string) =>
+  loadCatalog(`/api/sessions/${encodeURIComponent(id)}/commands`);
 
 export function Composer({
   session,

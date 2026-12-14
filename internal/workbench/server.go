@@ -500,6 +500,16 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, m.newSessionDefaults(agent))
 			return
 		}
+		if parts[2] == "commands" && r.Method == "GET" {
+			// The new session box's "/" commands and "$" skills, before a
+			// session exists (commands.go, freshFor).
+			cwd := r.URL.Query().Get("cwd")
+			if cwd == "" {
+				cwd = os.TempDir()
+			}
+			writeJSON(w, freshCatalog(agent, m.readMetadata(agent, cwd, false, false)))
+			return
+		}
 		if r.Method != "GET" || (parts[2] != "capabilities" && parts[2] != "usage") {
 			http.NotFound(w, r)
 			return
@@ -884,6 +894,9 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		var v struct {
 			Agent, Cwd, Title, InitialMessage, RequestID string
 			Options                                      *Options `json:",omitempty"`
+			// A command that starts the session instead of a first message
+			// (Codex /goal, /review: commands.go, freshCommand).
+			Command *struct{ Name, Args string } `json:",omitempty"`
 			// Upload ids of the images and files added to the first message.
 			Images []string `json:",omitempty"`
 			Files  []string `json:",omitempty"`
@@ -892,7 +905,11 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			bad(w, err)
 			return
 		}
-		if strings.TrimSpace(v.InitialMessage) == "" && len(v.Images) == 0 && len(v.Files) == 0 {
+		if v.Command != nil && (!freshCommand(v.Agent, v.Command.Name) || v.InitialMessage != "" || len(v.Images) > 0 || len(v.Files) > 0) {
+			bad(w, fmt.Errorf("/%s cannot start a session", v.Command.Name))
+			return
+		}
+		if v.Command == nil && strings.TrimSpace(v.InitialMessage) == "" && len(v.Images) == 0 && len(v.Files) == 0 {
 			bad(w, errors.New("first message is required"))
 			return
 		}
@@ -924,7 +941,13 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		} else if strings.TrimSpace(named) == "" {
 			named = "Image"
 		}
-		created, err := m.createWithMessage(v.Agent, v.Cwd, v.Title, named, fileLines(v.InitialMessage, files), v.Images, v.Options, "")
+		var created Session
+		if v.Command != nil {
+			named = strings.TrimSpace("/" + v.Command.Name + " " + v.Command.Args)
+			created, err = m.createWithCommand(v.Agent, v.Cwd, v.Title, named, v.Command.Name, v.Command.Args, v.Options)
+		} else {
+			created, err = m.createWithMessage(v.Agent, v.Cwd, v.Title, named, fileLines(v.InitialMessage, files), v.Images, v.Options, "")
+		}
 		if err != nil {
 			bad(w, err)
 			return

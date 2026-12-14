@@ -1,6 +1,10 @@
+import type { Options } from "../agentOptions";
+
 // "/" commands and "$" skills in the composer. The catalog comes from the
 // server (GET /api/sessions/{id}/commands): Claude's own command list plus
-// workbench commands, or Codex's commands mapped to its app-server.
+// workbench commands, or Codex's commands mapped to its app-server. The new
+// session box reads the commands that work before a session exists
+// (GET /api/agents/{agent}/commands?cwd=).
 
 export type Command = {
   name: string;
@@ -11,9 +15,29 @@ export type Command = {
   source: "native" | "workbench";
   // Done by the page itself.
   action?: "new" | "status" | "skills" | "snippet" | "snippets";
+  // In the new session box: changes the settings the session starts with,
+  // starts the session with it, or is done by the page.
+  fresh?: "option" | "start" | "page";
 };
 export type Skill = { name: string; description?: string; path?: string };
 export type Catalog = { commands: Command[]; skills: Skill[] };
+
+// Catalogs by address, read again after a minute; a few are kept.
+const catalogs = new Map<string, { at: number; value: Promise<Catalog> }>();
+const KEPT = 20;
+export function loadCatalog(url: string): Promise<Catalog> {
+  const hit = catalogs.get(url);
+  if (hit && Date.now() - hit.at < 60_000) return hit.value;
+  catalogs.delete(url);
+  const value = fetch(url).then(async (r) => {
+    if (!r.ok) throw new Error(await r.text());
+    return r.json() as Promise<Catalog>;
+  });
+  value.catch(() => catalogs.delete(url));
+  catalogs.set(url, { at: Date.now(), value });
+  while (catalogs.size > KEPT) catalogs.delete(catalogs.keys().next().value!);
+  return value;
+}
 
 export type Trigger = {
   kind: "/" | "$";
@@ -138,5 +162,105 @@ export function route(text: string, catalog: Catalog, agent: string): Route {
       ? { kind: "action", action: cmd.action, args }
       : { kind: "command", name: cmd.name, args };
   if (agent === "codex") return { kind: "command", name, args };
+  return { kind: "send" };
+}
+
+export type FreshRoute =
+  | { kind: "send" }
+  // The settings the session starts with, and the task to send ("" sends
+  // nothing yet).
+  | { kind: "options"; options: Options; text: string }
+  | { kind: "start"; name: string; args: string }
+  | { kind: "action"; action: NonNullable<Command["action"]>; args: string }
+  | { kind: "error"; message: string };
+
+// What sending the first message in the new session box does
+// (docs/usage.md#new-sessions). canStart: the session it makes is a new one
+// (an assistant's request may join its ongoing topic instead).
+export function freshRoute(
+  text: string,
+  catalog: Catalog,
+  agent: string,
+  options: Options,
+  canStart: boolean,
+): FreshRoute {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("/") || trimmed.startsWith("//"))
+    return { kind: "send" };
+  const m = /^\/(\S+)\s*([\s\S]*)$/.exec(trimmed);
+  if (!m) return { kind: "send" };
+  const [, name, rest] = m;
+  const args = rest.trim();
+  const cmd = catalog.commands.find(
+    (c) => c.name === name || c.aliases?.includes(name),
+  );
+  const usage = (c: Command) => ({
+    kind: "error" as const,
+    message: `usage: /${c.name} ${c.argumentHint ?? ""}`.trim(),
+  });
+  if (cmd?.source === "workbench" && cmd.fresh === "page" && cmd.action)
+    return { kind: "action", action: cmd.action, args };
+  if (cmd?.source === "workbench" && cmd.fresh === "start") {
+    if (!canStart)
+      return {
+        kind: "error",
+        message: `/${cmd.name} starts a session of its own: send it in the session`,
+      };
+    if (cmd.name === "goal" && !args) return usage(cmd);
+    return { kind: "start", name: cmd.name, args };
+  }
+  if (cmd?.source === "workbench" && cmd.fresh === "option") {
+    switch (cmd.name) {
+      case "plan":
+      case "default":
+        return {
+          kind: "options",
+          options: { ...options, mode: cmd.name },
+          text: args,
+        };
+      case "model":
+        // As in a session: the effort and speed of another model start over.
+        return args
+          ? {
+              kind: "options",
+              options: {
+                ...options,
+                model: args,
+                effort: undefined,
+                speed: undefined,
+              },
+              text: "",
+            }
+          : usage(cmd);
+      case "effort":
+      case "permissions":
+        return args
+          ? {
+              kind: "options",
+              options: { ...options, [cmd.name]: args },
+              text: "",
+            }
+          : usage(cmd);
+      case "fast": {
+        if (args && args !== "on" && args !== "off") return usage(cmd);
+        const on = args !== "off";
+        const speed =
+          agent === "codex"
+            ? on
+              ? "priority"
+              : "default"
+            : on
+              ? "fast"
+              : "standard";
+        return { kind: "options", options: { ...options, speed }, text: "" };
+      }
+    }
+  }
+  // Claude and Antigravity run their own commands; Codex's need a session.
+  if (agent === "codex" && !cmd)
+    return {
+      kind: "error",
+      message: `/${name} needs a conversation: start the session first (// sends it as text)`,
+    };
   return { kind: "send" };
 }

@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -450,5 +451,112 @@ func TestClaudeForkWaitsForItsFirstMessage(t *testing.T) {
 	m.store.readSetting("fork:"+res.Session, &after)
 	if taken == nil || taken.fork != nil || after.From != "" {
 		t.Fatalf("after the first message: %+v %+v", taken, after)
+	}
+}
+
+// The new session box offers the commands that work before a session
+// exists, with what each does there; the CLI's own commands and skills stay.
+func TestFreshCatalog(t *testing.T) {
+	meta := metadata{
+		Commands: []any{
+			map[string]any{"name": "init", "description": "Write CLAUDE.md"},
+			map[string]any{"name": "btw", "description": "native side question"},
+			map[string]any{"name": "dataviz", "description": "Charts skill"},
+		},
+		Skills: []any{map[string]any{"name": "dataviz"}},
+	}
+	fresh := func(agent string, meta metadata) map[string]Command {
+		out := map[string]Command{}
+		for _, c := range freshCatalog(agent, meta).Commands {
+			out[c.Name] = c
+		}
+		return out
+	}
+	claude := fresh("claude", meta)
+	if claude["plan"].Fresh != "option" || claude["model"].Fresh != "option" || claude["s"].Fresh != "page" {
+		t.Fatalf("claude settings: %+v", claude)
+	}
+	if claude["init"].Source != "native" || claude["dataviz"].Kind != "skill" {
+		t.Fatalf("claude's own: %+v", claude)
+	}
+	// The workbench's /btw needs a conversation; Claude's of the same name
+	// does not stand in for it.
+	if _, ok := claude["btw"]; ok {
+		t.Fatal("/btw offered before a session")
+	}
+	codex := fresh("codex", metadata{})
+	if codex["goal"].Fresh != "start" || codex["review"].Fresh != "start" || codex["skills"].Fresh != "page" {
+		t.Fatalf("codex: %+v", codex)
+	}
+	for _, name := range []string{"side", "compact", "rename", "fork", "mcp", "diff", "new", "status", "usage", "quit"} {
+		if _, ok := codex[name]; ok {
+			t.Fatalf("/%s offered before a session", name)
+		}
+	}
+	if !freshCommand("codex", "goal") || freshCommand("codex", "compact") || freshCommand("claude", "goal") {
+		t.Fatal("commands that start a session")
+	}
+	// The session's own catalog is unchanged.
+	if c, ok := lookupCommand("codex", "compact"); !ok || c.Fresh != "" {
+		t.Fatalf("session catalog: %+v", c)
+	}
+}
+
+// Codex /goal from the new session box starts the session and sets the goal
+// once its thread is there.
+func TestCreateWithCommandSetsTheGoal(t *testing.T) {
+	m, p := fixture(t)
+	go func() {
+		answered := map[string]bool{}
+		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+			m.mu.Lock()
+			var id string
+			var gen int
+			for _, r := range m.sessions {
+				if r.proc != nil {
+					id, gen = r.session.ID, r.generation
+				}
+			}
+			m.mu.Unlock()
+			if id == "" {
+				continue
+			}
+			if !answered["init"] {
+				answered["init"], answered["thread"] = true, true
+				m.receive(id, gen, map[string]any{"id": "init", "result": map[string]any{}})
+				m.receive(id, gen, map[string]any{"id": "thread", "result": map[string]any{"thread": map[string]any{"id": "th"}}})
+				continue
+			}
+			// Every other request (settings, the goal) is answered.
+			p.mu.Lock()
+			var asked []map[string]any
+			for _, in := range p.in {
+				if key := fmt.Sprint(in["id"]); in["method"] != nil && in["id"] != nil && !answered[key] {
+					answered[key] = true
+					asked = append(asked, in)
+				}
+			}
+			p.mu.Unlock()
+			for _, in := range asked {
+				m.receive(id, gen, map[string]any{"id": in["id"], "result": map[string]any{}})
+			}
+			if answered["goal"] = sentMethod(p, "thread/goal/set") != nil && len(asked) == 0; answered["goal"] {
+				return
+			}
+		}
+	}()
+	s, err := m.createWithCommand("codex", t.TempDir(), "", "/goal ship it", "goal", "ship it", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.NativeID != "th" || s.Title != "/goal ship it" {
+		t.Fatalf("session: %+v", s)
+	}
+	// Named by the command, as Codex has no first message to name it by.
+	if name := obj(sentMethod(p, "thread/name/set")["params"]); name["name"] != "/goal ship it" {
+		t.Fatalf("name: %v", name)
+	}
+	if params := obj(sentMethod(p, "thread/goal/set")["params"]); params["objective"] != "ship it" || params["threadId"] != "th" {
+		t.Fatalf("goal: %v", params)
 	}
 }

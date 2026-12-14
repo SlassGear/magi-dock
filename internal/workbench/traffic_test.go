@@ -282,3 +282,22 @@ func TestMissingAssetIsNotFound(t *testing.T) {
 		t.Fatalf("page: %d", w.Code)
 	}
 }
+
+// Only a command that starts a session can stand for the first message, and
+// the new session box reads its catalog without a session.
+func TestSessionStartedWithACommand(t *testing.T) {
+	s, _ := authServer(t)
+	for _, body := range []string{
+		`{"agent":"codex","cwd":"/tmp","command":{"name":"compact"}}`,
+		`{"agent":"claude","cwd":"/tmp","command":{"name":"goal","args":"x"}}`,
+		`{"agent":"codex","cwd":"/tmp","initialMessage":"hi","command":{"name":"goal","args":"x"}}`,
+	} {
+		if w := request(t, s, s.Host, "POST", "/api/sessions", body, nil); w.Code != 400 || !strings.Contains(w.Body.String(), "cannot start a session") {
+			t.Fatalf("%s: %d %s", body, w.Code, w.Body.String())
+		}
+	}
+	w := request(t, s, s.Host, "GET", "/api/agents/codex/commands?cwd=/tmp", "", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"name":"goal"`) || strings.Contains(w.Body.String(), `"name":"compact"`) {
+		t.Fatalf("catalog: %d %s", w.Code, w.Body.String())
+	}
+}

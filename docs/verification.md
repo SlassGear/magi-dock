@@ -1535,3 +1535,8 @@ These are maintainer notes on how each feature of Agent Workbench was verified, 
 
 - Cause, from `codex:01a272bf-…` (2026-12-14, AW's persisted events, read-only): a stop ended the turn (`interrupted`, session idle), a second stop 3 s later still went out with the ended turn's id (`turnID` was never cleared), Codex answered `-32600 no active turn to interrupt`, and every Codex error answer marked the session `error`, so the next message was refused until the session was ended.
 - Now `turn/completed` clears the turn id and a stop between turns is refused by the workbench; stops carry `interrupt:` ids whose refusals become a diagnostic; a stop asked before Codex names the turn is sent on `turn/started`; the ⋯ menu's interrupt is disabled between turns. Test `TestCodexStopAroundTheTurn` (fails on the old code: the second stop was sent).
+
+## Commands and skills in the new session box (v0.7.77)
+
+- Before: the new session box knew only `/s` snippets; Claude's own commands and `$skill` worked when typed blind, and a Codex first message starting with `/` was refused, so the session did not start.
+- Now `GET /api/agents/{agent}/commands?cwd=` gives the catalog of what works before a session exists (`fresh` on `workbenchCommands`); the page routes the first message with `freshRoute` (settings into the pills, Codex `/goal` and `/review` through `POST /api/sessions` with `command`, the rest sent). Tests: `TestFreshCatalog`, `TestCreateWithCommandSetsTheGoal`, `TestSessionStartedWithACommand`, and "the first message in the new session box" in `commands.test.ts`.

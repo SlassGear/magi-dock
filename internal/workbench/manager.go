@@ -309,6 +309,35 @@ func (m *Manager) createWithMessage(agent, cwd, title, named, text string, image
 	if err := m.send(session.ID, text, images, routine); err != nil {
 		return session, err
 	}
+	return m.created(session, options)
+}
+
+// createWithCommand starts a session with a workbench command instead of a
+// first message (the new session box: Codex /goal, /review).
+func (m *Manager) createWithCommand(agent, cwd, title, named, command, args string, chosen *Options) (Session, error) {
+	// No first message for the CLI to name the session by: it is named by
+	// the command (thread/name/set once the thread starts).
+	if strings.TrimSpace(title) == "" {
+		title = sessionTitle(named)
+	}
+	session, err := m.CreateSession(agent, cwd, title, named)
+	if err != nil {
+		return session, err
+	}
+	options := m.newSessionDefaults(agent)
+	if chosen != nil {
+		options = *chosen
+	}
+	m.store.setting("options:"+session.ID, options)
+	if _, err := m.RunCommand(session.ID, command, args); err != nil {
+		return session, err
+	}
+	return m.created(session, options)
+}
+
+// created waits for the CLI to confirm a session just started, and keeps
+// its settings under the id it now has.
+func (m *Manager) created(session Session, options Options) (Session, error) {
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		m.mu.Lock()

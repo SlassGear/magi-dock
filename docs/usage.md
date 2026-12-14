@@ -22,6 +22,13 @@ Press **+** in the sidebar (or the **+** on a project row). The conversation are
 3. Optionally set model, effort, mode and permissions.
 4. Type the first message and press Enter. The CLI creates its native session and you are switched to it.
 
+The first message can be a [command or skill](#commands-and-skills): `/` and `$` open the same lists as in a session, with only what works before the session exists.
+
+- Claude's and Antigravity's own commands and every agent's skills go out as the first message.
+- `/plan [task]`, `/default [task]`, `/model`, `/effort`, `/permissions` and `/fast` change the settings under the box; with a task, the session starts with it in that mode.
+- Codex's `/goal <objective>` and `/review [instructions]` (Antigravity's `/review` too) start the session with that command. A request to an assistant can join its ongoing conversation, so it does not offer them.
+- Commands that need a conversation (`/compact`, `/fork`, `/side`, `/mcp`, `/diff`, …) are not offered; Codex refuses them there, and `//` sends a literal `/`.
+
 The title comes from the first message until the CLI names the session; rename it from the "⋯" menu.
 
 ## The composer

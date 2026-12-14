@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ArrowUp, Loader2 } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { NewSessionOptions, type Options } from "../AgentControls";
@@ -34,6 +35,15 @@ import type { AgentId } from "../lib/agents";
 import { QuickStart } from "../assistants/QuickStart";
 import { AssistantHome } from "../assistants/lazy";
 import { CommandMenu } from "../composer/CommandMenu";
+import {
+  complete,
+  freshRoute,
+  items as menuItems,
+  loadCatalog,
+  trigger,
+  type Catalog,
+  type Item,
+} from "../composer/commands";
 import {
   snippetItems,
   snippetList,
@@ -198,9 +208,46 @@ export function NewSession({
       live = false;
     };
   }, [!!st]);
-  const shown = st && snippets ? snippetItems(snippets, st.query) : [];
-  const menuOpen = !!st && !dismissed;
-  useEffect(() => setActive(0), [st?.query]);
+  // "/" commands and "$" skills that work before the session exists
+  // (docs/usage.md#new-sessions), for this agent and folder.
+  const catalogURL = `/api/agents/${agent}/commands?cwd=${encodeURIComponent(cwd)}`;
+  const t = busy || st ? null : trigger(text, caret, agent);
+  const [catalog, setCatalog] = useState<{
+    url: string;
+    value: Catalog;
+  } | null>(null);
+  const commands = catalog?.url === catalogURL ? catalog.value : null;
+  useEffect(() => {
+    if (!t || commands) return;
+    let live = true;
+    loadCatalog(catalogURL)
+      .then((value) => live && setCatalog({ url: catalogURL, value }))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [t?.kind, catalogURL, !!commands]);
+  const shown: Item[] = st
+    ? snippets
+      ? snippetItems(snippets, st.query)
+      : []
+    : t && commands
+      ? menuItems(commands, t)
+      : [];
+  const menuOpen = (!!st || !!t) && !dismissed;
+  useEffect(() => setActive(0), [st?.query, t?.kind, t?.query]);
+  const pick = (it: Item) => {
+    if (st) return it.insert !== undefined && fill(it.insert);
+    if (!t) return;
+    const next = complete(text, t, it.name);
+    // Rendered at once, so a key typed right after lands after the name.
+    flushSync(() => {
+      setText(next.text);
+      setCaret(next.caret);
+    });
+    input.current?.focus();
+    input.current?.setSelectionRange(next.caret, next.caret);
+  };
   const submit = async () => {
     if (!sendable || busy) return;
     // "/s …" is never sent: the best match takes its place. Neither needs a
@@ -222,31 +269,87 @@ export function NewSession({
         : setDismissed(false);
     }
     if (!cwd) return;
+    // A "/" command: settings for the session, a command it starts with, or
+    // the first message as it is (freshRoute).
+    let first = text;
+    let chosen = options;
+    let command: { name: string; args: string } | undefined;
+    const trimmed = text.trim();
+    if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+      const cat = await loadCatalog(catalogURL).catch((e) => {
+        if (agent === "codex")
+          setError(
+            `Could not read the commands: ${e instanceof Error ? e.message : e}`,
+          );
+        return null;
+      });
+      if (!cat && agent === "codex") return;
+      const r = freshRoute(
+        text,
+        cat ?? { commands: [], skills: [] },
+        agent,
+        options,
+        !assistant,
+      );
+      if (r.kind === "error") return setError(r.message);
+      setError("");
+      if (r.kind === "action") {
+        if (r.action === "skills") return fill("$");
+        if (r.action === "snippets") {
+          setText("");
+          return onEditSnippets?.();
+        }
+        return;
+      }
+      if (r.kind === "options") {
+        setOptions(r.options);
+        chosen = r.options;
+        if (!r.text) {
+          setText("");
+          if (!images.items.length) return;
+        }
+        first = r.text;
+      }
+      if (r.kind === "start") {
+        if (images.items.length)
+          return setError(
+            `Images and files go with a message: send them after /${r.name} starts the session.`,
+          );
+        command = r;
+        first = "";
+      }
+    }
     setBusy(true);
     setError("");
     try {
       if (assistant) {
         onCreated(
           await api<Session>(`assistants/${assistant.dir}/message`, "POST", {
-            text,
+            text: first,
             agent,
             images: images.images.map((a) => a.id),
             files: images.files.map((a) => a.id),
-            options,
+            options: chosen,
           }),
         );
         return;
       }
       remember({ agent, cwd });
-      const s = await api<Session>("sessions", "POST", {
-        agent,
-        cwd,
-        initialMessage: text,
-        images: images.images.map((a) => a.id),
-        files: images.files.map((a) => a.id),
-        options,
-        requestID: randomUUID(),
-      });
+      const s = await api<Session>(
+        "sessions",
+        "POST",
+        command
+          ? { agent, cwd, command, options: chosen, requestID: randomUUID() }
+          : {
+              agent,
+              cwd,
+              initialMessage: first,
+              images: images.images.map((a) => a.id),
+              files: images.files.map((a) => a.id),
+              options: chosen,
+              requestID: randomUUID(),
+            },
+      );
       onCreated(s);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -313,11 +416,11 @@ export function NewSession({
       >
         {menuOpen && (
           <CommandMenu
-            kind="snippet"
+            kind={st ? "snippet" : t!.kind}
             items={shown}
             active={active}
-            loading={!snippets}
-            onPick={(it) => it.insert !== undefined && fill(it.insert)}
+            loading={st ? !snippets : !commands}
+            onPick={pick}
             onHover={setActive}
           />
         )}
@@ -363,8 +466,7 @@ export function NewSession({
                 !line
               ) {
                 e.preventDefault();
-                const it = shown[active];
-                if (it.insert !== undefined) fill(it.insert);
+                pick(shown[active]);
                 return;
               }
               if (e.key === "Escape") {
