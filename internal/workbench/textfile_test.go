@@ -146,11 +146,11 @@ func TestTextFilesRefuseWhatIsNotText(t *testing.T) {
 		"image.png":        415,
 		"big.txt":          413,
 		"missing.txt":      404,
-		"../beside.txt":    400,
+		"../beside.txt":    200,
 		"../missing.txt":   404,
 		"sub":              400,
 		"":                 400,
-		root + "/notes.md": 400,
+		root + "/notes.md": 200,
 	} {
 		if code, _, _ := readText(t, s, session, path); code != want {
 			t.Errorf("read %q: %d, want %d", path, code, want)
@@ -179,18 +179,22 @@ func TestTextFilesRefuseWhatIsNotText(t *testing.T) {
 	if goruntime.GOOS == "windows" {
 		return
 	}
-	// Links out of the directory, and read-only files.
-	outside := filepath.Join(t.TempDir(), "secret.txt")
-	_ = os.WriteFile(outside, []byte("secret"), 0o600)
-	_ = os.Symlink(outside, filepath.Join(root, "escape.txt"))
-	if code, _, _ := readText(t, s, session, "escape.txt"); code != 400 {
-		t.Errorf("read through a link out: %d", code)
+	// A link out of the directory edits the file it points to, and stays a
+	// link; read-only files are refused.
+	outside := filepath.Join(t.TempDir(), "linked.txt")
+	_ = os.WriteFile(outside, []byte("before"), 0o600)
+	_ = os.Symlink(outside, filepath.Join(root, "link.txt"))
+	if code, text, _ := readText(t, s, session, "link.txt"); code != 200 || text != "before" {
+		t.Errorf("read through a link out: %d %q", code, text)
 	}
-	if w := saveText(t, s, session, "escape.txt", "gotcha"); w.Code != 400 {
+	if w := saveText(t, s, session, "link.txt", "after"); w.Code != 200 {
 		t.Errorf("save through a link out: %d", w.Code)
 	}
-	if got, _ := os.ReadFile(outside); string(got) != "secret" {
-		t.Fatalf("outside file changed: %q", got)
+	if got, _ := os.ReadFile(outside); string(got) != "after" {
+		t.Fatalf("linked file: %q", got)
+	}
+	if info, err := os.Lstat(filepath.Join(root, "link.txt")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("link replaced: %v", err)
 	}
 	if os.Geteuid() != 0 {
 		ro := filepath.Join(root, "ro.txt")
@@ -263,6 +267,44 @@ func TestLooksText(t *testing.T) {
 	} {
 		if got := looksText(c.data, c.whole); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// Text outside the session's directory reads and saves the same way, by an
+// absolute path or ~/….
+func TestTextOutsideTheSessionDirectory(t *testing.T) {
+	posixOnly(t)
+	s, session, _ := textFixture(t)
+	home := realTempDir(t)
+	t.Setenv("HOME", home)
+	file := filepath.Join(home, "notes", "todo.md")
+	os.MkdirAll(filepath.Dir(file), 0o700)
+	os.WriteFile(file, []byte("one\n"), 0o600)
+	for _, path := range []string{file, "~/notes/todo.md"} {
+		code, text, stamp := readText(t, s, session, path)
+		if code != 200 || text != "one\n" {
+			t.Fatalf("read %s: %d %q", path, code, text)
+		}
+		if w := saveText(t, s, session, path, "one\n", stamp); w.Code != 200 {
+			t.Fatalf("save %s: %d %s", path, w.Code, w.Body.String())
+		}
+	}
+	if w := saveText(t, s, session, "~/notes/todo.md", "two\n"); w.Code != 200 {
+		t.Fatalf("save: %d %s", w.Code, w.Body.String())
+	}
+	if b, _ := os.ReadFile(file); string(b) != "two\n" {
+		t.Fatalf("saved: %q", b)
+	}
+	// A folder it can't enter says so.
+	locked := filepath.Join(home, "locked")
+	os.MkdirAll(locked, 0o700)
+	os.WriteFile(filepath.Join(locked, "x.md"), []byte("x"), 0o600)
+	os.Chmod(locked, 0)
+	t.Cleanup(func() { os.Chmod(locked, 0o700) })
+	if os.Geteuid() != 0 {
+		if code, _, _ := readText(t, s, session, filepath.Join(locked, "x.md")); code != 403 {
+			t.Fatalf("unreadable: %d", code)
 		}
 	}
 }

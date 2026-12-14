@@ -1479,11 +1479,12 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	full, _, err := s.Manager.ResolvePath(q.Get("session"), q.Get("base"), path)
-	if errors.Is(err, errOutside) {
-		// Images and videos are shown wherever they are, to anyone signed
-		// in (docs/architecture.md#previews): the agents read and write anywhere the user can,
-		// and often save screenshots and generated images elsewhere.
-		full, err = s.Manager.MediaPath(q.Get("session"), q.Get("base"), path)
+	if err == nil {
+		// Stat first: opening a FIFO would wait for a writer.
+		if info, statErr := os.Stat(full); statErr == nil && !info.Mode().IsRegular() {
+			http.NotFound(w, r)
+			return
+		}
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		// Paths mentioned in text are probed; a missing file is not a client error.
@@ -1542,19 +1543,40 @@ func (s *Server) files(w http.ResponseWriter, r *http.Request) {
 	root := v.session.Cwd
 	m.mu.Unlock()
 	path := r.URL.Query().Get("path")
-	full, err := confined(root, path)
-	if err != nil {
-		bad(w, err)
-		return
+	full, err := sessionFile(root, path)
+	if err == nil {
+		var entries []os.DirEntry
+		if entries, err = os.ReadDir(full); err == nil {
+			name := func(n string) string { return filepath.ToSlash(filepath.Join(path, n)) }
+			if path != "" && (!filepath.IsLocal(path) || strings.HasPrefix(path, "~")) {
+				// Asked by absolute or ~/… path: entries inside the launch
+				// directory are named as links and tabs name them.
+				name = func(n string) string {
+					p := filepath.ToSlash(pagePath(root, filepath.Join(full, n)))
+					if p == "." {
+						return ""
+					}
+					return p
+				}
+			}
+			writeJSON(w, listFolder(full, entries, r.URL.Query().Get("show"), name))
+			return
+		}
 	}
-	entries, err := os.ReadDir(full)
-	if err != nil {
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		http.Error(w, "This folder is no longer there.", http.StatusNotFound)
+	case errors.Is(err, fs.ErrPermission):
+		http.Error(w, "This folder can't be read.", http.StatusForbidden)
+	default:
 		bad(w, err)
-		return
 	}
+}
+
+// listFolder lists a folder for the Files panel, each entry named by name.
+func listFolder(full string, entries []os.DirEntry, show string, name func(string) string) []map[string]any {
 	// show names an entry the page is pointing at: listed even when hidden
 	// (dot files, dependency folders) or past the first 1000.
-	show := r.URL.Query().Get("show")
 	out := []map[string]any{}
 	shown := false
 	for _, e := range entries {
@@ -1568,17 +1590,15 @@ func (s *Server) files(w http.ResponseWriter, r *http.Request) {
 		if !wanted && (strings.HasPrefix(e.Name(), ".") || e.Name() == "node_modules" || e.Name() == "vendor" || e.Name() == "target") {
 			continue
 		}
-		if e.Type()&os.ModeSymlink != 0 {
-			continue
-		}
-		info, err := e.Info()
+		// A link is listed as what it points to; a broken one is left out.
+		info, err := os.Stat(filepath.Join(full, e.Name()))
 		if err != nil {
 			continue
 		}
 		shown = shown || wanted
-		out = append(out, map[string]any{"name": e.Name(), "path": filepath.ToSlash(filepath.Join(path, e.Name())), "directory": e.IsDir(), "size": info.Size()})
+		out = append(out, map[string]any{"name": e.Name(), "path": name(e.Name()), "directory": info.IsDir(), "size": info.Size()})
 	}
-	writeJSON(w, out)
+	return out
 }
 
 func (s *Server) preview(w http.ResponseWriter, r *http.Request) {

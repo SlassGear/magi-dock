@@ -49,7 +49,9 @@ func reveal(full string) error {
 		}
 		return revealRun(ctx, "xdg-open", folder)
 	case "darwin":
-		if info.IsDir() {
+		// A folder with an extension may be a bundle (.app, .pkg), which
+		// open would launch: it is shown in its folder instead.
+		if info.IsDir() && filepath.Ext(full) == "" {
 			return revealRun(ctx, "open", full)
 		}
 		return revealRun(ctx, "open", "-R", full)

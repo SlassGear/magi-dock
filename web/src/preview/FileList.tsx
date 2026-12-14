@@ -9,6 +9,24 @@ export type Entry = {
   size: number;
 };
 
+// The folder above one the file list shows, named as that one is: relative
+// ("" is the session's directory), absolute, or ~/…. Above the session's
+// directory comes its parent by absolute path (cwd); the root of the file
+// system has none above it.
+export function parentFolder(path: string, cwd = ""): string {
+  if (!path || path === ".") {
+    const dir = cwd.replace(/\\/g, "/").replace(/\/+$/, "");
+    return dir ? parentFolder(dir) : "";
+  }
+  const parts = path.replace(/\/+$/, "").split("/");
+  const last = parts.pop();
+  if (last === "..") return path.replace(/\/+$/, "") + "/..";
+  if (last === "" || last === "~" || /^[a-z]:$/i.test(last ?? "")) return path; // a root, or home (whose parent is not known here)
+  const up = parts.join("/");
+  if (up === "") return path.startsWith("/") ? "/" : "";
+  return /^[a-z]:$/i.test(up) ? up + "/" : up;
+}
+
 // How long a touch is held to open an entry's menu, and how far it may move.
 const HOLD_MS = 500;
 const HOLD_SLOP = 8;

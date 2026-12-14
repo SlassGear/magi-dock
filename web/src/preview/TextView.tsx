@@ -96,10 +96,14 @@ export function TextView({
       ?.scrollIntoView({ block: "center" });
   }, [text, line, jump, count]);
   if (text === null) return <p className="preview-note">Loading…</p>;
+  // Links in the file are relative to its folder: by absolute or ~/… path
+  // when the file is outside the session's directory.
   const dir = path.split("/").slice(0, -1).join("/");
-  const base = env.cwd
-    ? env.cwd.replace(/\/$/, "") + (dir ? "/" + dir : "")
-    : undefined;
+  const base = /^(?:\/|~\/|[a-z]:\/)/i.test(path)
+    ? dir || "/"
+    : env.cwd
+      ? env.cwd.replace(/\/$/, "") + (dir ? "/" + dir : "")
+      : undefined;
   return (
     <div
       ref={box}

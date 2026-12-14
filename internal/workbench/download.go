@@ -24,8 +24,8 @@ func attachment(name string) string {
 	return "attachment"
 }
 
-// download sends a file or folder a session wrote, from inside its
-// directory (ResolvePath).
+// download sends a file or folder a session wrote, wherever it is
+// (ResolvePath).
 func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	id := q.Get("session")
@@ -52,6 +52,9 @@ func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	name := filepath.Base(full)
 	if rel == "." || rel == "" {
 		name = filepath.Base(filepath.Clean(full))
+	}
+	if strings.ContainsAny(name, `/\`) || name == "." {
+		name = "root" // the root of a disk
 	}
 	switch {
 	case info.Mode().IsRegular():

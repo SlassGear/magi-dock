@@ -8,6 +8,9 @@ export type Preview = {
   session: string;
   url: string;
   entry: string;
+  // A file preview's file as the page names it: relative to the session's
+  // directory when inside it, else absolute.
+  path?: string;
   owned: boolean;
   // A file preview on the workbench's own address, for this page only.
   fileUrl?: string;
@@ -21,7 +24,7 @@ export type Preview = {
 
 export type PreviewTab = {
   kind: "file" | "service" | "terminal";
-  // file: relative to the session's directory.
+  // file: relative to the session's directory, or absolute outside it.
   path?: string;
   // file: the lines a link pointed to, and a count that changes on each
   // opening so the view goes to them again (not kept by the server).
@@ -139,7 +142,7 @@ export function tabFromPreview(p: Preview): PreviewTab {
   if (p.command)
     return { kind: "service", command: p.command, port: p.port, preview: p.id };
   if (p.target) return { kind: "service", target: p.target, preview: p.id };
-  return { kind: "file", path: p.entry.replace(/^\//, "") };
+  return { kind: "file", path: p.path ?? p.entry.replace(/^\//, "") };
 }
 
 export function tabTitle(t: PreviewTab): string {

@@ -115,6 +115,17 @@ describe("preview tabs", () => {
         owned: false,
       }),
     ).toEqual({ kind: "file", path: "site/index.html" });
+    // Outside the session's directory: named by its absolute path.
+    expect(
+      tabFromPreview({
+        id: "p3",
+        session: "s",
+        url: "u",
+        entry: "/home/u/notes/a.md",
+        path: "/home/u/notes/a.md",
+        owned: false,
+      }),
+    ).toEqual({ kind: "file", path: "/home/u/notes/a.md" });
     expect(
       tabTitle({ kind: "service", target: "http://127.0.0.1:5173/app" }),
     ).toBe("127.0.0.1:5173/app");

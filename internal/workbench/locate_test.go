@@ -43,8 +43,38 @@ func TestLocateResolvesAPathAndListsIt(t *testing.T) {
 	if code, _ := resolve("path=missing.bin"); code != 404 {
 		t.Fatalf("missing: %d", code)
 	}
-	if code, _ := resolve("path=../../etc/hostname"); code != 400 {
-		t.Fatalf("outside: %d", code)
+	// Outside the session's directory: found, and named by its absolute path.
+	outside := realTempDir(t)
+	os.MkdirAll(filepath.Join(outside, "docs"), 0o755)
+	os.WriteFile(filepath.Join(outside, "docs", "note.md"), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(outside, "docs", ".hidden"), []byte("x"), 0o644)
+	os.Symlink(filepath.Join(outside, "docs", "note.md"), filepath.Join(outside, "docs", "link.md"))
+	note := filepath.ToSlash(filepath.Join(outside, "docs", "note.md"))
+	if code, body := resolve("path=" + url.QueryEscape(note)); code != 200 || strings.TrimSpace(body) != `{"directory":false,"path":"`+note+`"}` {
+		t.Fatalf("outside: %d %s", code, body)
+	}
+	// Its folder lists by its absolute path; a link is listed as what it
+	// points to.
+	code, body := get("/api/files?session=" + url.QueryEscape(session.ID) + "&path=" + url.QueryEscape(filepath.Join(outside, "docs")))
+	var outEntries []struct {
+		Name, Path string
+		Directory  bool
+	}
+	json.Unmarshal([]byte(body), &outEntries)
+	if code != 200 || len(outEntries) != 2 || outEntries[0].Path != filepath.ToSlash(filepath.Join(outside, "docs", "link.md")) || outEntries[1].Path != note {
+		t.Fatalf("outside folder: %d %s", code, body)
+	}
+	// Back into the session's directory by its absolute path: entries are
+	// named as links name them, the directory itself "".
+	code, body = get("/api/files?session=" + url.QueryEscape(session.ID) + "&path=" + url.QueryEscape(filepath.Dir(root)))
+	if code != 200 || !strings.Contains(body, `"path":""`) {
+		t.Fatalf("parent of the session directory: %d %s", code, body)
+	}
+	if code, body := get("/api/files?session=" + url.QueryEscape(session.ID) + "&path=" + url.QueryEscape(root)); code != 200 || !strings.Contains(body, `"path":"README.md"`) {
+		t.Fatalf("session directory by absolute path: %d %s", code, body)
+	}
+	if code, _ := get("/api/files?session=" + url.QueryEscape(session.ID) + "&path=" + url.QueryEscape(filepath.Join(outside, "gone"))); code != 404 {
+		t.Fatalf("missing folder: %d", code)
 	}
 	if code := lan(t, s, "GET", "/api/resolve?session="+url.QueryEscape(session.ID)+"&path=README.md", "", nil).Code; code != 401 {
 		t.Fatalf("unauthenticated: %d", code)

@@ -81,7 +81,7 @@ func (m *Manager) PreviewTabsOf(id string) PreviewTabs {
 		t := &v.Tabs[i]
 		switch t.Kind {
 		case "file":
-			full, err := confined(root, t.Path)
+			full, err := sessionFile(root, t.Path)
 			info, statErr := os.Stat(full)
 			if err != nil || statErr != nil || !info.Mode().IsRegular() {
 				t.Missing = true
@@ -127,10 +127,11 @@ func (m *Manager) SetPreviewTabs(id string, v PreviewTabs) (PreviewTabs, error) 
 			}
 			t = PreviewTab{Kind: "terminal", Terminal: t.Terminal, Title: title}
 		case "file":
-			// As a preview names it ("/report.html"), relative to the session.
-			p := filepath.ToSlash(filepath.Clean(strings.TrimPrefix(t.Path, "/")))
-			if p == "." || p == ".." || strings.HasPrefix(p, "../") || filepath.IsAbs(p) || len(p) > 4096 {
-				return v, errors.New("a file tab names a path inside the session's directory")
+			// As the page names it (pagePath): relative to the session's
+			// directory, or absolute outside it; any path opens.
+			p := filepath.ToSlash(filepath.Clean(t.Path))
+			if strings.TrimSpace(t.Path) == "" || p == "." || len(p) > 4096 {
+				return v, errors.New("a file tab names a file")
 			}
 			t = PreviewTab{Kind: "file", Path: p}
 		case "service":

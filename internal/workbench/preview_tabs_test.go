@@ -31,13 +31,19 @@ func TestPreviewTabsKeepTheTargetsOfASession(t *testing.T) {
 	}
 
 	// Kept as targets, with what each finds now.
-	put := `{"active":0,"tabs":[{"kind":"file","path":"/site/index.html","stamp":"forged"},{"kind":"file","path":"gone.html"},{"kind":"service","target":"http://127.0.0.1:5173/app"},{"kind":"service","command":"npm run dev","port":5174,"preview":"nope"}]}`
+	// A file outside the session's directory is kept by its absolute path.
+	outside := filepath.Join(realTempDir(t), "notes.md")
+	os.WriteFile(outside, []byte("# notes"), 0o600)
+	put := `{"active":0,"tabs":[{"kind":"file","path":"site/index.html","stamp":"forged"},{"kind":"file","path":"gone.html"},{"kind":"service","target":"http://127.0.0.1:5173/app"},{"kind":"service","command":"npm run dev","port":5174,"preview":"nope"},{"kind":"file","path":"` + filepath.ToSlash(outside) + `"}]}`
 	if w := request(t, s, s.Host, "PUT", url, put, nil); w.Code != 200 {
 		t.Fatalf("PUT %d %s", w.Code, w.Body.String())
 	}
 	v := read()
-	if len(v.Tabs) != 4 || v.Active != 0 {
+	if len(v.Tabs) != 5 || v.Active != 0 {
 		t.Fatalf("tabs %+v", v)
+	}
+	if out := v.Tabs[4]; out.Path != filepath.ToSlash(outside) || out.Missing || out.Stamp == "" {
+		t.Fatalf("outside tab %+v", out)
 	}
 	file := v.Tabs[0]
 	if file.Path != "site/index.html" || file.Stamp == "" || file.Stamp == "forged" || file.Missing {
@@ -53,7 +59,7 @@ func TestPreviewTabsKeepTheTargetsOfASession(t *testing.T) {
 		t.Fatal("stamp did not follow the file")
 	}
 
-	// Six at most; only targets inside the session and on loopback.
+	// Six at most; services only on loopback.
 	var many []string
 	for i := 0; i < 9; i++ {
 		many = append(many, fmt.Sprintf(`{"kind":"file","path":"f%d.html"}`, i))
@@ -66,7 +72,7 @@ func TestPreviewTabsKeepTheTargetsOfASession(t *testing.T) {
 		t.Fatalf("six %+v", v)
 	}
 	for _, bad := range []string{
-		`{"tabs":[{"kind":"file","path":"../secret"}]}`,
+		`{"tabs":[{"kind":"file","path":""}]}`,
 		`{"tabs":[{"kind":"service","target":"http://example.com:80"}]}`,
 		`{"tabs":[{"kind":"service","command":"x","port":80}]}`,
 		`{"tabs":[{"kind":"shell"}]}`,

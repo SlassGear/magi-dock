@@ -99,10 +99,10 @@ func TestOtherDevicesDownloadWhatASessionWrote(t *testing.T) {
 		t.Fatalf("folder head: %d %d", w.Code, w.Body.Len())
 	}
 
-	// Only what the session can reach, only for a signed-in device.
+	// Any file the user can read, outside the session's directory too; only
+	// for a signed-in device.
 	for q, want := range map[string]int{
-		"path=../../etc/hostname":         400,
-		"path=" + url.QueryEscape(secret): 400,
+		"path=" + url.QueryEscape(secret): 200,
 		"path=game/missing.txt":           404,
 	} {
 		if w := get("GET", q, cookie); w.Code != want {

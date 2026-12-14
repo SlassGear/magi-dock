@@ -22,7 +22,10 @@ type Preview struct {
 	Session string `json:"session"`
 	URL     string `json:"url"`
 	Entry   string `json:"entry"`
-	Owned   bool   `json:"owned"`
+	// Path: a file preview's file as the page names it (pagePath), in the
+	// answers to the page (previewResponse).
+	Path  string `json:"path,omitempty"`
+	Owned bool   `json:"owned"`
 	// FileURL serves a file preview from the workbench's own address, for
 	// pages that cannot reach the preview origin (another device, a tunnel).
 	// Set per response: it carries a grant for the page that asked (files.go).
@@ -40,70 +43,57 @@ type Preview struct {
 	root   string
 	target *url.URL
 	secret string
+	// dataDir: the workbench's data folder (mayServe).
+	dataDir string
 }
 
-// errOutside refuses a path outside the session's working directory.
-var errOutside = errors.New("path outside working directory")
+// Paths the page names: relative to the session's launch directory, absolute,
+// or under the home folder (~/…). Any file the workbench's user can read
+// opens, wherever it is: a signed-in page can open a terminal anyway
+// (docs/architecture.md#security).
 
-func confined(root, path string) (string, error) {
-	if filepath.IsAbs(path) {
-		return "", errors.New("path must be relative")
+// sessionFile is the file a path the page names stands for, its symlinks
+// followed.
+func sessionFile(root, path string) (string, error) {
+	path = expandHome(strings.TrimSpace(path))
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(root, path)
 	}
-	// Both sides resolved: a working directory reached through a link
-	// (~/workspace → /mnt/…) holds its own files.
+	return filepath.EvalSymlinks(filepath.Clean(path))
+}
+
+// pagePath is how the page names a file: relative to the launch directory
+// when it is inside it (as the file list and saved tabs name it), else by
+// its absolute path.
+func pagePath(root, full string) string {
+	roots := []string{filepath.Clean(root)}
 	if real, err := filepath.EvalSymlinks(root); err == nil {
-		root = real
+		roots = append([]string{real}, roots...)
 	}
-	full, err := filepath.EvalSymlinks(filepath.Join(root, path))
-	if err != nil {
-		return "", err
+	for _, r := range roots {
+		rel, err := filepath.Rel(r, full)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel) {
+			return rel
+		}
 	}
-	rel, err := filepath.Rel(root, full)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", errOutside
-	}
-	return full, nil
+	return full
 }
 
-// resolveSessionPath maps a path as a session wrote it to a file under the
-// session's launch directory (root). A relative path is relative to where
-// the agent was (base), so it is tried there first, then at the root, then
-// in subprojects the session worked in. Nothing outside root resolves.
+// resolveSessionPath maps a path as a session wrote it to a file, and the
+// name the page knows it by (pagePath). A relative path is relative to where
+// the agent was (base), so it is tried there first, then at the launch
+// directory (root), then in subprojects the session worked in.
 func resolveSessionPath(root, base, path string, related []string) (string, string, error) {
-	path = strings.TrimSpace(strings.TrimPrefix(path, "file://"))
+	path = expandHome(strings.TrimSpace(strings.TrimPrefix(path, "file://")))
 	if path == "" {
 		return "", "", errors.New("empty path")
-	}
-	realRoot, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		return "", "", err
-	}
-	// within reports p relative to the root (as configured or resolved).
-	within := func(p string) (string, bool) {
-		for _, r := range []string{realRoot, filepath.Clean(root)} {
-			rel, err := filepath.Rel(r, p)
-			if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-				return rel, true
-			}
-		}
-		return "", false
 	}
 	var dirs []string
 	if filepath.IsAbs(path) {
 		dirs = []string{""}
 	} else {
-		if filepath.IsAbs(base) {
-			b := filepath.Clean(base)
-			if _, ok := within(b); !ok {
-				// Written through a symlink or a short name (macOS /var,
-				// Windows RUNNER~1): judged by where it really is.
-				if real, err := filepath.EvalSymlinks(b); err == nil {
-					b = real
-				}
-			}
-			if _, ok := within(b); ok {
-				dirs = append(dirs, b)
-			}
+		if base = expandHome(base); filepath.IsAbs(base) {
+			dirs = append(dirs, filepath.Clean(base))
 		}
 		dirs = append(dirs, filepath.Clean(root))
 		for _, sub := range related {
@@ -113,37 +103,19 @@ func resolveSessionPath(root, base, path string, related []string) (string, stri
 	var looked []string
 	seen := map[string]bool{}
 	for _, dir := range dirs {
-		candidate := filepath.Join(dir, path)
-		if dir == "" {
-			candidate = filepath.Clean(path)
+		candidate := filepath.Clean(path)
+		if dir != "" {
+			candidate = filepath.Join(dir, path)
 		}
 		if seen[candidate] {
 			continue
 		}
 		seen[candidate] = true
-		// A ../ escape is refused before looking, existing or not. An
-		// absolute path through a symlink is judged by where it really is.
-		if _, ok := within(candidate); !ok {
-			real, err := filepath.EvalSymlinks(candidate)
-			if dir != "" || err != nil {
-				return "", "", errOutside
-			}
-			rel, ok := within(real)
-			if !ok {
-				return "", "", errOutside
-			}
-			return real, rel, nil
+		if real, err := filepath.EvalSymlinks(candidate); err == nil {
+			return real, pagePath(root, real), nil
 		}
-		real, err := filepath.EvalSymlinks(candidate)
-		if err == nil {
-			rel, ok := within(real)
-			if !ok {
-				return "", "", errOutside
-			}
-			return real, rel, nil
-		}
-		if rel, ok := within(dir); ok && dir != "" {
-			looked = append(looked, filepath.ToSlash(rel)+"/")
+		if dir != "" {
+			looked = append(looked, filepath.ToSlash(pagePath(root, dir))+"/")
 		}
 	}
 	msg := "not found: " + path
@@ -172,34 +144,6 @@ func (m *Manager) ResolvePath(id, base, path string) (string, string, error) {
 	return resolveSessionPath(root, base, path, m.activity.Related(id))
 }
 
-// MediaPath is the file a media path a session wrote names, wherever it
-// is: absolute, or relative to where the agent was (base), else to the
-// launch directory. Only the media route uses it (docs/architecture.md#previews); previews,
-// text and downloads stay within the launch directory.
-func (m *Manager) MediaPath(id, base, path string) (string, error) {
-	m.mu.Lock()
-	r := m.find(id)
-	if r == nil {
-		m.mu.Unlock()
-		return "", errors.New("session not found")
-	}
-	root := r.session.Cwd
-	m.mu.Unlock()
-	path = strings.TrimSpace(strings.TrimPrefix(path, "file://"))
-	if !filepath.IsAbs(path) {
-		dir := root
-		if filepath.IsAbs(base) {
-			dir = base
-		}
-		path = filepath.Join(dir, path)
-	}
-	full, err := filepath.EvalSymlinks(filepath.Clean(path))
-	if err != nil {
-		return "", err
-	}
-	return full, nil
-}
-
 func (m *Manager) CreatePreview(id, kind, path, base, target, command string, port int, hostPort string) (*Preview, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -224,14 +168,20 @@ func (m *Manager) CreatePreview(id, kind, path, base, target, command string, po
 			return nil, errors.New("select a regular file")
 		}
 		// A file preview is a row in the store, not kept here: the same
-		// file opens the same preview, and an unused one expires.
-		entry := "/" + filepath.ToSlash(rel)
-		fid, secret, err := m.store.filePreview(id, r.session.Cwd, entry)
+		// file opens the same preview, and an unused one expires. A file
+		// outside the launch directory is served from its own folder, so
+		// what its page links beside it loads too; not from the root of the
+		// disk, all of which the page's scripts could then read.
+		root, entry := r.session.Cwd, "/"+filepath.ToSlash(rel)
+		if filepath.IsAbs(rel) {
+			root, entry = filepath.Dir(full), "/"+filepath.Base(full)
+		}
+		fid, secret, err := m.store.filePreview(id, root, entry)
 		if err != nil {
 			return nil, err
 		}
 		r.last = time.Now()
-		return m.filePreviewOf(fid, id, r.session.Cwd, entry, secret, listenPort), nil
+		return m.filePreviewOf(fid, id, root, entry, secret, listenPort), nil
 	case "service":
 		logs := ""
 		if command != "" {
@@ -310,7 +260,51 @@ func (m *Manager) CreatePreview(id, kind, path, base, target, command string, po
 
 // filePreviewOf is a file preview from its row.
 func (m *Manager) filePreviewOf(id, session, root, entry, secret, port string) *Preview {
-	return &Preview{ID: id, Session: session, root: root, Entry: entry, secret: secret, URL: "http://p-" + id + ".agent.localhost:" + port}
+	return &Preview{ID: id, Session: session, root: root, Entry: entry, secret: secret, dataDir: m.store.dir, URL: "http://p-" + id + ".agent.localhost:" + port}
+}
+
+// mayServe: whether a file preview serves a path (relative to its root)
+// besides its file. A page's scripts can fetch anything its preview serves,
+// so a preview whose root holds the home folder or the workbench's data
+// (a file in ~ or /tmp, a session launched in ~) serves only its file and
+// what is under the file's own folder, and only its file when that folder
+// holds them too.
+func (p *Preview) mayServe(path string) bool {
+	path = filepath.ToSlash(filepath.Clean("/" + path))
+	if path == p.Entry || !holdsPrivate(p.root, p.dataDir) {
+		return true
+	}
+	dir := filepath.ToSlash(filepath.Dir(filepath.FromSlash(p.Entry)))
+	if holdsPrivate(filepath.Join(p.root, filepath.FromSlash(dir)), p.dataDir) {
+		return false
+	}
+	return strings.HasPrefix(path, strings.TrimSuffix(dir, "/")+"/")
+}
+
+// holdsPrivate: whether a folder is, or holds, the home folder or the
+// workbench's data folder.
+func holdsPrivate(dir, dataDir string) bool {
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = real
+	}
+	for _, private := range []string{homeDir(), dataDir} {
+		if private == "" {
+			continue
+		}
+		if real, err := filepath.EvalSymlinks(private); err == nil {
+			private = real
+		}
+		rel, err := filepath.Rel(dir, private)
+		if err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
+func homeDir() string {
+	home, _ := os.UserHomeDir()
+	return home
 }
 
 // FindPreview finds a running service preview, or a file preview's row.
@@ -389,6 +383,11 @@ func (p *Preview) serveFile(w http.ResponseWriter, r *http.Request, path string,
 	defer root.Close()
 	if path == "" {
 		path = "index.html"
+	}
+	// Stat first: opening a FIFO would wait for a writer.
+	if info, err := root.Stat(path); err != nil || !info.Mode().IsRegular() || !p.mayServe(path) {
+		http.NotFound(w, r)
+		return
 	}
 	file, err := root.Open(path)
 	if err != nil {

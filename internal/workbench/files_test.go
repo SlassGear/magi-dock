@@ -87,7 +87,7 @@ func TestFilePreviewOnAnotherDevice(t *testing.T) {
 	if !strings.HasSuffix(q.FileURL, "/my%20notes.html") || lan(t, s, "GET", q.FileURL, "", nil).Code != 200 {
 		t.Fatalf("escaped name: %q", q.FileURL)
 	}
-	// Nothing outside the session directory, no guessing, no writes.
+	// Nothing outside the preview's own folder, no guessing, no writes.
 	for _, bad := range []string{base + "../../../../etc/passwd", base + "/etc/passwd", base + "escape.txt", base + "missing.txt"} {
 		if w := lan(t, s, "GET", bad, "", nil); w.Code != 404 {
 			t.Errorf("%s: %d", bad, w.Code)
@@ -193,5 +193,84 @@ func TestFileGrantsFollowTheirSignIn(t *testing.T) {
 	svc := open(t, local(t, s, "POST", "/api/previews", fmt.Sprintf(`{"session":%q,"kind":"service","target":"http://127.0.0.1:1/"}`, session.ID), nil, nil, "me", "correct horse"))
 	if svc.FileURL != "" {
 		t.Fatalf("service preview file URL: %q", svc.FileURL)
+	}
+}
+
+// A file outside the session's directory opens too, served from its own
+// folder: what the page links beside it loads, nothing above it does.
+func TestFilePreviewOutsideTheSessionDirectory(t *testing.T) {
+	s, _, session := filesFixture(t)
+	outside := realTempDir(t)
+	os.MkdirAll(filepath.Join(outside, "site", "assets"), 0o755)
+	os.WriteFile(filepath.Join(outside, "site", "page.html"), []byte(`<img src="assets/a.png">`), 0o644)
+	os.WriteFile(filepath.Join(outside, "site", "assets", "a.png"), []byte("png"), 0o644)
+	os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("secret"), 0o644)
+	page := filepath.Join(outside, "site", "page.html")
+	p := open(t, request(t, s, s.Host, "POST", "/api/previews", previewBody(session.ID, page), nil))
+	if p.Path != filepath.ToSlash(page) || !strings.HasSuffix(p.FileURL, "/page.html") {
+		t.Fatalf("preview: %+v", p)
+	}
+	base := strings.TrimSuffix(p.FileURL, "page.html")
+	if w := request(t, s, s.Host, "GET", p.FileURL, "", nil); w.Code != 200 || w.Body.String() != `<img src="assets/a.png">` {
+		t.Fatalf("page: %d %s", w.Code, w.Body.String())
+	}
+	if w := request(t, s, s.Host, "GET", base+"assets/a.png", "", nil); w.Code != 200 {
+		t.Fatalf("beside it: %d", w.Code)
+	}
+	if w := request(t, s, s.Host, "GET", base+"../secret.txt", "", nil); w.Code == 200 {
+		t.Fatalf("above it: %d", w.Code)
+	}
+	// The same file through a link in the session's directory is the same
+	// preview, by the file's own name.
+	os.Symlink(page, filepath.Join(session.Cwd, "page-link.html"))
+	if q := open(t, request(t, s, s.Host, "POST", "/api/previews", previewBody(session.ID, "page-link.html"), nil)); q.ID != p.ID {
+		t.Fatalf("through a link: %+v", q)
+	}
+}
+
+// A preview whose root holds the home folder (a file in ~, a session
+// launched in ~) serves its file and what is under the file's folder, not
+// the rest of home: the page's scripts could read it all.
+func TestFilePreviewInHomeServesOnlyBesideIt(t *testing.T) {
+	s, _, session := filesFixture(t)
+	home := realTempDir(t)
+	t.Setenv("HOME", home)
+	for name, body := range map[string]string{
+		"report.html":     `<img src="site/a.png">`,
+		"secret.txt":      "secret",
+		"site/page.html":  `<img src="a.png">`,
+		"site/a.png":      "png",
+		"site/sub/b.png":  "png",
+		".ssh/id_ed25519": "key",
+	} {
+		os.MkdirAll(filepath.Dir(filepath.Join(home, name)), 0o700)
+		os.WriteFile(filepath.Join(home, name), []byte(body), 0o600)
+	}
+	get := func(p Preview, path string) int {
+		return request(t, s, s.Host, "GET", strings.TrimSuffix(p.FileURL, p.Entry[1:])+path, "", nil).Code
+	}
+	// In home itself: only the file.
+	p := open(t, request(t, s, s.Host, "POST", "/api/previews", previewBody(session.ID, "~/report.html"), nil))
+	for path, want := range map[string]int{"report.html": 200, "secret.txt": 404, ".ssh/id_ed25519": 404, "site/a.png": 404} {
+		if got := get(p, path); got != want {
+			t.Errorf("~/report.html, %s: %d, want %d", path, got, want)
+		}
+	}
+	// In a folder of home: that folder.
+	q := open(t, request(t, s, s.Host, "POST", "/api/previews", previewBody(session.ID, "~/site/page.html"), nil))
+	for path, want := range map[string]int{"page.html": 200, "a.png": 200, "sub/b.png": 200} {
+		if got := get(q, path); got != want {
+			t.Errorf("~/site/page.html, %s: %d, want %d", path, got, want)
+		}
+	}
+	// A session launched in home: under the file's folder, nothing else.
+	r := &Preview{root: home, Entry: "/site/page.html"}
+	for path, want := range map[string]bool{"site/page.html": true, "site/a.png": true, "site/sub/b.png": true, "secret.txt": false, ".ssh/id_ed25519": false, "site/../secret.txt": false} {
+		if r.mayServe(path) != want {
+			t.Errorf("launched in ~, %s: want %v", path, want)
+		}
+	}
+	if !(&Preview{root: filepath.Join(home, "site"), Entry: "/page.html"}).mayServe("sub/b.png") {
+		t.Error("a folder that holds no private data serves its files")
 	}
 }

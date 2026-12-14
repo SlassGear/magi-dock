@@ -9,7 +9,7 @@ import {
   openWorkspacePath,
   splitLineRef,
   opensInPanel,
-  outsideMedia,
+  workspacePath,
   refusalHint,
   refusalOf,
   type Env,
@@ -174,19 +174,19 @@ describe("the lines a link points to", () => {
   });
 });
 
-describe("media outside the working directory", () => {
+describe("paths outside the working directory", () => {
   const thumb = (p: string) => `/api/media?path=${encodeURIComponent(p)}`;
-  it("is asked for by its absolute path", () => {
-    expect(outsideMedia("/tmp/cmp/a.webp", "/w")).toBe("/tmp/cmp/a.webp");
-    expect(outsideMedia("file:///tmp/a%20b.png", "/w")).toBe("/tmp/a b.png");
-    expect(outsideMedia("/tmp/clip.mp4", "/w")).toBe("/tmp/clip.mp4");
-    // Inside: a workspace path, not this.
-    expect(outsideMedia("/w/out/a.png", "/w")).toBeNull();
-    // Only media.
-    expect(outsideMedia("/etc/passwd", "/w")).toBeNull();
-    expect(outsideMedia("out/a.png", "/w")).toBeNull();
+  it("are asked for as written", () => {
+    expect(workspacePath("/tmp/cmp/a.webp", "/w")).toBe("/tmp/cmp/a.webp");
+    expect(workspacePath("file:///tmp/a%20b.png", "/w")).toBe("/tmp/a b.png");
+    expect(workspacePath("~/notes/todo.md", "/w")).toBe("~/notes/todo.md");
+    expect(workspacePath("../other/x.txt", "/w")).toBe("../other/x.txt");
+    expect(workspacePath("C:/Users/x/a.md", "/w")).toBe("C:/Users/x/a.md");
+    expect(workspacePath("file:///C:/x/a.md", "/w")).toBe("C:/x/a.md");
+    expect(workspacePath("mailto:x@y.test", "/w")).toBeNull();
+    expect(workspacePath("//host/x.md", "/w")).toBeNull();
   });
-  it("is a thumbnail in a list, and a viewer link in text", () => {
+  it("open as workspace paths do", () => {
     const view = vi.fn();
     const e = env({ thumb, view });
     expect(
@@ -195,9 +195,14 @@ describe("media outside the working directory", () => {
     expect(render(<UrlLink href="/tmp/a.png">shot</UrlLink>, e)).toContain(
       `href="#/tmp/a.png"`,
     );
-    // Not media: plain text, as before.
-    expect(render(<UrlLink href="/tmp/a.txt">notes</UrlLink>, e)).toBe(
-      "<span>notes</span>",
+    expect(render(<UrlLink href="/tmp/a.txt">notes</UrlLink>, e)).toContain(
+      'title="Preview /tmp/a.txt"',
+    );
+    expect(render(<PathCode path="~/notes/todo.md" />, e)).toContain(
+      'title="Preview ~/notes/todo.md"',
+    );
+    expect(render(<PathChip path="/etc/hosts" />, e)).toContain(
+      "Show /etc/hosts in Files",
     );
   });
   it("says why the server did not give it", () => {

@@ -177,22 +177,26 @@ func TestSecurityPreviewRange(t *testing.T) {
 	if w.Code != 403 {
 		t.Fatal("CSRF accepted")
 	}
-	if _, err := confined(root, "escape"); err == nil {
-		t.Fatal("symlink escaped")
+	// Any file the workbench's user can read opens, wherever a path or a
+	// link leads (docs/architecture.md#security).
+	realOut, _ := filepath.EvalSymlinks(outside)
+	if full, err := sessionFile(root, "escape"); err != nil || full != realOut {
+		t.Fatalf("symlink out: %q %v", full, err)
 	}
-	if _, err := confined(root, "../secret"); err == nil {
-		t.Fatal("traversal accepted")
+	up, _ := filepath.Rel(root, outside)
+	if full, err := sessionFile(root, up); err != nil || full != realOut {
+		t.Fatalf("../ out: %q %v", full, err)
+	}
+	if full, err := sessionFile(root, outside); err != nil || full != realOut {
+		t.Fatalf("absolute: %q %v", full, err)
 	}
 	// A working directory reached through a link still holds its files.
 	linked := filepath.Join(t.TempDir(), "linked")
 	if err := os.Symlink(root, linked); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := confined(linked, "clip.mp4"); err != nil {
+	if _, err := sessionFile(linked, "clip.mp4"); err != nil {
 		t.Fatalf("linked working directory: %v", err)
-	}
-	if _, err := confined(linked, "escape"); err == nil {
-		t.Fatal("symlink escaped through a linked working directory")
 	}
 	payload := fmt.Sprintf(`{"session":%q,"kind":"file","path":"clip.mp4"}`, session.ID)
 	w = request(t, s, s.Host, "POST", "/api/previews", payload, cookie)

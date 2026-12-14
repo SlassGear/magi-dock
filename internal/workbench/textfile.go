@@ -80,13 +80,22 @@ func (s *Server) textFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	full, err := confined(s.Manager.sessionDir(id), q.Get("path"))
+	full, err := sessionFile(s.Manager.sessionDir(id), q.Get("path"))
 	if errors.Is(err, fs.ErrNotExist) {
 		http.Error(w, "This file is no longer there.", http.StatusNotFound)
 		return
 	}
+	if errors.Is(err, fs.ErrPermission) {
+		http.Error(w, "This file can't be read.", http.StatusForbidden)
+		return
+	}
 	if err != nil {
 		bad(w, err)
+		return
+	}
+	// Stat first: opening a FIFO would wait for a writer.
+	if info, err := os.Stat(full); err == nil && !info.Mode().IsRegular() {
+		bad(w, errors.New("not a file"))
 		return
 	}
 	if r.Method == http.MethodPut {

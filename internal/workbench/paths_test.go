@@ -63,17 +63,28 @@ func TestResolveSessionPathUsesWhereTheAgentWas(t *testing.T) {
 		t.Fatalf("raw lstat error leaked: %v", err)
 	}
 
-	outside := t.TempDir()
+	// Outside the root resolves too, named by its absolute path: ../,
+	// absolute, through a link, and from a base outside.
+	outside := realTempDir(t)
 	os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("x"), 0o644)
 	os.Symlink(outside, filepath.Join(root, "link"))
-	for _, p := range []string{"../" + filepath.Base(outside) + "/secret.txt", filepath.Join(outside, "secret.txt"), "link/secret.txt", "/etc/hostname"} {
-		if _, _, err := resolveSessionPath(root, "", p, nil); err == nil || errors.Is(err, fs.ErrNotExist) && !strings.HasPrefix(p, "/etc") {
-			t.Fatalf("%s escaped the root: %v", p, err)
+	secret := filepath.Join(outside, "secret.txt")
+	up, _ := filepath.Rel(root, secret)
+	for _, c := range []struct{ base, path string }{{"", up}, {"", secret}, {"", "link/secret.txt"}, {outside, "secret.txt"}} {
+		full, rel, err := resolveSessionPath(root, c.base, c.path, nil)
+		if err != nil || full != secret || rel != secret {
+			t.Fatalf("%s from %q: %q %q %v", c.path, c.base, full, rel, err)
 		}
 	}
-	// A base outside the root is ignored rather than trusted.
-	if _, _, err := resolveSessionPath(root, outside, "secret.txt", nil); err == nil {
-		t.Fatal("base outside root trusted")
+	// ~ is the home folder.
+	home := realTempDir(t)
+	t.Setenv("HOME", home)
+	os.WriteFile(filepath.Join(home, "note.md"), []byte("x"), 0o644)
+	if full, rel, err := resolveSessionPath(root, "", "~/note.md", nil); err != nil || full != filepath.Join(home, "note.md") || rel != full {
+		t.Fatalf("~: %q %q %v", full, rel, err)
+	}
+	if full, err := sessionFile(root, "~/note.md"); err != nil || full != filepath.Join(home, "note.md") {
+		t.Fatalf("~ in sessionFile: %q %v", full, err)
 	}
 }
 
@@ -204,7 +215,7 @@ func TestRevealShowsTheFileInTheFileManager(t *testing.T) {
 }
 
 // A session's directory is stored resolved; paths written through a symlink
-// to it (macOS's /var and /tmp) still resolve, and only inside it.
+// to it (macOS's /var and /tmp) still resolve, and are named relative to it.
 func TestResolveSessionPathThroughASymlinkedRoot(t *testing.T) {
 	posixOnly(t)
 	parent := realTempDir(t)
@@ -225,11 +236,13 @@ func TestResolveSessionPathThroughASymlinkedRoot(t *testing.T) {
 	if got, _, err := resolveSessionPath(root, "", filepath.Join(alias, "game", "video", "plan.json"), nil); err != nil || got != want {
 		t.Fatalf("absolute through alias: %q %v", got, err)
 	}
-	if _, _, err := resolveSessionPath(root, "", filepath.Join(outside, "secret.json"), nil); err == nil {
-		t.Fatal("outside path resolved")
+	// Outside it: named by its absolute path.
+	secret := filepath.Join(outside, "secret.json")
+	if got, rel, err := resolveSessionPath(root, "", secret, nil); err != nil || got != secret || rel != secret {
+		t.Fatalf("outside: %q %q %v", got, rel, err)
 	}
-	os.Symlink(outside, filepath.Join(parent, "sneaky"))
-	if _, _, err := resolveSessionPath(root, filepath.Join(parent, "sneaky"), "secret.json", nil); err == nil {
-		t.Fatal("base outside resolved")
+	// Inside through the alias: still relative.
+	if rel := pagePath(alias, want); rel != filepath.Join("game", "video", "plan.json") {
+		t.Fatalf("pagePath through alias: %q", rel)
 	}
 }

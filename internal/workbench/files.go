@@ -3,6 +3,7 @@ package workbench
 import (
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -45,6 +46,8 @@ func (s *Server) previewResponse(w http.ResponseWriter, r *http.Request, p *Prev
 	out := *p
 	if p.target == nil {
 		out.Text = editableText(p.root, p.Entry)
+		full := filepath.Join(p.root, filepath.FromSlash(strings.TrimPrefix(p.Entry, "/")))
+		out.Path = filepath.ToSlash(pagePath(s.Manager.sessionDir(p.Session), full))
 	}
 	s.mu.Lock()
 	for k, g := range s.grants {

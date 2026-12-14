@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { FileList, FileMenu, type Entry } from "./FileList";
+import { FileList, FileMenu, parentFolder, type Entry } from "./FileList";
 
 // The menu is drawn in place for the static render.
 vi.mock("react-dom", async (actual) => ({
@@ -66,5 +66,20 @@ describe("an entry's menu", () => {
     const html = menu(false);
     expect(html).toContain("<span>Download</span>");
     expect(html).not.toContain("file manager");
+  });
+});
+
+describe("the folder above", () => {
+  it("goes up past the session's directory and stops at the root", () => {
+    expect(parentFolder("src/app")).toBe("src");
+    expect(parentFolder("src")).toBe("");
+    expect(parentFolder("", "/home/u/proj")).toBe("/home/u");
+    expect(parentFolder(".", "/proj")).toBe("/");
+    expect(parentFolder("/home/u")).toBe("/home");
+    expect(parentFolder("/home")).toBe("/");
+    expect(parentFolder("/")).toBe("/");
+    expect(parentFolder("..")).toBe("../..");
+    expect(parentFolder("~/notes")).toBe("~");
+    expect(parentFolder("C:/Users")).toBe("C:/");
   });
 });

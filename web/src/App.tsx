@@ -87,7 +87,7 @@ import {
 import { OPEN_ROUTINE_EVENT } from "./routines/open";
 import { LogoConnecting, LogoMark } from "./components/Logo";
 import { PreviewPanel } from "./preview/PreviewPanel";
-import { FileList, type Entry } from "./preview/FileList";
+import { FileList, parentFolder, type Entry } from "./preview/FileList";
 import { mayLeave } from "./preview/unsaved";
 import { seeReport, useWaitingRuns, waitingTotal } from "./routines/waiting";
 import { inTerminal } from "./preview/terminal";
@@ -1166,7 +1166,7 @@ export default function App() {
   // listed even when the list would hide it.
   const listFiles = (dir: string) => {
     const name =
-      located && located.split("/").slice(0, -1).join("/") === dir
+      located && parentFolder(located) === dir
         ? located.split("/").pop()
         : undefined;
     return api<Entry[]>(
@@ -1191,7 +1191,7 @@ export default function App() {
         if (previewTabs.state.active !== -1 && !mayLeave()) return;
         showOutputs();
         previewTabs.show(-1);
-        setPath(r.path.split("/").slice(0, -1).join("/"));
+        setPath(parentFolder(r.path));
         setLocated(r.path);
       })
       .catch(catchError);
@@ -2346,7 +2346,7 @@ export default function App() {
                       here={here}
                       hasSession={!!current}
                       refreshing={working.has("files")}
-                      onUp={() => goTo(path.split("/").slice(0, -1).join("/"))}
+                      onUp={() => goTo(parentFolder(path, current?.cwd ?? ""))}
                       onRefresh={() =>
                         void busyWhile("files", () =>
                           listFiles(path).then(setEntries).catch(catchError),
@@ -2371,7 +2371,7 @@ export default function App() {
                         // Its tab opens at once; it loads its page.
                         previewTabs.open({
                           kind: "file",
-                          path: e.path.replace(/^\//, ""),
+                          path: e.path,
                         });
                       }}
                     />
@@ -2387,7 +2387,9 @@ export default function App() {
                               }
                             >
                               {p.owned ? "●" : "○"}{" "}
-                              {p.entry === "/" ? "Web service" : p.entry}
+                              {p.entry === "/"
+                                ? "Web service"
+                                : (p.path ?? p.entry)}
                             </button>
                             <Button
                               variant="ghost"

@@ -125,25 +125,12 @@ export function splitLineRef(href: string): { path: string; at?: LineAt } {
   };
 }
 
-// Map a path as written to one the server resolves: absolute paths must be
-// under the launch directory (made relative); relative paths stay as they
-// are, since they are relative to where the agent was. The server confines
-// the result to the launch directory.
+// Map a path as written to one the server resolves: an absolute path under
+// the launch directory is made relative (as the file list names it); any
+// other path stays as written: absolute, ~/…, or relative to where the agent
+// was. The server opens any file the workbench's user can read
+// (docs/architecture.md#security).
 export function workspacePath(path: string, cwd: string): string | null {
-  let p = path.trim().replace(/^file:\/\//, "");
-  if (/^[a-z]+:/i.test(p)) return null;
-  const root = cwd.replace(/\/$/, "");
-  if (p.startsWith("/")) {
-    if (!root || !p.startsWith(root + "/")) return null;
-    p = p.slice(root.length + 1);
-  }
-  p = p.replace(/^\.\//, "");
-  return p || null;
-}
-
-// An image or video outside the launch directory, by its absolute path:
-// the server shows media wherever it is, to anyone signed in (docs/architecture.md#previews).
-export function outsideMedia(path: string, cwd: string): string | null {
   let p = path.trim();
   if (/^file:\/\//i.test(p)) {
     try {
@@ -151,22 +138,16 @@ export function outsideMedia(path: string, cwd: string): string | null {
     } catch {
       return null;
     }
+    // file:///C:/x on Windows
+    if (/^\/[a-z]:\//i.test(p)) p = p.slice(1);
   }
-  if (!p.startsWith("/") || !isMedia(p) || workspacePath(p, cwd)) return null;
-  return p;
-}
-
-// A viewer item for media outside the launch directory: no path, as
-// nothing else (Files, the preview panel) reaches it.
-export function outsideItem(
-  env: Env,
-  abs: string,
-  stamp?: string,
-): ViewItem | null {
-  const src = env.thumb(abs, undefined, stamp);
-  return src
-    ? { kind: VIDEO.test(abs) ? "video" : "image", src, title: abs }
-    : null;
+  // A web address or other scheme is not a path; a drive letter is.
+  if (p.startsWith("//")) return null;
+  if (/^[a-z][\w+.-]*:/i.test(p) && !/^[a-z]:[\\/]/i.test(p)) return null;
+  const root = cwd.replace(/\/$/, "");
+  if (root && p.startsWith(root + "/")) p = p.slice(root.length + 1);
+  p = p.replace(/^\.\//, "");
+  return p || null;
 }
 
 // Why the server did not give an image, from its answer's status.
@@ -360,21 +341,6 @@ export function UrlLink({
         {children}
       </a>
     );
-  const abs = outsideMedia(path, env.cwd);
-  const item = abs ? outsideItem(env, abs) : null;
-  if (item)
-    return (
-      <a
-        href={"#" + abs}
-        title={`View ${abs}`}
-        onClick={(e) => {
-          e.preventDefault();
-          env.view([item], 0);
-        }}
-      >
-        {children}
-      </a>
-    );
   return <span>{children}</span>;
 }
 
@@ -460,12 +426,7 @@ export function MediaList({
       item = { kind: "image", src: "/api/uploads/" + m.upload, title: "Image" };
     else if (m.kind === "path") {
       const rel = workspacePath(m.path, env.cwd);
-      const abs = rel ? null : outsideMedia(m.path, env.cwd);
-      item = rel
-        ? pathItem(env, rel, base, stamp)
-        : abs
-          ? outsideItem(env, abs, stamp)
-          : null;
+      item = rel ? pathItem(env, rel, base, stamp) : null;
     }
     if (!item) return -1;
     items.push(item);

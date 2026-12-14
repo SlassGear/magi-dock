@@ -591,10 +591,10 @@ describe("summaries", () => {
 });
 
 describe("media", () => {
-  it("keeps paths inside the working directory", () => {
+  it("names paths inside the working directory relative to it", () => {
     expect(workspacePath("/w/out/a.png", "/w")).toBe("out/a.png");
-    expect(workspacePath("/etc/passwd", "/w")).toBeNull();
-    // Relative to where the agent was; the server confines it to the root.
+    expect(workspacePath("/etc/passwd", "/w")).toBe("/etc/passwd");
+    // Relative to where the agent was.
     expect(workspacePath("../x.png", "/w")).toBe("../x.png");
     expect(workspacePath("https://x.test/a.png", "/w")).toBeNull();
   });
