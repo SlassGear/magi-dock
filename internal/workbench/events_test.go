@@ -182,3 +182,54 @@ func TestSettingsAndNamesFromTheCLI(t *testing.T) {
 		t.Fatalf("claude title: %v", events[len(events)-1])
 	}
 }
+
+// A stop after the turn ended is not sent, and Codex refusing a stop (one on
+// its way as the turn ended) leaves the session usable; a stop asked before
+// Codex names the turn is sent once it does.
+func TestCodexStopAroundTheTurn(t *testing.T) {
+	m, p, r, _ := codexReady(t)
+	id := r.session.ID
+	stops := func() (n int) {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		for _, v := range p.in {
+			if v["method"] == "turn/interrupt" {
+				n++
+			}
+		}
+		return
+	}
+	statusNow := func() string {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return r.session.Status
+	}
+	m.receive(id, r.generation, map[string]any{"method": "turn/started", "params": map[string]any{"turn": map[string]any{"id": "t1"}}})
+	if err := m.Interrupt(id); err != nil {
+		t.Fatal(err)
+	}
+	stop := sentMethod(p, "turn/interrupt")
+	if obj(stop["params"])["turnId"] != "t1" {
+		t.Fatalf("stop: %v", stop)
+	}
+	m.receive(id, r.generation, map[string]any{"id": stop["id"], "result": map[string]any{}})
+	m.receive(id, r.generation, map[string]any{"method": "turn/completed", "params": map[string]any{"turn": map[string]any{"id": "t1", "status": "interrupted"}}})
+	if err := m.Interrupt(id); err == nil || stops() != 1 {
+		t.Fatalf("a stop between turns: %v, %d sent", err, stops())
+	}
+	m.receive(id, r.generation, map[string]any{"id": "interrupt:late", "error": map[string]any{"code": -32600.0, "message": "no active turn to interrupt"}})
+	if got := statusNow(); got != "idle" {
+		t.Fatalf("a refused stop marks the session %q", got)
+	}
+
+	m.mu.Lock()
+	m.beginTurn(r)
+	m.mu.Unlock()
+	if err := m.Interrupt(id); err != nil || stops() != 1 {
+		t.Fatalf("a stop before the turn started: %v, %d sent", err, stops())
+	}
+	m.receive(id, r.generation, map[string]any{"method": "turn/started", "params": map[string]any{"turn": map[string]any{"id": "t2"}}})
+	if stop := sentMethod(p, "turn/interrupt"); stops() != 2 || obj(stop["params"])["turnId"] != "t2" {
+		t.Fatalf("held stop: %v", stop)
+	}
+}

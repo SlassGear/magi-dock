@@ -58,6 +58,8 @@ type runtime struct {
 	queue                 []queued
 	queuePaused           bool
 	interrupted           bool
+	// codex: a stop asked before Codex named the turn, sent once it does.
+	stopAsked bool
 	// agy: a plan handed back this turn, a goal cancel sent (agy_markers.go).
 	agyPlanHandedBack, agyGoalCancelling bool
 	// agy: the turn's session/prompt requests not answered yet, in the order
@@ -675,6 +677,7 @@ func (m *Manager) beginTurn(r *runtime) {
 	r.turn = true
 	r.selfTurn = false
 	r.interrupted = false
+	r.stopAsked = false
 	m.status(r, "running")
 }
 
@@ -743,6 +746,15 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 			m.setGoal(r, codexGoal(obj(obj(v["result"])["goal"])))
 		}
 		r.goalRead = true
+		return
+	}
+	// The answer to a stop: a stop that comes after the turn ended (a second
+	// Esc, a click while the end was on its way) is refused by Codex, which
+	// is no fault of the session's.
+	if r.session.Agent == "codex" && strings.HasPrefix(str(v["id"]), "interrupt:") && v["method"] == nil {
+		if e := obj(v["error"]); v["error"] != nil {
+			m.emit(r.session.ID, "diagnostic", map[string]any{"text": "stop refused: " + str(e["message"])})
+		}
 		return
 	}
 	if m.sideReceive(r, v) {
@@ -881,6 +893,10 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 				m.beginTurn(r)
 				r.selfTurn = true
 			}
+			if r.stopAsked {
+				r.stopAsked = false
+				_ = r.proc.Input(map[string]any{"id": "interrupt:" + token(), "method": "turn/interrupt", "params": map[string]any{"threadId": r.session.NativeID, "turnId": r.turnID}})
+			}
 		}
 		switch method {
 		case "thread/goal/updated":
@@ -925,6 +941,8 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 			// Commands it left running are listed after the turn.
 			m.scheduleTerminalPoll(r, 300*time.Millisecond)
 			r.turn = false
+			// Ended: a stop from now on has no turn to stop.
+			r.turnID = ""
 			r.pending = map[string]any{}
 			m.status(r, "idle")
 			turnStatus := str(obj(params["turn"])["status"])
@@ -1212,7 +1230,7 @@ func (m *Manager) replyLocked(r *runtime, key, decision, message string, answers
 		reply = map[string]any{"id": request["id"], "result": result}
 		if decision == "cancel" && method == "item/permissions/requestApproval" && r.turnID != "" {
 			defer func() {
-				_ = r.proc.Input(map[string]any{"id": token(), "method": "turn/interrupt", "params": map[string]any{"threadId": r.session.NativeID, "turnId": r.turnID}})
+				_ = r.proc.Input(map[string]any{"id": "interrupt:" + token(), "method": "turn/interrupt", "params": map[string]any{"threadId": r.session.NativeID, "turnId": r.turnID}})
 				r.interrupted = true
 			}()
 		}
@@ -1389,10 +1407,18 @@ func (m *Manager) Interrupt(id string) error {
 	var v any
 	switch r.session.Agent {
 	case "codex":
-		if r.turnID == "" {
+		if !r.turn {
 			return errors.New("no active turn")
 		}
-		v = map[string]any{"id": token(), "method": "turn/interrupt", "params": map[string]any{"threadId": r.session.NativeID, "turnId": r.turnID}}
+		if r.turnID == "" {
+			// Sent, but Codex has not started it yet: stopped as it starts.
+			r.stopAsked = true
+			r.interrupted = true
+			userActed(r)
+			m.syncAttention(r)
+			return nil
+		}
+		v = map[string]any{"id": "interrupt:" + token(), "method": "turn/interrupt", "params": map[string]any{"threadId": r.session.NativeID, "turnId": r.turnID}}
 	case "agy":
 		if r.session.NativeID == "" {
 			return errors.New("no active session")

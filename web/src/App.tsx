@@ -1861,7 +1861,11 @@ export default function App() {
                             variant="ghost"
                             size="sm"
                             disabled={
-                              busy || current.readOnly || current.archived
+                              busy ||
+                              current.readOnly ||
+                              current.archived ||
+                              // Nothing to stop between turns.
+                              (action === "interrupt" && !running)
                             }
                             onClick={(e) => {
                               e.currentTarget
