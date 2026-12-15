@@ -62,7 +62,7 @@ func TestFilePreviewOnAnotherDevice(t *testing.T) {
 	// The sandboxed page's own requests carry no password: the grant signs
 	// them in.
 	w := lan(t, s, "GET", p.FileURL, "", nil)
-	if w.Code != 200 || w.Body.String() != `<script src="app.js"></script>` {
+	if w.Code != 200 || w.Body.String() != `<script src="app.js"></script>`+previewNavScript {
 		t.Fatalf("page: %d %s", w.Code, w.Body.String())
 	}
 	h := w.Header()
@@ -211,7 +211,7 @@ func TestFilePreviewOutsideTheSessionDirectory(t *testing.T) {
 		t.Fatalf("preview: %+v", p)
 	}
 	base := strings.TrimSuffix(p.FileURL, "page.html")
-	if w := request(t, s, s.Host, "GET", p.FileURL, "", nil); w.Code != 200 || w.Body.String() != `<img src="assets/a.png">` {
+	if w := request(t, s, s.Host, "GET", p.FileURL, "", nil); w.Code != 200 || w.Body.String() != `<img src="assets/a.png">`+previewNavScript {
 		t.Fatalf("page: %d %s", w.Code, w.Body.String())
 	}
 	if w := request(t, s, s.Host, "GET", base+"assets/a.png", "", nil); w.Code != 200 {

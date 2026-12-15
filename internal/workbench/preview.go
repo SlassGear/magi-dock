@@ -1,6 +1,7 @@
 package workbench
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -357,8 +358,16 @@ func (p *Preview) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			req.Header.Del("Cookie")
 			req.Header.Del("Authorization")
 			req.Header.Del("Origin")
+			// A frame's page comes uncompressed, so the panel's script can
+			// be added to it (addNavToResponse).
+			if framed(req) {
+				req.Header.Del("Accept-Encoding")
+			}
 		}
-		proxy.ModifyResponse = func(resp *http.Response) error { resp.Header.Del("Set-Cookie"); return nil }
+		proxy.ModifyResponse = func(resp *http.Response) error {
+			resp.Header.Del("Set-Cookie")
+			return addNavToResponse(resp)
+		}
 		proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 			http.Error(w, "Preview is starting or unavailable", 502)
 		}
@@ -415,6 +424,29 @@ func (p *Preview) serveFile(w http.ResponseWriter, r *http.Request, path string,
 		}
 	}
 	revalidate(w, info)
+	// A page for a frame ends with the panel's script (preview_nav.go).
+	if framed(r) && info.Size() <= previewNavMax {
+		head := make([]byte, 512)
+		n, _ := io.ReadFull(file, head)
+		if htmlFile(info.Name(), head[:n]) {
+			if _, err := file.Seek(0, io.SeekStart); err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			page, err := io.ReadAll(io.LimitReader(file, previewNavMax))
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			navETag(w)
+			http.ServeContent(w, r, info.Name(), info.ModTime(), bytes.NewReader(withNav(page)))
+			return
+		}
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+	}
 	http.ServeContent(w, r, info.Name(), info.ModTime(), file)
 }
 

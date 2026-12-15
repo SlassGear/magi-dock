@@ -6,6 +6,8 @@ import {
   type ReactNode,
 } from "react";
 import {
+  ArrowLeft,
+  ArrowRight,
   Download,
   ExternalLink,
   FileText,
@@ -41,6 +43,16 @@ import { TextEditor } from "./TextEditor";
 import { TextView } from "./TextView";
 import { TerminalView } from "./TerminalView";
 import { inTerminal } from "./terminal";
+import {
+  canGo,
+  emptyHistory,
+  sameDoc,
+  frameBase,
+  go,
+  navReport,
+  report,
+  unknown,
+} from "./frameHistory";
 
 const VIEWPORT_KEY = "workbench-preview-viewport";
 
@@ -293,6 +305,15 @@ function TabView({
   const [starting, setStarting] = useState(false);
   // The file is open in the text editor (in place of its page).
   const [editing, setEditing] = useState(false);
+  // The pages the frame showed, for Back and Forward (frameHistory.ts);
+  // started again with each frame.
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [nav, setNav] = useState(emptyHistory);
+  // The frame's page said where it is since the frame last loaded.
+  const reported = useRef(false);
+  // The panel moved the frame within its document (to an #anchor): Chrome
+  // still fires the frame's load, which is not a new page.
+  const sameDocument = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -367,6 +388,26 @@ function TabView({
       submitGrant(view.preview, view.grant, frameName);
     return () => clearTimeout(t);
   }, [view]);
+  useEffect(() => {
+    setNav(emptyHistory);
+    reported.current = false;
+    if (view.kind !== "page" || view.mode === "unavailable") return;
+    const base = frameBase(view.preview, view.mode, location.origin);
+    const onMessage = (e: MessageEvent) => {
+      if (!frame.current || e.source !== frame.current.contentWindow) return;
+      const r = navReport(e.data, base);
+      if (!r) return;
+      // A new document's own report, not a #anchor or the page's
+      // history calls.
+      if (r.load) {
+        reported.current = true;
+        sameDocument.current = false;
+      }
+      setNav((h) => report(h, r.url, r.replace));
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [view, frameName]);
   const frameLoaded = (e: React.SyntheticEvent<HTMLIFrameElement>) => {
     // The empty page a frame starts with is not the page.
     try {
@@ -376,6 +417,29 @@ function TabView({
       // Another origin: the page itself.
     }
     setFrameBusy(false);
+    if (sameDocument.current) {
+      sameDocument.current = false;
+      return;
+    }
+    // A page says where it is as it is read, before it has loaded; one that
+    // said nothing is another site, or too large to mark.
+    window.setTimeout(() => {
+      if (!reported.current) setNav(unknown);
+      reported.current = false;
+    }, 100);
+  };
+  const goFrame = (step: -1 | 1) => {
+    const to = go(nav, step);
+    if (!to) return;
+    const here = nav.entries[nav.index];
+    sameDocument.current = !!here && sameDoc(here, to.url);
+    setNav(to.history);
+    if (!sameDocument.current) setFrameBusy(true);
+    try {
+      frame.current?.contentWindow?.location.replace(to.url);
+    } catch {
+      setFrameBusy(false);
+    }
   };
 
   useLayoutEffect(() => {
@@ -549,6 +613,30 @@ function TabView({
             ))}
           </select>
         )}
+        {page && page.mode !== "unavailable" && !asText && (
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Back"
+              title="Back"
+              disabled={!canGo(nav, -1)}
+              onClick={() => goFrame(-1)}
+            >
+              <ArrowLeft size={14} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Forward"
+              title="Forward"
+              disabled={!canGo(nav, 1)}
+              onClick={() => goFrame(1)}
+            >
+              <ArrowRight size={14} />
+            </Button>
+          </>
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -654,6 +742,7 @@ function TabView({
         {page && page.mode !== "unavailable" && !asText && (
           <iframe
             key={`${frameName}`}
+            ref={frame}
             title="Preview"
             name={frameName}
             className={"preview-frame" + (width ? " sized" : "")}

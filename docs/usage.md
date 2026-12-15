@@ -174,7 +174,8 @@ With the repository of assistants set up, a tool request's card can also offer *
   - **Limits.** Up to 8 terminals per session and 32 in all; each keeps its last 1 MB of output for coming back to it. A page that falls behind the output is disconnected and reconnects.
 - **The preview toolbar:**
   - **Page width:** Fit (the panel's width), Desktop 1280, Tablet 768 or Phone 390. The page is laid out at that width and shrunk to fit, with the scale shown, so a desktop page keeps its desktop layout in a narrow panel. Remembered per browser.
-  - **Reload.** When a turn ends and the agent changed the file shown, the toolbar offers **Updated · Reload**; nothing reloads while you read.
+  - **Back** and **Forward** (the arrows), for an HTML page or a web service: move between the pages followed in the preview, by link, `#anchor` or the page's own navigation. Only that frame moves; the workbench's own page and your browser's Back stay where they are. A page whose own rules forbid inline scripts, one over 8 MB, or another site it went to can't say where it is: Back skips over it, and Forward can't return to it.
+  - **Reload** loads the tab's page again, from its start. When a turn ends and the agent changed the file shown, the toolbar offers **Updated · Reload**; nothing reloads while you read.
   - **Expand** lays the preview over the conversation (Esc or the button returns), and **Full screen** fills the screen.
   - **Open in a new tab**, for files anywhere, and for dev servers in a browser on the workbench computer.
   - **Download** (the arrow), for a file tab: the file as it is on disk, whatever the tab shows of it.
