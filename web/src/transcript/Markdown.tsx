@@ -17,6 +17,7 @@ import {
   useStamp,
   useEnv,
   workspacePath,
+  markdownPath,
 } from "./media";
 import { rehypeLines, useHighlighter, type LineTarget } from "./highlight";
 import { rehypeBlockWhitespace } from "./whitespace";
@@ -55,7 +56,7 @@ function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
         <img className="md-image" src={src} alt={alt ?? ""} loading="lazy" />
       </button>
     );
-  const rel = workspacePath(src, env.cwd);
+  const rel = workspacePath(markdownPath(src), env.cwd);
   const item = rel && RASTER.test(rel) ? pathItem(env, rel, base, stamp) : null;
   // Outside the working directory: says why when the server cannot show it
   // (missing, not an image).
@@ -74,7 +75,7 @@ function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
         <img src={item.src} alt={alt ?? rel ?? ""} loading="lazy" />
       </button>
     );
-  return <PathChip path={src} />;
+  return <PathChip path={markdownPath(src)} />;
 }
 
 const components: Components = {

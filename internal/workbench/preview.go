@@ -119,6 +119,15 @@ func resolveSessionPath(root, base, path string, related []string) (string, stri
 			looked = append(looked, filepath.ToSlash(pagePath(root, dir))+"/")
 		}
 	}
+	// A path written percent-encoded (a Markdown link, an address) names
+	// the file by its decoded text.
+	if strings.Contains(path, "%") {
+		if decoded, err := url.PathUnescape(path); err == nil && decoded != path {
+			if full, rel, err := resolveSessionPath(root, base, decoded, related); err == nil {
+				return full, rel, nil
+			}
+		}
+	}
 	msg := "not found: " + path
 	if len(looked) > 0 {
 		msg += " (looked in " + strings.Join(looked, ", ") + ")"

@@ -287,6 +287,18 @@ export function PathCode({ path }: { path: string }) {
   );
 }
 
+// A Markdown link's or image's path as the file is named: the renderer
+// percent-encodes it (分镜.md → %E5%88%86….md, a space → %20). Addresses
+// with a scheme are left as they are (workspacePath decodes file://).
+export function markdownPath(path: string): string {
+  if (!path.includes("%") || /^[a-z][\w+.-]*:/i.test(path)) return path;
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
 export function UrlLink({
   href,
   children,
@@ -327,7 +339,7 @@ export function UrlLink({
     );
   // A file link may name lines after the path (file.go:12).
   const { path, at } = splitLineRef(href);
-  const rel = workspacePath(path, env.cwd);
+  const rel = workspacePath(markdownPath(path), env.cwd);
   if (rel)
     return (
       <a

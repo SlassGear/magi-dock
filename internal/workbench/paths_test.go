@@ -246,3 +246,24 @@ func TestResolveSessionPathThroughASymlinkedRoot(t *testing.T) {
 		t.Fatalf("pagePath through alias: %q", rel)
 	}
 }
+
+// A path written percent-encoded (as the page's Markdown renderer encodes
+// links) finds the file by its decoded name; a name that really holds a
+// percent sign is still found as written.
+func TestResolveSessionPathDecodesEscapedNames(t *testing.T) {
+	root := realTempDir(t)
+	os.MkdirAll(filepath.Join(root, "out"), 0o755)
+	want := filepath.Join(root, "out", "分镜 脚本.md")
+	os.WriteFile(want, []byte("x"), 0o644)
+	literal := filepath.Join(root, "100%41.txt")
+	os.WriteFile(literal, []byte("x"), 0o644)
+	if full, rel, err := resolveSessionPath(root, "", "out/%E5%88%86%E9%95%9C%20%E8%84%9A%E6%9C%AC.md", nil); err != nil || full != want || rel != filepath.Join("out", "分镜 脚本.md") {
+		t.Fatalf("escaped: %q %q %v", full, rel, err)
+	}
+	if full, _, err := resolveSessionPath(root, "", "100%41.txt", nil); err != nil || full != literal {
+		t.Fatalf("literal percent: %q %v", full, err)
+	}
+	if _, _, err := resolveSessionPath(root, "", "out/%E5%88%86.md", nil); !errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "not found: out/%E5%88%86.md") {
+		t.Fatalf("missing: %v", err)
+	}
+}

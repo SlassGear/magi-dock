@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { Markdown } from "./Markdown";
 import {
   EnvContext,
   MediaList,
@@ -9,6 +10,7 @@ import {
   openWorkspacePath,
   splitLineRef,
   opensInPanel,
+  markdownPath,
   workspacePath,
   refusalHint,
   refusalOf,
@@ -210,5 +212,30 @@ describe("paths outside the working directory", () => {
     expect(refusalOf(415)).toBe("not an image");
     expect(refusalOf(500)).toBe("");
     expect(refusalHint(404)).toMatch(/not there/);
+  });
+});
+
+describe("Markdown links to files with non-ASCII names", () => {
+  const thumb = (p: string) => `/api/media?path=${encodeURIComponent(p)}`;
+  it("open the file by its name, not the renderer's escapes", () => {
+    const e = env({ thumb });
+    const md = (text: string) => render(<Markdown text={text} />, e);
+    expect(md("[分镜脚本](xiaoxiao-renjian/out/art/分镜脚本.md)")).toContain(
+      'href="#xiaoxiao-renjian/out/art/分镜脚本.md"',
+    );
+    expect(md("[s](out/分镜.md#L3)")).toContain(
+      'title="Preview out/分镜.md at line 3"',
+    );
+    expect(md("![shot](shots/截图.png)")).toContain(
+      `src="/api/media?path=${encodeURIComponent("shots/截图.png")}"`,
+    );
+    expect(md("[n](<my notes.md>)")).toContain('href="#my notes.md"');
+  });
+  it("decode only what decodes, and leave addresses alone", () => {
+    expect(markdownPath("a/%E5%88%86%E9%95%9C.md")).toBe("a/分镜.md");
+    expect(markdownPath("my%20notes.md")).toBe("my notes.md");
+    expect(markdownPath("bad%E5.md")).toBe("bad%E5.md");
+    expect(markdownPath("https://x.test/a%20b")).toBe("https://x.test/a%20b");
+    expect(markdownPath("file:///tmp/a%20b")).toBe("file:///tmp/a%20b");
   });
 });
