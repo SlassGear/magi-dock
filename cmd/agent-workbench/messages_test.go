@@ -115,6 +115,38 @@ func TestNowSendsIntoTheRunningTurn(t *testing.T) {
 	}
 }
 
+// To an assistant with a session per request, the command names the
+// session and says where later asks go; --new reaches the request.
+func TestAskNamesThePerTaskSession(t *testing.T) {
+	var told []map[string]any
+	dir := agentServer(t, func(r *http.Request, body map[string]any) any {
+		if r.Method == "POST" && r.URL.Path == "/api/local/messages" {
+			told = append(told, body)
+			res := workbench.AgentMessageResult{Message: workbench.AgentMessage{ID: "m-3", ToLabel: "Video", ToSession: "agy:3995df87-08e9"}, State: "sent"}
+			if body["new"] == true {
+				res.Started = true
+			} else {
+				res.Continued = true
+			}
+			return res
+		}
+		return nil
+	})
+	t.Setenv(workbench.EnvDataDir, dir)
+	t.Setenv(workbench.EnvSession, "claude:me")
+	out := captureStdout(t, func() error { return messageCommand("ask", []string{"video", "And", "the", "cover"}) })
+	if !strings.Contains(out, "It went to session agy:3995df87-08e9, the one your earlier message to video started.") {
+		t.Fatalf("%q", out)
+	}
+	out = captureStdout(t, func() error { return messageCommand("ask", []string{"--new", "video", "Unrelated"}) })
+	if len(told) != 2 || told[0]["new"] != nil || told[1]["new"] != true || told[1]["text"] != "Unrelated" {
+		t.Fatalf("told %v", told)
+	}
+	if !strings.Contains(out, "It started session agy:3995df87-08e9; your later asks to video go on there") {
+		t.Fatalf("%q", out)
+	}
+}
+
 // tell is gone: every message expects a reply.
 func TestTellIsRemoved(t *testing.T) {
 	saved := os.Args

@@ -17,7 +17,7 @@ import (
 // Agents asking and telling each other (docs/architecture.md#agent-messages).
 
 const messageUsage = `usage:
-  agent-workbench ask TARGET TEXT [--wait 10m]
+  agent-workbench ask TARGET TEXT [--new] [--wait 10m]
   agent-workbench reply MESSAGE-ID TEXT
   agent-workbench sessions [--all]
 
@@ -28,6 +28,10 @@ sends replies with reply, as often as it needs; each comes back to this
 session as a new message. A receiver that goes idle without ever replying
 has its last reply forwarded, marked automatic. --wait instead waits here
 for the first reply, for a caller with no session, such as a terminal.
+An assistant with a session per request starts a new session for the
+first message; later asks from the same session to that assistant go on
+in that one, so one piece of work stays in one conversation. --new starts
+another session, for an unrelated task.
 Messages and replies go into the receiver's current turn (a steer), or
 start one when none runs; a receiver waiting for the user's approval gets
 them after.
@@ -46,9 +50,10 @@ func messageCommand(action string, args []string) error {
 	}
 	flags.StringVar(&dataDir, "data-dir", dataDir, "the workbench's data directory")
 	var wait time.Duration
-	var all bool
+	var all, fresh bool
 	if action == "ask" {
 		flags.DurationVar(&wait, "wait", 0, "wait here for the answer, at most this long")
+		flags.BoolVar(&fresh, "new", false, "to an assistant with a session per request: start another session")
 	}
 	if action == "sessions" {
 		flags.BoolVar(&all, "all", false, "every session, not only the latest 30")
@@ -124,7 +129,7 @@ func messageCommand(action string, args []string) error {
 		return fmt.Errorf(`%s TARGET "message"`, action)
 	}
 	var res workbench.AgentMessageResult
-	req := workbench.AgentMessageRequest{Caller: c.caller, To: rest[0], Text: strings.Join(rest[1:], " ")}
+	req := workbench.AgentMessageRequest{Caller: c.caller, To: rest[0], Text: strings.Join(rest[1:], " "), New: fresh}
 	if err := c.call("POST", "messages", req, &res); err != nil {
 		return err
 	}
@@ -138,6 +143,13 @@ func messageCommand(action string, args []string) error {
 		fmt.Printf("Sent into %s's current turn (message %s).\n", where, res.Message.ID)
 	default:
 		fmt.Printf("Sent to %s (message %s).\n", where, res.Message.ID)
+	}
+	if sid := res.Message.ToSession; sid != "" && (res.Started || res.Continued) {
+		if res.Continued {
+			fmt.Printf("It went to session %s, the one your earlier message to %s started. Use --new only for an unrelated task.\n", sid, rest[0])
+		} else {
+			fmt.Printf("It started session %s; your later asks to %s go on there (--new starts another, for an unrelated task).\n", sid, rest[0])
+		}
 	}
 	if wait == 0 {
 		fmt.Println("Its replies come back to this session as new messages.")

@@ -60,7 +60,10 @@ type AgentMessage struct {
 	To        string `json:"to"`
 	ToLabel   string `json:"toLabel"`
 	ToSession string `json:"toSession,omitempty"`
-	Text      string `json:"text"`
+	// The assistant it was sent to by its folder or name (not by a
+	// session id): a session per request carries on in ToSession.
+	ToDir string `json:"toDir,omitempty"`
+	Text  string `json:"text"`
 	// queued | working (delivered, no reply yet) | answered | failed |
 	// undeliverable (older records: told)
 	Status string `json:"status"`
@@ -165,6 +168,9 @@ type AgentMessageRequest struct {
 	Caller string `json:"caller"`
 	To     string `json:"to"`
 	Text   string `json:"text"`
+	// New: to an assistant with a session per request, start another
+	// session even though this sender has one with it (ask --new).
+	New bool `json:"new,omitempty"`
 }
 
 // AgentMessageResult says where a message went and how far it got.
@@ -175,6 +181,11 @@ type AgentMessageResult struct {
 	// user paused)
 	State string `json:"state"`
 	Ahead int    `json:"ahead,omitempty"`
+	// Started: an assistant with a session per request got it in a new
+	// session (Message.ToSession). Continued: it went to the session this
+	// sender's earlier message to that assistant started, not a new one.
+	Started   bool `json:"started,omitempty"`
+	Continued bool `json:"continued,omitempty"`
 }
 
 // AgentAsk sends a message, which expects a reply, to an assistant or a
@@ -251,11 +262,79 @@ func (m *Manager) AgentAsk(req AgentMessageRequest) (AgentMessageResult, error) 
 	if fromOK && (target.session == from.ID || (target.dir != "" && target.dir == v.FromDir && m.continuousDir(target.dir))) {
 		return AgentMessageResult{}, errors.New("that is this session (or its assistant's conversation)")
 	}
+	v.ToDir = target.dir
+	continued := false
+	if fromOK {
+		target, continued = m.followUp(from.ID, target, req.New)
+	}
 	v.To, v.ToLabel, v.Status = req.To, target.label, "queued"
 	if err := m.store.saveMessage(v); err != nil {
 		return AgentMessageResult{}, err
 	}
-	return m.deliverMessage(v, target)
+	res, err := m.deliverMessage(v, target)
+	// Only a sender with a session carries on there next time; a terminal
+	// or a background run starts a new one each time.
+	res.Continued = continued && err == nil
+	res.Started = fromOK && err == nil && target.dir != "" && !m.continuousDir(target.dir)
+	return res, err
+}
+
+// followUp: to an assistant with a session per request, a sender that
+// already talks with one of its sessions carries on there, so one piece of
+// work stays in one conversation; fresh (ask --new) starts another.
+func (m *Manager) followUp(sender string, t messageTarget, fresh bool) (messageTarget, bool) {
+	if t.dir == "" || fresh || m.continuousDir(t.dir) {
+		return t, false
+	}
+	if s, ok := m.conversationWith(sender, t.dir); ok {
+		return s, true
+	}
+	return t, false
+}
+
+// conversationWith is the session that the sender's latest message to the
+// assistant in dir (sent by its folder or name) went to, while that
+// session is still there in that folder, not archived
+// (docs/architecture.md#agent-messages).
+func (m *Manager) conversationWith(sender, dir string) (messageTarget, bool) {
+	a, err := m.assistant(dir)
+	if err != nil {
+		return messageTarget{}, false
+	}
+	sent, _ := m.store.messagesWhere(`sender=? AND json_extract(data,'$.toDir')=? AND json_extract(data,'$.toSession')<>''`, sender, dir)
+	if len(sent) == 0 {
+		return messageTarget{}, false
+	}
+	// One look at the sessions for all of them (NativeList reads every
+	// session's state).
+	lookup := m.sessionNow
+	if m.as.lookup == nil {
+		list, err := m.NativeList()
+		if err != nil {
+			return messageTarget{}, false
+		}
+		byID := make(map[string]Session, len(list))
+		for _, s := range list {
+			byID[s.ID] = s
+		}
+		lookup = func(id string) (Session, bool) { s, ok := byID[id]; return s, ok }
+	}
+	seen := map[string]bool{}
+	for i := len(sent) - 1; i >= 0; i-- {
+		if seen[sent[i].ToSession] {
+			continue
+		}
+		seen[sent[i].ToSession] = true
+		s, ok := lookup(sent[i].ToSession)
+		if !ok || s.ID == "" || s.Archived || s.ParentID != "" {
+			continue
+		}
+		if at, ok := m.assistantAt(s.Cwd); !ok || at.Dir != a.Dir {
+			continue
+		}
+		return messageTarget{session: s.ID, label: a.Name + ": " + s.Title}, true
+	}
+	return messageTarget{}, false
 }
 
 type messageTarget struct {
@@ -848,7 +927,7 @@ func (m *Manager) AgentTargets(all bool) ([]MessageTarget, error) {
 		if !a.Enabled || a.Error != "" {
 			continue
 		}
-		detail := "a new session per message"
+		detail := "a session per request; your later asks continue it (--new for another)"
 		if a.Sessions == "continuous" {
 			detail = "one ongoing conversation"
 		}

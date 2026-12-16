@@ -742,3 +742,70 @@ func TestRepliesSteerIntoTheSendersTurn(t *testing.T) {
 	}
 	msgWait(t, "delivered", func() bool { v, _ := m.store.message(res.Message.ID); return v.ReplyStatus == "delivered" })
 }
+
+// To an assistant with a session per request, a sender's later asks go on
+// in the session its earlier one started; --new, an archived session or
+// another sender start afresh.
+func TestAsksToAPerTaskAssistantStayInOneSession(t *testing.T) {
+	m, _, sent, _ := messagePair(t)
+	root := t.TempDir()
+	_ = m.store.setting("assistants", assistantsSetting{Root: root})
+	writeToml(t, filepath.Join(root, "video", "assistant.toml"), "name = \"Video\"\nagent = \"codex\"\nsessions = \"per-task\"")
+	// The session na's first ask to Video started (thread nv).
+	work, _ := m.Create("codex", filepath.Join(root, "video"), "v")
+	if err := m.Start(work.ID); err != nil {
+		t.Fatal(err)
+	}
+	gen := m.sessions[work.ID].generation
+	m.receive(work.ID, gen, map[string]any{"id": "init", "result": map[string]any{}})
+	m.receive(work.ID, gen, map[string]any{"id": "thread", "result": map[string]any{"thread": map[string]any{"id": "nv"}}})
+	at := func(ago time.Duration) string { return time.Now().Add(-ago).UTC().Format(time.RFC3339Nano) }
+	for _, v := range []AgentMessage{
+		// An older session of Video's that na asked first, still there.
+		{ID: "m-older", From: "codex:na", To: "video", ToDir: "video", ToSession: "codex:old", Created: at(2 * time.Hour)},
+		{ID: "m-first", From: "codex:na", To: "video", ToDir: "video", ToSession: "codex:nv", Created: at(time.Hour)},
+		// Later, na asked a session by its id (a question back, say): that
+		// does not move its conversation with Video.
+		{ID: "m-byid", From: "codex:na", To: "codex:old", ToSession: "codex:old", Created: at(time.Minute)},
+		// nb's message went to a session in Video's folder, but to another
+		// assistant's name: not nb's conversation with Video.
+		{ID: "m-nb", From: "codex:nb", To: "mail", ToDir: "mail", ToSession: "codex:nv", Created: at(time.Minute)},
+	} {
+		v.Kind, v.Status = "ask", "answered"
+		if err := m.store.saveMessage(v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	archived := false
+	m.as.lookup = func(id string) (Session, bool) {
+		switch id {
+		case "codex:nv":
+			return Session{ID: id, Title: "Storyboard", Cwd: filepath.Join(root, "video"), Archived: archived}, true
+		case "codex:old":
+			return Session{ID: id, Title: "Older", Cwd: filepath.Join(root, "video")}, true
+		case "codex:na", "codex:nb":
+			return Session{ID: id, Cwd: t.TempDir()}, true
+		}
+		return Session{}, false
+	}
+	res, err := m.AgentAsk(AgentMessageRequest{Caller: "codex:na", To: "video", Text: "Also the cover"})
+	if err != nil || !res.Continued || res.Started || res.Message.ToSession != "codex:nv" || res.Message.ToLabel != "Video: Storyboard" || res.Message.ToDir != "video" {
+		t.Fatalf("follow-up: %+v %v", res, err)
+	}
+	if got := sent("nv"); len(got) != 1 || !strings.Contains(got[0], "Also the cover") {
+		t.Fatalf("nv got %q", got)
+	}
+	// Not with --new, nor for another sender, nor once it is archived.
+	video := messageTarget{dir: "video", label: "Video"}
+	if got, ok := m.followUp("codex:na", video, true); ok || got != video {
+		t.Fatalf("--new: %+v", got)
+	}
+	if got, ok := m.followUp("codex:nb", video, false); ok || got != video {
+		t.Fatalf("another sender: %+v", got)
+	}
+	// Archived: the one before it that is still there.
+	archived = true
+	if got, ok := m.followUp("codex:na", video, false); !ok || got.session != "codex:old" {
+		t.Fatalf("with the newest archived: %+v", got)
+	}
+}
