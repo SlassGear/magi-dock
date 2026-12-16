@@ -19,8 +19,14 @@ export type Env = {
   openUrl: (url: string) => void;
   // at: the lines a link pointed to (file.go:12, #L12-L20).
   openPath: (path: string, base?: string, at?: LineAt) => void;
+  // An image or video's address; thumb: scaled down for the conversation.
   // stamp: the block showing it (see StampContext).
-  thumb: (path: string, base?: string, stamp?: string) => string | null;
+  media: (
+    path: string,
+    base?: string,
+    stamp?: string,
+    thumb?: boolean,
+  ) => string | null;
   // On the workbench computer, shows the file or folder in its file manager;
   // anywhere else (another device, a tunnel), downloads it.
   reveal: (path: string, base?: string) => void;
@@ -58,6 +64,9 @@ export type ViewItem = {
   title: string;
   path?: string;
   base?: string;
+  // Shown in the conversation in place of src: the viewer loads src, the
+  // original, only when opened.
+  thumb?: string;
   // An image added to the message being written (its attachment key): a
   // marked-up copy takes its place.
   attachment?: string;
@@ -67,7 +76,7 @@ export const EnvContext = createContext<Env>({
   cwd: "",
   openUrl: (url) => window.open(url, "_blank", "noopener,noreferrer"),
   openPath: () => {},
-  thumb: () => null,
+  media: () => null,
   reveal: () => {},
   locate: () => {},
   view: () => {},
@@ -163,7 +172,7 @@ export const refusalHint = (status: number) =>
 
 // Asks the server why an image did not load.
 async function refusal(src: string) {
-  if (!src.startsWith("/api/media?")) return 0;
+  if (!/^\/api\/(media|thumb)\?/.test(src)) return 0;
   try {
     const r = await fetch(src, {
       headers: { Range: "bytes=0-0" },
@@ -182,11 +191,13 @@ export function pathItem(
   base?: string,
   stamp?: string,
 ): ViewItem | null {
-  const src = isMedia(path) ? env.thumb(path, base, stamp) : null;
+  const src = isMedia(path) ? env.media(path, base, stamp) : null;
   if (!src) return null;
+  const video = VIDEO.test(path);
   return {
-    kind: VIDEO.test(path) ? "video" : "image",
+    kind: video ? "video" : "image",
     src,
+    thumb: (!video && env.media(path, base, stamp, true)) || undefined,
     title: path,
     path,
     base,
@@ -393,6 +404,7 @@ export function Thumb({
         src={src}
         alt={title}
         loading="lazy"
+        decoding="async"
         onError={() => {
           setFailed(true);
           if (!quiet) void refusal(src).then(setStatus);
@@ -465,7 +477,7 @@ export function MediaList({
           return (
             <Thumb
               key={i}
-              src={items[at].src}
+              src={items[at].thumb ?? items[at].src}
               title={items[at].title}
               quiet={quiet && m.kind === "path"}
               missing={m.kind === "omitted" ? omittedText(m.bytes) : undefined}

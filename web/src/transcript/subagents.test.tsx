@@ -207,7 +207,7 @@ const env = (listed: string[]): Env => ({
   cwd: "/p",
   openUrl: () => {},
   openPath: () => {},
-  thumb: () => null,
+  media: () => null,
   reveal: () => {},
   locate: () => {},
   view: () => {},

@@ -10,6 +10,7 @@ import {
   type Media,
   type Step,
   type StepStatus,
+  type Tool,
   type ToolStatus,
 } from "./model";
 import type { Context, Draft } from "./reducer";
@@ -264,7 +265,7 @@ function user(d: Draft, data: Record<string, unknown>, ctx: Context) {
     if (c.type === "tool_result") {
       const id = text(c.tool_use_id);
       const output = contentText(c.content);
-      const images = contentMedia(c.content);
+      const images = readImages(contentMedia(c.content), d.get(id)?.tool);
       const declined =
         c.is_error === true &&
         /doesn't want to proceed|user (rejected|denied)|was rejected/i.test(
@@ -512,4 +513,13 @@ function localOutput(d: Draft, key: string, content: string) {
     .trim();
   if (!body) return;
   d.upsert({ key, kind: "notice", text: stripAnsi(body), markdown: true });
+}
+
+// An image Claude read is dropped from the record when it is large
+// (stream.go boundImage); the image file it read still names it. A PDF's
+// pages are images of a file the conversation cannot show as one.
+function readImages(media: Media[], tool?: Tool): Media[] {
+  const path = tool?.name === "Read" ? text(record(tool.input).file_path) : "";
+  if (!/\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(path)) return media;
+  return media.map((m) => (m.kind === "omitted" ? { kind: "path", path } : m));
 }

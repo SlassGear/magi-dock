@@ -62,7 +62,11 @@ function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
   // (missing, not an image).
   if (item && rel && /^(?:\/|~\/|[a-z]:[\\/])/i.test(rel))
     return (
-      <Thumb src={item.src} title={rel} onOpen={() => env.view([item], 0)} />
+      <Thumb
+        src={item.thumb ?? item.src}
+        title={rel}
+        onOpen={() => env.view([item], 0)}
+      />
     );
   if (item)
     return (
@@ -72,7 +76,12 @@ function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
         title={`View ${rel}`}
         onClick={() => env.view([item], 0)}
       >
-        <img src={item.src} alt={alt ?? rel ?? ""} loading="lazy" />
+        <img
+          src={item.thumb ?? item.src}
+          alt={alt ?? rel ?? ""}
+          loading="lazy"
+          decoding="async"
+        />
       </button>
     );
   return <PathChip path={markdownPath(src)} />;

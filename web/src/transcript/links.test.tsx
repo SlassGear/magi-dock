@@ -8,6 +8,7 @@ import {
   PathCode,
   UrlLink,
   openWorkspacePath,
+  pathItem,
   splitLineRef,
   opensInPanel,
   markdownPath,
@@ -21,7 +22,7 @@ const env = (over: Partial<Env> = {}): Env => ({
   cwd: "/w",
   openUrl: () => {},
   openPath: () => {},
-  thumb: () => null,
+  media: () => null,
   reveal: () => {},
   locate: () => {},
   view: () => {},
@@ -177,7 +178,8 @@ describe("the lines a link points to", () => {
 });
 
 describe("paths outside the working directory", () => {
-  const thumb = (p: string) => `/api/media?path=${encodeURIComponent(p)}`;
+  const media = (p: string, _b?: string, _s?: string, thumb?: boolean) =>
+    `/api/${thumb ? "thumb" : "media"}?path=${encodeURIComponent(p)}`;
   it("are asked for as written", () => {
     expect(workspacePath("/tmp/cmp/a.webp", "/w")).toBe("/tmp/cmp/a.webp");
     expect(workspacePath("file:///tmp/a%20b.png", "/w")).toBe("/tmp/a b.png");
@@ -190,10 +192,23 @@ describe("paths outside the working directory", () => {
   });
   it("open as workspace paths do", () => {
     const view = vi.fn();
-    const e = env({ thumb, view });
+    const e = env({ media, view });
     expect(
       render(<MediaList media={[{ kind: "path", path: "/tmp/a.png" }]} />, e),
-    ).toContain(`src="/api/media?path=%2Ftmp%2Fa.png"`);
+    ).toContain(`src="/api/thumb?path=%2Ftmp%2Fa.png"`);
+    // The conversation shows the thumbnail; the viewer, the original.
+    openWorkspacePath(e, "/tmp/a.png");
+    expect(view).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          src: "/api/media?path=%2Ftmp%2Fa.png",
+          thumb: "/api/thumb?path=%2Ftmp%2Fa.png",
+        }),
+      ],
+      0,
+    );
+    // Videos have no thumbnail.
+    expect(pathItem(e, "clip.mp4")?.thumb).toBeUndefined();
     expect(render(<UrlLink href="/tmp/a.png">shot</UrlLink>, e)).toContain(
       `href="#/tmp/a.png"`,
     );
@@ -216,9 +231,10 @@ describe("paths outside the working directory", () => {
 });
 
 describe("Markdown links to files with non-ASCII names", () => {
-  const thumb = (p: string) => `/api/media?path=${encodeURIComponent(p)}`;
+  const media = (p: string, _b?: string, _s?: string, thumb?: boolean) =>
+    `/api/${thumb ? "thumb" : "media"}?path=${encodeURIComponent(p)}`;
   it("open the file by its name, not the renderer's escapes", () => {
-    const e = env({ thumb });
+    const e = env({ media });
     const md = (text: string) => render(<Markdown text={text} />, e);
     expect(md("[分镜脚本](xiaoxiao-renjian/out/art/分镜脚本.md)")).toContain(
       'href="#xiaoxiao-renjian/out/art/分镜脚本.md"',
@@ -227,7 +243,7 @@ describe("Markdown links to files with non-ASCII names", () => {
       'title="Preview out/分镜.md at line 3"',
     );
     expect(md("![shot](shots/截图.png)")).toContain(
-      `src="/api/media?path=${encodeURIComponent("shots/截图.png")}"`,
+      `src="/api/thumb?path=${encodeURIComponent("shots/截图.png")}"`,
     );
     expect(md("[n](<my notes.md>)")).toContain('href="#my notes.md"');
   });

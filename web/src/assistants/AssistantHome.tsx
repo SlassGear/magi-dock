@@ -490,7 +490,7 @@ const PREVIEW_ENV: Env = {
   cwd: "",
   openUrl: () => {},
   openPath: () => {},
-  thumb: () => null,
+  media: () => null,
   reveal: () => {},
   locate: () => {},
   view: () => {},

@@ -1380,8 +1380,8 @@ export default function App() {
           "open",
           at,
         ),
-      thumb: (path, base, stamp) =>
-        `/api/media?session=${encodeURIComponent(active)}&path=${encodeURIComponent(path)}` +
+      media: (path, base, stamp, thumb) =>
+        `/api/${thumb ? "thumb" : "media"}?session=${encodeURIComponent(active)}&path=${encodeURIComponent(path)}` +
         (base ? `&base=${encodeURIComponent(base)}` : "") +
         (stamp ? `&v=${encodeURIComponent(stamp)}` : ""),
       here,

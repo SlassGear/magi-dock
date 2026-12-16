@@ -1041,7 +1041,11 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			bad(w, err)
 			return
 		}
-		s.media(w, r)
+		if path == "thumb" {
+			s.thumb(w, r)
+		} else {
+			s.media(w, r)
+		}
 	case path == "text" && (r.Method == "GET" || r.Method == "PUT"):
 		s.textFile(w, r)
 	case path == "snippets" && (r.Method == "GET" || r.Method == "PUT"):
@@ -1460,10 +1464,32 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 }
 
 // media serves raster images and videos from the session's launch directory
-// for thumbnails and the media viewer. A path is resolved where the agent
-// wrote it (base), as in previews. Active content (SVG, HTML) only opens in
-// the isolated preview origin, never on the workbench origin.
+// for the media viewer. A path is resolved where the agent wrote it (base),
+// as in previews. Active content (SVG, HTML) only opens in the isolated
+// preview origin, never on the workbench origin.
 func (s *Server) media(w http.ResponseWriter, r *http.Request) {
+	f, info, mime, ok := s.openMedia(w, r)
+	if !ok {
+		return
+	}
+	defer f.Close()
+	mediaHeaders(w, mime)
+	// Agents rewrite files under the same name: always revalidate.
+	revalidate(w, info)
+	// ServeContent answers Range requests, so videos can seek.
+	http.ServeContent(w, r, "", info.ModTime(), f)
+}
+
+// mediaHeaders keeps a served file inert on the workbench origin.
+func mediaHeaders(w http.ResponseWriter, mime string) {
+	w.Header().Set("Content-Type", mime)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+}
+
+// openMedia opens the image or video a media request names, rewound, with
+// its sniffed type; when it cannot, it has answered the request.
+func (s *Server) openMedia(w http.ResponseWriter, r *http.Request) (*os.File, os.FileInfo, string, bool) {
 	q := r.URL.Query()
 	path := q.Get("path")
 	ext := strings.ToLower(filepath.Ext(path))
@@ -1476,35 +1502,35 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 		video, limit = true, 4<<30
 	default:
 		http.Error(w, "unsupported media type", http.StatusUnsupportedMediaType)
-		return
+		return nil, nil, "", false
 	}
 	full, _, err := s.Manager.ResolvePath(q.Get("session"), q.Get("base"), path)
 	if err == nil {
 		// Stat first: opening a FIFO would wait for a writer.
 		if info, statErr := os.Stat(full); statErr == nil && !info.Mode().IsRegular() {
 			http.NotFound(w, r)
-			return
+			return nil, nil, "", false
 		}
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		// Paths mentioned in text are probed; a missing file is not a client error.
 		http.NotFound(w, r)
-		return
+		return nil, nil, "", false
 	}
 	if err != nil {
 		bad(w, err)
-		return
+		return nil, nil, "", false
 	}
 	f, err := os.Open(full)
 	if err != nil {
 		http.NotFound(w, r)
-		return
+		return nil, nil, "", false
 	}
-	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
+		f.Close()
 		http.NotFound(w, r)
-		return
+		return nil, nil, "", false
 	}
 	head := make([]byte, 512)
 	n, _ := io.ReadFull(f, head)
@@ -1516,21 +1542,18 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 		// QuickTime brands are not sniffed; browsers play H.264 ones as MP4.
 		mime = "video/mp4"
 	default:
+		f.Close()
 		http.Error(w, "not a supported image or video", http.StatusUnsupportedMediaType)
-		return
+		return nil, nil, "", false
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		f.Close()
 		http.Error(w, err.Error(), 500)
-		return
+		return nil, nil, "", false
 	}
-	w.Header().Set("Content-Type", mime)
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
-	// Agents rewrite files under the same name: always revalidate.
-	revalidate(w, info)
-	// ServeContent answers Range requests, so videos can seek.
-	http.ServeContent(w, r, "", info.ModTime(), f)
+	return f, info, mime, true
 }
+
 func (s *Server) files(w http.ResponseWriter, r *http.Request) {
 	m := s.Manager
 	m.mu.Lock()

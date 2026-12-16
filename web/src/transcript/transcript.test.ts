@@ -155,6 +155,53 @@ describe("claude adapter", () => {
     ]);
   });
 
+  it("shows a large image Claude read from the file it read", () => {
+    const read = (id: string, name: string, input: object) => [
+      {
+        type: "assistant",
+        uuid: "a" + id,
+        message: {
+          id: "m" + id,
+          content: [{ type: "tool_use", id, name, input }],
+        },
+      },
+      {
+        type: "user",
+        uuid: "r" + id,
+        message: {
+          role: "user",
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: id,
+              content: [
+                {
+                  type: "image",
+                  omitted: true,
+                  bytes: 2 << 20,
+                  media_type: "image/png",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ];
+    const records = [
+      ...read("t1", "Read", { file_path: "/w/shot.png" }),
+      ...read("t2", "mcp__shot", { file_path: "/w/other.png" }),
+      ...read("t3", "Read", { file_path: "/w/paper.pdf" }),
+    ].map((d) => ({ seq: 0, session: "s", kind: "native", data: d, time: "" }));
+    const media = blocks(fromHistory(records, "claude", false)).map(
+      (b) => b.tool?.media,
+    );
+    expect(media).toEqual([
+      [{ kind: "path", path: "/w/shot.png" }],
+      [{ kind: "omitted", bytes: 2 << 20, upload: undefined }],
+      [{ kind: "omitted", bytes: 2 << 20, upload: undefined }],
+    ]);
+  });
+
   it("waits for the CLI to write the latest record before reconciling", () => {
     const liveState = applyEvents(emptyState(), live, {
       agent: "claude",
