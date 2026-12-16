@@ -39,10 +39,25 @@ type steered struct {
 // Steer sends text into the running turn, or starts a turn when none runs.
 func (m *Manager) Steer(id, text string) (SteerResult, error) { return m.SteerWith(id, text, nil) }
 
-// SteerWith is Steer for a message with images.
+// SteerWith is Steer for a message with images. A command or skill, which
+// cannot go into a turn, is queued for after it, with the reason.
 func (m *Manager) SteerWith(id, text string, images []string) (SteerResult, error) {
-	return m.steerWith(id, text, images, "")
+	res, err := m.steerWith(id, text, images, "")
+	var after errAfterTurn
+	if errors.As(err, &after) {
+		return m.queueInstead(id, text, images, "", after.reason())
+	}
+	return res, err
 }
+
+// errAfterTurn: commands and skills run after the turn, never in it.
+type errAfterTurn struct{ what string }
+
+func afterTurn(what string) error { return errAfterTurn{what} }
+
+func (e errAfterTurn) reason() string { return e.what + " run after the turn" }
+
+func (e errAfterTurn) Error() string { return e.reason() + "; queue this instead" }
 
 // steerWith is SteerWith for a message a tag stands for (an agent's
 // message, agent_messages.go): steered, the message has reached the
@@ -69,7 +84,7 @@ func (m *Manager) steerWith(id, text string, images []string, tag string) (Steer
 		return m.queueInstead(id, text, images, tag, "")
 	}
 	if isCommand(text) {
-		return SteerResult{}, errors.New("commands run after the turn; queue this instead")
+		return SteerResult{}, afterTurn("commands")
 	}
 	prepared, attach, err := m.prepareFor(agent, cwd, text)
 	if err != nil {
@@ -84,7 +99,7 @@ func (m *Manager) steerWith(id, text string, images []string, tag string) (Steer
 	}
 	// Claude's and agy's skills are commands ($name becomes /name).
 	if isCommand(prepared) {
-		return SteerResult{}, errors.New("skills run after the turn; queue this instead")
+		return SteerResult{}, afterTurn("skills")
 	}
 	if agent == "agy" {
 		return m.steerAgy(id, text, prepared, tag, images, pics)
@@ -414,7 +429,9 @@ func (m *Manager) SteerQueued(id, qid string) (SteerResult, error) {
 	if message {
 		res, err = m.steerWith(id, item.Text, item.Images, item.Routine)
 	} else {
-		res, err = m.SteerWith(id, item.Text, item.Images)
+		// Not SteerWith: a command goes back to the front of the queue,
+		// not to its end.
+		res, err = m.steerWith(id, item.Text, item.Images, "")
 	}
 	if err == nil && item.Routine != "" && !message {
 		// A routine's run put into the running turn: that turn answers it,

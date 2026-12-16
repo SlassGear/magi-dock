@@ -1633,6 +1633,32 @@ func (m *Manager) AssistantMessage(dir, text string, images []string, routine st
 	return m.AssistantMessageWith(dir, text, images, routine, "", nil)
 }
 
+// AssistantSteerWith is the user's message to an assistant (its new
+// request box, `%name` in a composer): into the ongoing topic's running
+// turn, as Enter in that conversation does. AssistantMessage queues it
+// behind the turn instead, which routines rely on so they never break into
+// a conversation (docs/architecture.md#agent-messages).
+func (m *Manager) AssistantSteerWith(dir, text string, images []string, agent string, chosen *Options) (Session, SteerResult, error) {
+	a, err := m.assistant(dir)
+	if err != nil {
+		return Session{}, SteerResult{}, err
+	}
+	if _, err := assistantAgent(a, agent); err != nil {
+		return Session{}, SteerResult{}, err
+	}
+	cur := m.assistantTopicNow(dir)
+	if cur == "" {
+		s, queued, err := m.AssistantMessageWith(dir, text, images, "", agent, chosen)
+		return s, SteerResult{Queued: queued, Sent: !queued}, err
+	}
+	res, err := m.SteerWith(cur, text, images)
+	s, _ := m.sessionNow(cur)
+	if s.ID == "" {
+		s.ID = cur
+	}
+	return s, res, err
+}
+
 // AssistantMessageWith is AssistantMessage with the agent ("" for its
 // default) and settings chosen for a session it starts, over the
 // assistant's own; a message that joins the ongoing topic keeps that
@@ -1999,6 +2025,9 @@ func (s *Server) assistantsAPI(w http.ResponseWriter, r *http.Request, rest stri
 			// The agent of a session it starts; none for its default.
 			Agent   string   `json:",omitempty"`
 			Options *Options `json:",omitempty"`
+			// Queue: wait for the ongoing topic's turn to end rather than
+			// go into it (the page's Ask Moss about a merge).
+			Queue bool `json:",omitempty"`
 		}
 		if err := decode(w, r, &v); err != nil {
 			bad(w, err)
@@ -2014,16 +2043,25 @@ func (s *Server) assistantsAPI(w http.ResponseWriter, r *http.Request, rest stri
 			bad(w, err)
 			return
 		}
-		session, queued, err := m.AssistantMessageWith(parts[0], text, v.Images, "", v.Agent, v.Options)
+		var session Session
+		var res SteerResult
+		if v.Queue {
+			session, res.Queued, err = m.AssistantMessageWith(parts[0], text, v.Images, "", v.Agent, v.Options)
+		} else {
+			session, res, err = m.AssistantSteerWith(parts[0], text, v.Images, v.Agent, v.Options)
+		}
 		if err != nil {
 			bad(w, err)
 			return
 		}
-		// The session, and whether the message waits in its queue.
+		// The session, and whether the message went into its running turn
+		// or waits in its queue (and why).
 		writeJSON(w, struct {
 			Session
-			Queued bool `json:"queued,omitempty"`
-		}{session, queued})
+			Steered bool   `json:"steered,omitempty"`
+			Queued  bool   `json:"queued,omitempty"`
+			Reason  string `json:"reason,omitempty"`
+		}{session, res.Steered, res.Queued, res.Reason})
 	case len(parts) == 2 && parts[1] == "options" && r.Method == "GET":
 		// What a session it starts now would use (the page's choices start
 		// here), on ?agent= or its default.

@@ -848,7 +848,9 @@ export default function App() {
           : api<{ queued?: boolean }>(
               `sessions/${encodeURIComponent(t.id)}/send`,
               "POST",
-              { text, queue: true },
+              // Into its running turn, as Enter there does; the server
+              // queues it when the turn cannot take it.
+              { text, steer: true },
             ).then((v) => ({ session: t.id, queued: !!v?.queued })),
       ),
     );

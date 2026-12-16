@@ -61,6 +61,8 @@ export function CatalogUpdatePanel({
     try {
       await api("assistants/main/message", "POST", {
         text: mergeRequest(a, f),
+        // After Moss's turn, not in the middle of whatever it is doing.
+        queue: true,
       });
       setNote("Asked Moss: its conversation shows the merge.");
     } catch (e) {

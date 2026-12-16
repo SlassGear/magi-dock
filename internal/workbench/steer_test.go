@@ -3,6 +3,7 @@ package workbench
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -178,8 +179,15 @@ func TestSteerRefusalsAndQueuedSteering(t *testing.T) {
 	m, p, r := claudeReady(t)
 	id := r.session.ID
 	m.Send(id, "first")
-	if _, err := m.Steer(id, "/compact"); err == nil {
-		t.Fatal("a command steered")
+	// A command cannot go into the turn: it is queued for after it.
+	if res, err := m.Steer(id, "/compact"); err != nil || !res.Queued || res.Reason != "commands run after the turn" {
+		t.Fatalf("command: %+v %v", res, err)
+	}
+	m.mu.Lock()
+	cmd := r.queue[0].ID
+	m.mu.Unlock()
+	if err := m.RemoveQueued(id, cmd); err != nil {
+		t.Fatal(err)
 	}
 	m.mu.Lock()
 	r.pending["perm"] = map[string]any{}
@@ -203,12 +211,14 @@ func TestSteerRefusalsAndQueuedSteering(t *testing.T) {
 			t.Fatalf("send-now without the capability: %v", v)
 		}
 	}
-	// A queued command cannot steer and goes back to the queue.
+	// A queued command cannot steer and goes back to the front of the
+	// queue, not behind a later message.
 	m.Enqueue(id, "/compact")
+	m.Enqueue(id, "later")
 	m.mu.Lock()
 	qid = r.queue[0].ID
 	m.mu.Unlock()
-	if _, err := m.SteerQueued(id, qid); err == nil || len(r.queue) != 1 {
+	if _, err := m.SteerQueued(id, qid); err == nil || len(r.queue) != 2 || r.queue[0].Text != "/compact" {
 		t.Fatalf("command steered from the queue: %v", r.queue)
 	}
 }
@@ -287,5 +297,66 @@ func TestACancelledMessageSteerIsQueuedAgain(t *testing.T) {
 	m.mu.Unlock()
 	if len(tags) != 0 {
 		t.Fatalf("tags %v", tags)
+	}
+}
+
+// The user's message to an assistant (its new request box, `%name`) goes
+// into its ongoing topic's running turn; a routine's still waits for the
+// turn to end, so it never breaks into a conversation.
+func TestUsersMessageToAnAssistantSteers(t *testing.T) {
+	m, p := fixture(t)
+	root := t.TempDir()
+	_ = m.store.setting("assistants", assistantsSetting{Root: root})
+	writeToml(t, filepath.Join(root, "main", "assistant.toml"), "name = \"Main\"\nagent = \"codex\"\nsessions = \"continuous\"")
+	topic, _ := m.Create("codex", filepath.Join(root, "main"), "t")
+	_ = m.Start(topic.ID)
+	gen := m.sessions[topic.ID].generation
+	m.receive(topic.ID, gen, map[string]any{"id": "init", "result": map[string]any{}})
+	m.receive(topic.ID, gen, map[string]any{"id": "thread", "result": map[string]any{"thread": map[string]any{"id": "n"}}})
+	m.saveTopic("main", assistantState{Current: "codex:n"})
+	m.as.lookup = func(id string) (Session, bool) {
+		return Session{ID: id, Status: "running", Updated: time.Now().UTC().Format(time.RFC3339)}, id == "codex:n"
+	}
+	turns := func() int {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		n := 0
+		for _, in := range p.in {
+			if in["method"] == "turn/start" {
+				n++
+			}
+		}
+		return n
+	}
+	if err := m.Send("codex:n", "Long task"); err != nil {
+		t.Fatal(err)
+	}
+	m.receive("codex:n", gen, map[string]any{"method": "turn/started", "params": map[string]any{"turn": map[string]any{"id": "t-1"}}})
+	acceptSteers(t, m, p, "codex:n")
+	s, res, err := m.AssistantSteerWith("main", "Also check the logs", nil, "", nil)
+	if err != nil || !res.Steered || s.ID != "codex:n" {
+		t.Fatalf("user's message: %+v %+v %v", s, res, err)
+	}
+	if got := steerInputs(m, p, "codex:n"); len(got) != 1 || got[0] != "Also check the logs" {
+		t.Fatalf("steered %q", got)
+	}
+	if n := turns(); n != 1 {
+		t.Fatalf("a new turn was started for it: %d", n)
+	}
+	// A command cannot go into the turn: it waits for it, and says why.
+	_, res, err = m.AssistantSteerWith("main", "/compact", nil, "", nil)
+	if err != nil || !res.Queued || res.Reason != "commands run after the turn" {
+		t.Fatalf("command: %+v %v", res, err)
+	}
+	// A routine's message keeps waiting for the turn.
+	_, queued, err := m.AssistantMessage("main", "[Routine: Daily]\n\nCheck", nil, "run-1")
+	if err != nil || !queued {
+		t.Fatalf("routine: queued %v, %v", queued, err)
+	}
+	if got := steerInputs(m, p, "codex:n"); len(got) != 1 {
+		t.Fatalf("steered %q", got)
+	}
+	if _, _, err := m.AssistantSteerWith("main", "hi", nil, "nobody", nil); err == nil {
+		t.Fatal("an unknown agent was accepted")
 	}
 }
