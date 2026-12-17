@@ -2335,6 +2335,7 @@ export default function App() {
               <PreviewPanel
                 session={active}
                 tabs={previewTabs}
+                cwd={current?.cwd}
                 opening={working.has("open")}
                 expanded={expanded}
                 onExpand={setExpanded}
@@ -2346,6 +2347,7 @@ export default function App() {
                       entries={entries}
                       located={located}
                       here={here}
+                      cwd={current?.cwd}
                       hasSession={!!current}
                       refreshing={working.has("files")}
                       onUp={() => goTo(parentFolder(path, current?.cwd ?? ""))}

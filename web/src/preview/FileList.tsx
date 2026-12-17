@@ -1,6 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { Download, File, Folder, FolderOpen, RefreshCw } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Copy,
+  Download,
+  File,
+  Folder,
+  FolderOpen,
+  RefreshCw,
+} from "lucide-react";
+import { PopupMenu } from "../components/PopupMenu";
 
 export type Entry = {
   name: string;
@@ -27,6 +34,20 @@ export function parentFolder(path: string, cwd = ""): string {
   return /^[a-z]:$/i.test(up) ? up + "/" : up;
 }
 
+// A path as the file list and tabs name it, made absolute to paste
+// anywhere (a chat, a terminal): relative ones are in the session's
+// directory (cwd); absolute and ~/… ones stay as they are.
+export function absolutePath(path: string, cwd: string): string {
+  if (!cwd || /^(?:\/|~(?:\/|$)|[a-z]:[\\/]|\\\\)/i.test(path)) return path;
+  const windows = /^[a-z]:[\\/]|^\\\\/i.test(cwd);
+  const sep = windows ? "\\" : "/";
+  const rel = path.replace(/^\.\/+/, "").replace(/\/+$/, "");
+  const dir = cwd.replace(/[\\/]+$/, "");
+  if (!rel || rel === ".") return dir || cwd;
+  // At the root, dir is "": "/" + rel.
+  return dir + sep + (windows ? rel.replace(/\//g, "\\") : rel);
+}
+
 // How long a touch is held to open an entry's menu, and how far it may move.
 const HOLD_MS = 500;
 const HOLD_SLOP = 8;
@@ -40,6 +61,7 @@ export function FileList({
   entries,
   located,
   here,
+  cwd = "",
   refreshing,
   hasSession,
   onUp,
@@ -53,6 +75,8 @@ export function FileList({
   // The entry a link pointed at (relative to the session's directory).
   located?: string;
   here?: boolean;
+  // The session's directory, to copy absolute paths.
+  cwd?: string;
   refreshing: boolean;
   hasSession: boolean;
   onUp: () => void;
@@ -180,6 +204,7 @@ export function FileList({
           y={menu.y}
           here={here}
           name={menu.entry.name}
+          path={absolutePath(menu.entry.path, cwd)}
           onReveal={() => {
             setMenu(undefined);
             onReveal(menu.entry);
@@ -195,14 +220,13 @@ export function FileList({
   );
 }
 
-const MENU_WIDTH = 240;
-
-// An entry's menu, at the point it was asked for, kept on screen.
+// An entry's menu, at the point it was asked for.
 export function FileMenu({
   x,
   y,
   here,
   name,
+  path,
   onReveal,
   onDownload,
   onClose,
@@ -211,66 +235,45 @@ export function FileMenu({
   y: number;
   here?: boolean;
   name: string;
+  // What Copy path copies (absolutePath).
+  path: string;
   onReveal: () => void;
   onDownload: () => void;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
-  const [pos, setPos] = useState({ top: y, left: x });
-  useLayoutEffect(() => {
-    const h = ref.current?.offsetHeight ?? 0;
-    setPos({
-      top: y + h > innerHeight - 8 ? Math.max(8, y - h) : y,
-      left: Math.max(8, Math.min(x, innerWidth - MENU_WIDTH - 8)),
-    });
-  }, [x, y]);
-  useEffect(() => {
-    const down = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) close.current();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        close.current();
-      }
-    };
-    const away = () => close.current();
-    document.addEventListener("pointerdown", down);
-    document.addEventListener("keydown", key);
-    window.addEventListener("blur", away);
-    window.addEventListener("resize", away);
-    ref.current?.querySelector("button")?.focus();
-    return () => {
-      document.removeEventListener("pointerdown", down);
-      document.removeEventListener("keydown", key);
-      window.removeEventListener("blur", away);
-      window.removeEventListener("resize", away);
-    };
-  }, []);
   // Away from the workbench computer the file manager cannot open (its
-  // window would be on a desktop nobody there sees): Download only.
+  // window would be on a desktop nobody there sees).
   const away = here === false;
-  return createPortal(
-    <div
-      ref={ref}
-      className="row-menu file-menu"
-      role="menu"
-      aria-label={`${name} actions`}
-      style={{ top: pos.top, left: pos.left, width: MENU_WIDTH }}
+  return (
+    <PopupMenu
+      x={x}
+      y={y}
+      label={`${name} actions`}
+      className="file-menu"
+      onClose={onClose}
     >
-      <button type="button" role="menuitem" onClick={onDownload}>
-        <Download size={14} />
-        <span>Download</span>
-      </button>
-      {!away && (
-        <button type="button" role="menuitem" onClick={onReveal}>
-          <FolderOpen size={14} />
-          <span>Open in system file manager</span>
-        </button>
+      {({ copy, label }) => (
+        <>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => copy("Copy path", path)}
+          >
+            <Copy size={14} />
+            <span>{label("Copy path")}</span>
+          </button>
+          <button type="button" role="menuitem" onClick={onDownload}>
+            <Download size={14} />
+            <span>Download</span>
+          </button>
+          {!away && (
+            <button type="button" role="menuitem" onClick={onReveal}>
+              <FolderOpen size={14} />
+              <span>Open in system file manager</span>
+            </button>
+          )}
+        </>
       )}
-    </div>,
-    document.body,
+    </PopupMenu>
   );
 }

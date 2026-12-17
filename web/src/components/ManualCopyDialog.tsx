@@ -5,14 +5,17 @@ import { Button } from "./ui/button";
 export function ManualCopyDialog({
   text,
   onClose,
+  container,
 }: {
   text: string | null;
   onClose: () => void;
+  container?: Element | null;
 }) {
   const field = useRef<HTMLTextAreaElement>(null);
   return (
     <Dialog open={text !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent
+        container={container}
         onOpenAutoFocus={(e) => {
           e.preventDefault();
           field.current?.focus();

@@ -178,9 +178,12 @@ With the repository of assistants set up, a tool request's card can also offer *
   - **Page width:** Fit (the panel's width), Desktop 1280, Tablet 768 or Phone 390. The page is laid out at that width and shrunk to fit, with the scale shown, so a desktop page keeps its desktop layout in a narrow panel. Remembered per browser.
   - **Back** and **Forward** (the arrows), for an HTML page or a web service: move between the pages followed in the preview, by link, `#anchor` or the page's own navigation. Only that frame moves; the workbench's own page and your browser's Back stay where they are. A page whose own rules forbid inline scripts, one over 8 MB, or another site it went to can't say where it is: Back skips over it, and Forward can't return to it.
   - **Reload** loads the tab's page again, from its start. When a turn ends and the agent changed the file shown, the toolbar offers **Updated · Reload**; nothing reloads while you read.
-  - **Expand** lays the preview over the conversation (Esc or the button returns), and **Full screen** fills the screen.
-  - **Open in a new tab**, for files anywhere, and for dev servers in a browser on the workbench computer.
-  - **Download** (the arrow), for a file tab: the file as it is on disk, whatever the tab shows of it.
+  - **Expand** lays the preview over the conversation (Esc or the button returns).
+  - **⋯** holds the rest:
+    - **Copy path**, for a file tab: its absolute path, to paste into a message or a terminal.
+    - **Download**, for a file tab: the file as it is on disk, whatever the tab shows of it.
+    - **Open in a new tab**, for files anywhere, and for dev servers in a browser on the workbench computer.
+    - **Full screen** fills the screen with the preview.
   - **Edit**, for a text file up to 1 MB (Markdown, JSON, source code, and HTML or SVG, whose source it opens), turns the tab into a plain text editor:
     - **Save** (Ctrl+S, or ⌘S on a Mac) writes the file in place: its permissions and its line ends (LF or CRLF) stay, and no file is ever created. The editor stays open; **Done** returns to the preview, loaded again as saved.
     - **Keys:** Tab and Shift+Tab indent and outdent the selected lines (or insert an indent at the caret), using the file's own indentation, a tab or its spaces. Enter keeps the line's indentation, and Ctrl+Z undoes. Esc only leaves the text box (it doesn't stop the agent's turn), so Tab then moves on.
@@ -189,7 +192,7 @@ With the repository of assistants set up, a tool request's card can also offer *
     - **Status line:** the line and column, the line ends, the size, and **Wrap** (remembered per browser).
     - **Memory:** the text is held only while the editor is open.
 - **Panel width.** The panel keeps one width for the file list and another for previews; a preview first opens at half the window. Drag the edge to change either.
-- **An entry's menu.** Right-click an entry in the **Files** tab (long-press on a touch screen, or the context-menu key / Shift+F10) for **Download** and, in a browser on the computer running the workbench, **Open in system file manager**, which reveals the file or folder in the desktop file manager.
+- **An entry's menu.** Right-click an entry in the **Files** tab (long-press on a touch screen, or the context-menu key / Shift+F10) for **Copy path** (its absolute path, to paste into a message), **Download** and, in a browser on the computer running the workbench, **Open in system file manager**, which reveals the file or folder in the desktop file manager.
 - **Download.** Away from the workbench computer (another device, or a tunnel), a window in its file manager would open where nobody sees it, so there the menu offers **Download** alone, and the media viewer's button downloads too. A download is:
   - a file as it is, with resumable downloads;
   - a folder as a `.zip`, made as it is sent, so nothing waits for it to be packed. Symbolic links inside it are left out.
