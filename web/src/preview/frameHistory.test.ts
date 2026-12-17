@@ -8,6 +8,8 @@ import {
   navReport,
   report,
   unknown,
+  fileFrameSrc,
+  frameAddress,
 } from "./frameHistory";
 
 const B = "http://agent.localhost:17880/__files/tok/";
@@ -100,5 +102,27 @@ describe("a preview frame's history", () => {
     expect(
       frameBase({ url: "http://p-1.agent.localhost:17880" }, "origin", "x"),
     ).toBe("http://p-1.agent.localhost:17880/");
+  });
+});
+
+describe("a file preview's address", () => {
+  it("asks again on reload and opens at a section", () => {
+    expect(fileFrameSrc("/__files/t/a.html", 0)).toBe("/__files/t/a.html");
+    expect(fileFrameSrc("/__files/t/a.html", 2, "compare")).toBe(
+      "/__files/t/a.html?r=2#compare",
+    );
+  });
+  it("is where a link to a section moves the frame", () => {
+    const p = {
+      url: "http://p-abc.agent.localhost:17880",
+      entry: "/evidence/index.html",
+      fileUrl: "/__files/t/index.html",
+    };
+    expect(frameAddress(p, "origin", 3, "http://x", "later")).toBe(
+      "http://p-abc.agent.localhost:17880/evidence/index.html#later",
+    );
+    expect(frameAddress(p, "file", 2, "http://h:1", "later")).toBe(
+      "http://h:1/__files/t/index.html?r=2#later",
+    );
   });
 });

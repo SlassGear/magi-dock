@@ -122,6 +122,43 @@ describe("the lines a link points to", () => {
       at: { line: 12, end: 20 },
     });
   });
+  it("take a page's section off its path", () => {
+    expect(splitLineRef("/w/goal-01/index.html#compare")).toEqual({
+      path: "/w/goal-01/index.html",
+      at: { anchor: "compare" },
+    });
+    expect(splitLineRef("docs/a.md#%E5%AF%B9%E6%AF%94")).toEqual({
+      path: "docs/a.md",
+      at: { anchor: "%E5%AF%B9%E6%AF%94" },
+    });
+    // A line is still a line; a name without an extension keeps its #.
+    expect(splitLineRef("a.md#L3").at).toEqual({ line: 3 });
+    for (const p of [
+      "notes#1",
+      "x.html#a/b",
+      "x.html#",
+      "dir#x/a.html",
+      "D:\\work\\Lib.v2#beta\\readme.md",
+    ])
+      expect(splitLineRef(p), p).toEqual({ path: p });
+    expect(splitLineRef("https://x.test/a.html#s")).toEqual({
+      path: "https://x.test/a.html#s",
+    });
+    const openPath = vi.fn();
+    const e = env({ openPath });
+    const href = "/home/u/sky/evidence/goal-01/index.html#compare";
+    const html = render(<UrlLink href={href}>对比</UrlLink>, e);
+    expect(html).toContain('href="#/home/u/sky/evidence/goal-01/index.html"');
+    expect(html).toContain("at #compare");
+    openWorkspacePath(e, "/home/u/sky/evidence/goal-01/index.html", undefined, {
+      anchor: "compare",
+    });
+    expect(openPath).toHaveBeenCalledWith(
+      "/home/u/sky/evidence/goal-01/index.html",
+      undefined,
+      { anchor: "compare" },
+    );
+  });
   it("leave other paths as they are", () => {
     for (const p of ["a:b.txt", "notes.md", "a.go:0", "a.go:", ":12", "v1:2x"])
       expect(splitLineRef(p), p).toEqual({ path: p });

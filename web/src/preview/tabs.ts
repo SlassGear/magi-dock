@@ -31,6 +31,9 @@ export type PreviewTab = {
   line?: number;
   lineEnd?: number;
   jump?: number;
+  // file: the page section a link pointed to (page.html#compare), likewise
+  // this opening's alone.
+  anchor?: string;
   // service: the server attached to, or the command the workbench runs.
   target?: string;
   command?: string;
@@ -74,7 +77,8 @@ export function openTab(s: PreviewTabs, tab: PreviewTab): PreviewTabs {
   if (tab.kind === "file") {
     opened.line = tab.line;
     opened.lineEnd = tab.line ? tab.lineEnd : undefined;
-    opened.jump = tab.line ? (old?.jump ?? 0) + 1 : undefined;
+    opened.jump = tab.line || tab.anchor ? (old?.jump ?? 0) + 1 : undefined;
+    opened.anchor = tab.anchor;
   }
   const tabs = [opened, ...rest].filter(
     (t) => t.kind === "terminal" || ++others <= MAX_TABS,
@@ -111,9 +115,17 @@ export function keepMarks(
   return {
     ...server,
     tabs: server.tabs.map((t) => {
-      const mine = local.tabs.find((l) => l.line && sameTarget(l, t));
+      const mine = local.tabs.find(
+        (l) => (l.line || l.anchor) && sameTarget(l, t),
+      );
       return mine
-        ? { ...t, line: mine.line, lineEnd: mine.lineEnd, jump: mine.jump }
+        ? {
+            ...t,
+            line: mine.line,
+            lineEnd: mine.lineEnd,
+            jump: mine.jump,
+            anchor: mine.anchor,
+          }
         : t;
     }),
   };

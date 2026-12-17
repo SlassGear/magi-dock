@@ -92,3 +92,31 @@ export function navReport(
   if (!d.url.startsWith(base)) return null;
   return { url: d.url, replace: d.replace === true, load: d.load === true };
 }
+
+// A file preview's address: a reload asks again (?r=), and a link to a
+// section opens the page there; another section only moves the page.
+export function fileFrameSrc(
+  url: string | undefined,
+  load: number,
+  anchor?: string,
+) {
+  return (
+    (url ?? "") + (load ? `?r=${load}` : "") + (anchor ? `#${anchor}` : "")
+  );
+}
+
+// Where a preview's page is, as the frame reports it, at a section: on the
+// workbench's address (file mode) or on the preview's origin.
+export function frameAddress(
+  p: { url: string; entry: string; fileUrl?: string },
+  mode: "file" | "origin",
+  load: number,
+  pageOrigin: string,
+  anchor: string,
+): string {
+  const page =
+    mode === "file"
+      ? new URL(fileFrameSrc(p.fileUrl, load), pageOrigin)
+      : new URL(p.entry, p.url);
+  return page.href.split("#")[0] + "#" + anchor;
+}

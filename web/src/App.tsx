@@ -1214,7 +1214,7 @@ export default function App() {
         const tab = tabFromPreview(result.preview);
         previewTabs.open(
           at && tab.kind === "file"
-            ? { ...tab, line: at.line, lineEnd: at.end }
+            ? { ...tab, line: at.line, lineEnd: at.end, anchor: at.anchor }
             : tab,
         );
         showOutputs();

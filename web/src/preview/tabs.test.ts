@@ -152,6 +152,20 @@ describe("preview tabs", () => {
     expect(stored(s).tabs[0]).toEqual({ kind: "file", path: "a.go" });
   });
 
+  it("opens a page at a section for one opening only", () => {
+    let s = openTab(NO_TABS, { ...file("a.html"), anchor: "compare" });
+    expect(s.tabs[0]).toMatchObject({ anchor: "compare", jump: 1 });
+    s = openTab(s, { ...file("a.html"), anchor: "compare" });
+    expect(s.tabs[0].jump).toBe(2);
+    expect(keepMarks(stored(s), s).tabs[0]).toMatchObject({
+      anchor: "compare",
+      jump: 2,
+    });
+    s = openTab(s, file("a.html"));
+    expect(s.tabs[0].anchor).toBeUndefined();
+    expect(stored(s).tabs[0]).toEqual({ kind: "file", path: "a.html" });
+  });
+
   it("keeps the marked lines when the server answers with its copy", () => {
     const local = openTab(openTab(NO_TABS, file("b.go")), {
       ...file("a.go"),

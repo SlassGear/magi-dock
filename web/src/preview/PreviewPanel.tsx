@@ -52,6 +52,8 @@ import {
   navReport,
   report,
   unknown,
+  fileFrameSrc,
+  frameAddress,
 } from "./frameHistory";
 
 const VIEWPORT_KEY = "workbench-preview-viewport";
@@ -268,7 +270,14 @@ async function closeTab(
 
 type View =
   | { kind: "loading" }
-  | { kind: "page"; preview: Preview; grant: string; mode: PreviewMode }
+  | {
+      kind: "page";
+      preview: Preview;
+      grant: string;
+      mode: PreviewMode;
+      // The section the frame opens at (page.html#compare).
+      anchor?: string;
+    }
   | { kind: "stopped" }
   | { kind: "error"; message: string };
 
@@ -314,6 +323,11 @@ function TabView({
   // The panel moved the frame within its document (to an #anchor): Chrome
   // still fires the frame's load, which is not a new page.
   const sameDocument = useRef(false);
+  // The section the latest link to this page named: each (re)load of the
+  // frame opens there, and a link while the page is shown moves it (below).
+  const anchor = useRef(tab.anchor);
+  anchor.current = tab.anchor;
+  const jumped = useRef(tab.jump);
 
   useEffect(() => {
     let live = true;
@@ -325,6 +339,7 @@ function TabView({
         kind: "page",
         ...r,
         mode: previewMode(r.preview, location.host),
+        anchor: anchor.current,
       });
     };
     const fail = (e: unknown) =>
@@ -385,7 +400,7 @@ function TabView({
     // A page that never says it loaded stops showing as loading.
     const t = window.setTimeout(() => setFrameBusy(false), 20000);
     if (view.mode === "origin" && !asText)
-      submitGrant(view.preview, view.grant, frameName);
+      submitGrant(view.preview, view.grant, frameName, view.anchor);
     return () => clearTimeout(t);
   }, [view]);
   useEffect(() => {
@@ -428,6 +443,34 @@ function TabView({
       reported.current = false;
     }, 100);
   };
+  useEffect(() => {
+    if (tab.jump === jumped.current) return;
+    jumped.current = tab.jump;
+    // Still loading: the page opens at the latest section when it comes.
+    if (
+      !tab.anchor ||
+      view.kind !== "page" ||
+      view.mode === "unavailable" ||
+      asText ||
+      !frame.current
+    )
+      return;
+    const to = frameAddress(
+      view.preview,
+      view.mode,
+      load,
+      location.origin,
+      tab.anchor,
+    );
+    const here = nav.entries[nav.index];
+    sameDocument.current = !!here && sameDoc(here, to);
+    if (!sameDocument.current) setFrameBusy(true);
+    try {
+      frame.current?.contentWindow?.location.replace(to);
+    } catch {
+      setFrameBusy(false);
+    }
+  }, [tab.jump]);
   const goFrame = (step: -1 | 1) => {
     const to = go(nav, step);
     if (!to) return;
@@ -759,7 +802,7 @@ function TabView({
             }
             {...(page.mode === "file"
               ? {
-                  src: page.preview.fileUrl + (load ? `?r=${load}` : ""),
+                  src: fileFrameSrc(page.preview.fileUrl, load, page.anchor),
                   sandbox: fileFrameSandbox(page.preview.entry),
                   referrerPolicy: "no-referrer" as const,
                 }
@@ -776,10 +819,17 @@ function TabView({
 }
 
 // Signs a preview origin in for one frame or window, by name.
-function submitGrant(p: Preview, grant: string, target: string) {
+// A section is kept through the server's redirect to the page, which names
+// none.
+function submitGrant(
+  p: Preview,
+  grant: string,
+  target: string,
+  anchor?: string,
+) {
   const form = document.createElement("form");
   form.method = "POST";
-  form.action = p.url + "/__authorize";
+  form.action = p.url + "/__authorize" + (anchor ? `#${anchor}` : "");
   form.target = target;
   const input = document.createElement("input");
   input.name = "grant";
