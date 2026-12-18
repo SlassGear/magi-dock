@@ -1069,7 +1069,7 @@ p {
   width: 100%;
   margin: 10px 0 4px;
 }
-.ask-card .question input {
+.ask-card .question > input {
   margin-top: 4px;
   font-size: 12.5px;
 }
@@ -1115,16 +1115,62 @@ p {
   padding: 0 5px;
   margin-bottom: 4px;
 }
-.question input {
+.question > input {
   margin-top: 4px;
   padding: 6px 10px;
   font-size: 12.5px;
 }
+/* Claude's option previews: beside the options on a wide card, below them
+   on a narrow one. */
+.question-choices {
+  container-type: inline-size;
+}
+.question-choices-grid {
+  display: grid;
+  gap: 8px;
+}
+@container (min-width: 720px) {
+  .question-choices-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+  }
+}
+.question-options {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.preview-mark {
+  align-self: center;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+.option-preview {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+}
+.option-preview-title {
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  font: 11px var(--mono);
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.option-preview-body {
+  max-height: min(360px, 40vh);
+  overflow: auto;
+  padding: 6px 12px;
+  font-size: 12.5px;
+}
 /* A note on the picked option: quieter than an answer, until it is one. */
-.question input.question-note {
+.question > input.question-note {
   border-style: dashed;
 }
-.question input.question-note:disabled {
+.question > input.question-note:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }

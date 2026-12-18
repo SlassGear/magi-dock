@@ -16,18 +16,26 @@ export function codexAnswers(
   );
 }
 
-// Claude Code takes notes as AskUserQuestion's annotations, by question.
+// Claude Code takes notes, and the preview of the option picked, as
+// AskUserQuestion's annotations, by question.
 export function claudeAnswers(
   answers: Record<string, string[]>,
   notes: Record<string, string>,
+  previews: Record<string, string> = {},
 ): {
   answers: Record<string, string>;
-  annotations?: Record<string, { notes: string }>;
+  annotations?: Record<string, { notes?: string; preview?: string }>;
 } {
   const annotations = Object.fromEntries(
     Object.keys(answers)
-      .filter((q) => notes[q]?.trim())
-      .map((q) => [q, { notes: notes[q].trim() }]),
+      .filter((q) => notes[q]?.trim() || previews[q])
+      .map((q) => [
+        q,
+        {
+          ...(notes[q]?.trim() ? { notes: notes[q].trim() } : {}),
+          ...(previews[q] ? { preview: previews[q] } : {}),
+        },
+      ]),
   );
   return {
     answers: Object.fromEntries(

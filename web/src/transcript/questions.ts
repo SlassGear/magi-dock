@@ -18,7 +18,12 @@
 // unanswered question stays answerable: models often end the turn and
 // expect the answer as the next message.
 
-export type AskOption = { label: string; description?: string };
+export type AskOption = {
+  label: string;
+  description?: string;
+  // Claude's option preview (OptionPreview).
+  preview?: string;
+};
 
 export type AskQuestion = {
   title: string;
@@ -96,6 +101,10 @@ export function claudeQuestions(input: unknown): AskQuestion[] | undefined {
                   description:
                     typeof r.description === "string" && r.description
                       ? r.description
+                      : undefined,
+                  preview:
+                    typeof r.preview === "string" && r.preview.trim()
+                      ? r.preview
                       : undefined,
                 },
               ]

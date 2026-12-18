@@ -3,6 +3,7 @@ import { MessageCircleQuestion } from "lucide-react";
 import { Button } from "../components/ui/button";
 import { useEnv } from "./media";
 import { withNote } from "../approval/answers";
+import { PreviewMark, QuestionChoices } from "../approval/OptionPreview";
 import {
   claudeAnswerText,
   questionItemId,
@@ -148,29 +149,33 @@ export function AskCard({
                   <span className="question-header">{q.header}</span>
                 )}
                 <legend>{q.title}</legend>
-                {q.options?.map((o, j) => {
-                  const on =
-                    (picked[i] ?? []).includes(o.label) &&
-                    (q.multi || !typed[i]?.trim());
-                  return (
-                    <button
-                      key={j}
-                      type="button"
-                      className={"approval-option" + (on ? " selected" : "")}
-                      aria-pressed={on}
-                      onClick={() => choose(i, o.label)}
-                    >
-                      <span className="pointer">
-                        {q.multi ? (on ? "☒" : "☐") : on ? "◉" : "○"}
-                      </span>
-                      <span className="num">{j + 1}.</span>
-                      <span>{o.label}</span>
-                      {o.description && (
-                        <span className="hint">{o.description}</span>
-                      )}
-                    </button>
-                  );
-                })}
+                <QuestionChoices options={q.options ?? []} picked={chosen(i)}>
+                  {q.options?.map((o, j) => {
+                    const on =
+                      (picked[i] ?? []).includes(o.label) &&
+                      (q.multi || !typed[i]?.trim());
+                    return (
+                      <button
+                        key={j}
+                        type="button"
+                        className={"approval-option" + (on ? " selected" : "")}
+                        aria-pressed={on}
+                        onClick={() => choose(i, o.label)}
+                        data-option={o.label}
+                      >
+                        <span className="pointer">
+                          {q.multi ? (on ? "☒" : "☐") : on ? "◉" : "○"}
+                        </span>
+                        <span className="num">{j + 1}.</span>
+                        <span>{o.label}</span>
+                        {o.preview && <PreviewMark />}
+                        {o.description && (
+                          <span className="hint">{o.description}</span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </QuestionChoices>
                 <input
                   aria-label={`Your answer to ${q.title}`}
                   placeholder={
