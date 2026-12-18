@@ -65,11 +65,15 @@ func agyPermissionOptions(modeID string) (string, string) {
 
 // agyAllowsItself names why the workbench answers a permission request
 // itself, "" when the user does (m.mu held). Full access, which agy's ACP
-// has no mode for (it runs in auto mode), allows every request, in Plan too.
+// has no mode for (it runs in auto mode), allows every plain tool request
+// (agyPlainPermission), in Plan too; agy's questions always wait.
 // ACP has one mode, so Plan replaces the chosen permissions, and agy's plan
-// mode asks before every command, even "ls": with Auto chosen, everything
-// but a file change is allowed, as in auto mode.
+// mode asks before every command, even "ls": with Auto chosen, every plain
+// request but a file change is allowed, as in auto mode.
 func (m *Manager) agyAllowsItself(r *runtime, request map[string]any) string {
+	if !agyPlainPermission(request) {
+		return ""
+	}
 	o := m.options(r.session.ID)
 	if o.Permissions == agyFullAccess {
 		return AgyFullAccessRule
@@ -84,13 +88,63 @@ func (m *Manager) agyAllowsItself(r *runtime, request map[string]any) string {
 	return AgyPlanAutoRule
 }
 
+// agyPlainPermission: a session/request_permission offering only allow and
+// reject (at least one allow), the only kind the workbench answers by itself.
+// Anything else (agy's questions, a choice among other options) waits for
+// the user, whatever the session's permissions.
+func agyPlainPermission(request map[string]any) bool {
+	if str(request["method"]) != "session/request_permission" {
+		return false
+	}
+	allow := false
+	for _, raw := range asList(obj(request["params"])["options"]) {
+		switch str(obj(raw)["kind"]) {
+		case "allow_once", "allow_always":
+			allow = true
+		case "reject_once", "reject_always":
+		default:
+			return false
+		}
+	}
+	return allow
+}
+
+// agyUnanswered counts the fields of agy's questions (elicitation/create) an
+// accept leaves empty. agy reads a missing one as "User Skipped" and goes
+// on, so the workbench sends only a form with every question answered,
+// by an option or by the question's free-form qN_other.
+func agyUnanswered(request, answers map[string]any) int {
+	props := obj(obj(obj(request["params"])["requestedSchema"])["properties"])
+	filled := func(v any) bool {
+		switch x := v.(type) {
+		case nil:
+			return false
+		case string:
+			return strings.TrimSpace(x) != ""
+		case []any:
+			return len(x) > 0
+		}
+		return true
+	}
+	n := 0
+	for name := range props {
+		if base, ok := strings.CutSuffix(name, "_other"); ok && props[base] != nil {
+			continue
+		}
+		if !filled(answers[name]) && !filled(answers[name+"_other"]) {
+			n++
+		}
+	}
+	return n
+}
+
 // agyAllowWaiting allows the permission requests waiting for the user when
 // the session is switched to Full access (m.mu held); agy's questions still
 // wait.
 func (m *Manager) agyAllowWaiting(r *runtime) {
 	for key, v := range r.pending {
 		req, _ := v.(map[string]any)
-		if req == nil || str(req["method"]) != "session/request_permission" {
+		if req == nil || !agyPlainPermission(req) {
 			continue
 		}
 		if m.replyLocked(r, key, "allow", "", nil, nil, "") == nil {
@@ -260,25 +314,24 @@ func agyPermissionReply(request map[string]any, decision string) (map[string]any
 		}
 		return ""
 	}
+	// Only an option agy offered: an id it doesn't know could be read as
+	// another choice.
 	var optionID string
 	switch decision {
 	case "allow":
 		optionID = pick("allow_once", "allow_always")
-		if optionID == "" {
-			optionID = "allow_once"
-		}
 	case "allowAlways":
 		optionID = pick("allow_always", "allow_once")
-		if optionID == "" {
-			optionID = "allow_always"
-		}
 	case "deny":
 		optionID = pick("reject_once", "reject_always")
-		if optionID == "" {
-			optionID = "reject_once"
-		}
 	default:
 		return nil, errors.New("decision must be allow, allowAlways, deny or cancel")
+	}
+	if optionID == "" {
+		if decision == "deny" {
+			return agyPermissionReply(request, "cancel")
+		}
+		return nil, errors.New("the agent offered no option to allow this; deny or cancel it")
 	}
 	return map[string]any{
 		"jsonrpc": "2.0",

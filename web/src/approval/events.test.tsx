@@ -88,12 +88,43 @@ describe("MCP elicitation", () => {
     const e = parseElicitation("agy", request)!;
     expect(e.server).toBe("Antigravity");
     expect(e.mode).toBe("form");
-    expect(e.fields.map((f) => [f.name, f.type])).toEqual([
-      ["q1", "select"],
-      ["q1_other", "text"],
-      ["q2", "multi"],
+    // Other folds into its question, and every question needs an answer.
+    expect(e.fields.map((f) => [f.name, f.type, f.required, f.other])).toEqual([
+      ["q1", "select", true, "q1_other"],
+      ["q2", "multi", true, undefined],
     ]);
     expect(e.fields[0].options?.[1]).toEqual({ value: "2", label: "Blue" });
+    // An open question keeps the form from being sent.
+    expect(content(e.fields, { q1: "2" })).toMatchObject({
+      complete: false,
+      missing: 1,
+    });
+    expect(content(e.fields, { q1: "2", q2: ["a"] })).toEqual({
+      content: { q1: "2", q2: ["a"] },
+      complete: true,
+      missing: 0,
+    });
+    // Other text replaces the choice: agy would join both.
+    expect(
+      content(e.fields, { q1: "2", q1_other: " Green ", q2: ["a"] }).content,
+    ).toEqual({ q1_other: "Green", q2: ["a"] });
+    expect(content(e.fields, { q1_other: "Green" })).toMatchObject({
+      content: { q1_other: "Green" },
+      missing: 1,
+    });
+    const form = renderToStaticMarkup(
+      <ElicitationForm
+        elicitation={e}
+        busy={false}
+        onAccept={() => {}}
+        onDecline={() => {}}
+        onCancel={() => {}}
+      />,
+    );
+    expect(form).toContain("2 answers left");
+    expect(form).toContain('aria-label="Your own answer to Which color?"');
+    expect(form).not.toContain(">Other<");
+    expect(form).toContain(`type="submit" disabled=""`);
     expect(parseRequest("agy", request, () => undefined).kind).toBe(
       "elicitation",
     );
@@ -147,6 +178,7 @@ describe("MCP elicitation", () => {
     expect(content(form, { env: "prod" })).toEqual({
       content: { env: "prod", replicas: 2, confirm: false },
       complete: true,
+      missing: 0,
     });
     expect(
       content(form, {
@@ -165,8 +197,9 @@ describe("MCP elicitation", () => {
         confirm: true,
       },
       complete: true,
+      missing: 0,
     });
-    expect(content(form, {}).complete).toBe(false);
+    expect(content(form, {})).toMatchObject({ complete: false, missing: 1 });
   });
 
   it("renders the form and the link", () => {

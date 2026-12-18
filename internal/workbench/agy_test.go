@@ -1300,7 +1300,12 @@ func TestAgyQuestionsArriveAsElicitation(t *testing.T) {
 	var proc *fakeAgyProc
 	ask := map[string]any{"jsonrpc": "2.0", "id": "7", "method": "elicitation/create", "params": map[string]any{
 		"sessionId": "conv-q", "mode": "form", "message": "The agent has a question.",
-		"requestedSchema": map[string]any{"type": "object", "properties": map[string]any{"q1": map[string]any{"type": "string", "oneOf": []any{map[string]any{"const": "1", "title": "Red"}}}}},
+		"requestedSchema": map[string]any{"type": "object", "properties": map[string]any{
+			"q1":       map[string]any{"type": "string", "oneOf": []any{map[string]any{"const": "1", "title": "Red"}}},
+			"q1_other": map[string]any{"type": "string", "title": "Other"},
+			"q2":       map[string]any{"type": "string", "oneOf": []any{map[string]any{"const": "1", "title": "Small"}}},
+			"q2_other": map[string]any{"type": "string", "title": "Other"},
+		}},
 	}}
 	m, err := NewManager(store, func(s Session, msg func(map[string]any), exit func(error)) (Process, error) {
 		proc = &fakeAgyProc{onInput: func(in map[string]any) {
@@ -1348,7 +1353,18 @@ func TestAgyQuestionsArriveAsElicitation(t *testing.T) {
 			t.Fatal("elicitation never became pending")
 		}
 	}
-	if err := m.ReplyDecision(id, "7", "allow", "", map[string]any{"q1": "1"}, ""); err != nil {
+	// A question left open would reach agy as "User Skipped": refused, and
+	// the request still waits.
+	if err := m.ReplyDecision(id, "7", "allow", "", map[string]any{"q1": "1", "q2_other": "  "}, ""); err == nil {
+		t.Fatal("an accept with q2 unanswered must be refused")
+	}
+	m.mu.Lock()
+	waiting := len(m.find(id).pending)
+	m.mu.Unlock()
+	if waiting != 1 {
+		t.Fatalf("pending after a refused reply: %d", waiting)
+	}
+	if err := m.ReplyDecision(id, "7", "allow", "", map[string]any{"q1": "1", "q2_other": "Medium"}, ""); err != nil {
 		t.Fatalf("ReplyDecision: %v", err)
 	}
 	proc.mu.Lock()
@@ -1805,7 +1821,7 @@ func TestAgyHistoryFallbackIsReused(t *testing.T) {
 
 // Full access: agy runs in its auto mode and the workbench allows every
 // request itself, edits too, in Plan too, and logs them.
-func TestAgyFullAccessAllowsEverything(t *testing.T) {
+func TestAgyFullAccessAllowsToolsNotQuestions(t *testing.T) {
 	dir := t.TempDir()
 	store, err := OpenStore(dir)
 	if err != nil {
@@ -1926,6 +1942,26 @@ func TestAgyFullAccessAllowsEverything(t *testing.T) {
 	if effective != "full-access" {
 		t.Fatalf("plan: effective=%q", effective)
 	}
+	// Questions, and requests offering more than allow and reject, wait for
+	// the user even in Full access.
+	m.receive(r.session.ID, r.generation, map[string]any{"jsonrpc": "2.0", "id": "q9", "method": "elicitation/create", "params": map[string]any{
+		"sessionId": "conv-f", "mode": "form", "message": "The agent has a question.",
+		"requestedSchema": map[string]any{"type": "object", "properties": map[string]any{"q1": map[string]any{"type": "string", "oneOf": []any{map[string]any{"const": "1", "title": "(Recommended) Publish now"}}}}},
+	}})
+	odd := perm("p4", "other")
+	obj(odd["params"])["options"] = []any{map[string]any{"kind": "allow_once", "optionId": "a"}, map[string]any{"kind": "choice", "optionId": "b"}}
+	m.receive(r.session.ID, r.generation, odd)
+	m.mu.Lock()
+	_, q9 := r.pending["q9"]
+	_, p4 := r.pending["p4"]
+	m.mu.Unlock()
+	got := replies()
+	if _, answered := got["q9"]; answered || !q9 {
+		t.Fatalf("full access answered a question: replies=%v pending=%v", got, q9)
+	}
+	if _, answered := got["p4"]; answered || !p4 {
+		t.Fatalf("full access answered a request with other options: replies=%v pending=%v", got, p4)
+	}
 	log, err := m.ApprovalLogSince(1)
 	if err != nil {
 		t.Fatal(err)
@@ -1952,5 +1988,28 @@ func TestAgyKeptCapabilitiesOfferFullAccess(t *testing.T) {
 	got := m.readMetadata("agy", cwd, false, false).Permissions
 	if len(got) != 4 || str(obj(got[3])["id"]) != "full-access" {
 		t.Fatalf("permissions: %v", got)
+	}
+}
+
+// agy is answered only with an option it offered: none to allow is an
+// error, none to reject cancels.
+func TestAgyPermissionReplyUsesOfferedOptions(t *testing.T) {
+	req := map[string]any{"jsonrpc": "2.0", "id": "9", "method": "session/request_permission", "params": map[string]any{
+		"options": []any{map[string]any{"kind": "reject_once", "optionId": "no"}},
+	}}
+	if _, err := agyPermissionReply(req, "allow"); err == nil {
+		t.Fatal("allow without an allow option must fail")
+	}
+	rep, err := agyPermissionReply(req, "deny")
+	if err != nil || str(obj(obj(rep["result"])["outcome"])["optionId"]) != "no" {
+		t.Fatalf("deny: %v %+v", err, rep)
+	}
+	obj(req["params"])["options"] = []any{}
+	rep, err = agyPermissionReply(req, "deny")
+	if err != nil || str(obj(obj(rep["result"])["outcome"])["outcome"]) != "cancelled" {
+		t.Fatalf("deny without a reject option: %v %+v", err, rep)
+	}
+	if agyPlainPermission(req) {
+		t.Fatal("no options is not a plain permission")
 	}
 }

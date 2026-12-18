@@ -6,11 +6,16 @@ import { content, type Elicitation, type Field } from "./elicitation";
 function Input({
   field,
   value,
+  typed,
   onChange,
+  onType,
 }: {
   field: Field;
   value: unknown;
+  // The question's Other text (Antigravity), when it has one.
+  typed?: string;
   onChange: (v: unknown) => void;
+  onType?: (v: string) => void;
 }) {
   const id = "elicit-" + field.name;
   if (field.type === "boolean")
@@ -31,10 +36,12 @@ function Input({
         ? (value as string[])
         : []
       : [String(value ?? "")];
+    // Other text takes the place of a single choice.
+    const replaced = !multi && !!typed?.trim();
     return (
       <div className="elicit-options" role={multi ? "group" : "radiogroup"}>
         {field.options!.map((o) => {
-          const on = picked.includes(o.value);
+          const on = !replaced && picked.includes(o.value);
           return (
             <button
               key={o.value}
@@ -60,6 +67,17 @@ function Input({
             </button>
           );
         })}
+        {field.other && (
+          <input
+            className="elicit-other"
+            aria-label={`Your own answer to ${field.title}`}
+            placeholder={
+              multi ? "Add your own answer…" : "Or type your own answer…"
+            }
+            value={typed ?? ""}
+            onChange={(e) => onType?.(e.target.value)}
+          />
+        )}
       </div>
     );
   }
@@ -164,6 +182,12 @@ export function ElicitationForm({
             ev.preventDefault();
             if (filled.complete) onAccept(filled.content);
           }}
+          // Enter in a text box would send the whole form, questions still
+          // open included; only Submit sends.
+          onKeyDown={(ev) => {
+            if (ev.key === "Enter" && ev.target instanceof HTMLInputElement)
+              ev.preventDefault();
+          }}
         >
           {e.fields.map((f) => (
             <div key={f.name} className="elicit-field">
@@ -176,15 +200,39 @@ export function ElicitationForm({
               <Input
                 field={f}
                 value={values[f.name] ?? f.initial}
-                onChange={(v) => setValues((old) => ({ ...old, [f.name]: v }))}
+                typed={f.other ? String(values[f.other] ?? "") : undefined}
+                onChange={(v) =>
+                  setValues((old) => ({
+                    ...old,
+                    [f.name]: v,
+                    // Picking an option drops the Other text it replaced.
+                    ...(f.other && f.type === "select"
+                      ? { [f.other]: "" }
+                      : {}),
+                  }))
+                }
+                onType={(v) => setValues((old) => ({ ...old, [f.other!]: v }))}
               />
               {f.description && <small>{f.description}</small>}
             </div>
           ))}
           {actions(
-            <Button type="submit" size="sm" disabled={busy || !filled.complete}>
-              Submit
-            </Button>,
+            <>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={busy || !filled.complete}
+              >
+                Submit
+              </Button>
+              {filled.missing > 0 && (
+                <span className="elicit-left">
+                  {filled.missing === 1
+                    ? "1 answer left"
+                    : `${filled.missing} answers left`}
+                </span>
+              )}
+            </>,
           )}
         </form>
       )}

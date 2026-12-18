@@ -1265,6 +1265,9 @@ func (m *Manager) replyLocked(r *runtime, key, decision, message string, answers
 		}
 	} else if r.session.Agent == "agy" && str(request["method"]) == "elicitation/create" {
 		// agy's own questions, answered like an MCP elicitation.
+		if allow && agyUnanswered(request, answers) > 0 {
+			return errors.New("answer every question, or decline")
+		}
 		reply = map[string]any{"jsonrpc": "2.0", "id": request["id"], "result": elicitationResult(decision, answers)}
 	} else if r.session.Agent == "agy" {
 		if str(request["method"]) != "session/request_permission" {

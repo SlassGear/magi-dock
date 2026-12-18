@@ -652,6 +652,9 @@ func (m *Manager) ReplySide(id, key, decision string, answers map[string]any) er
 		result = elicitationResult(decision, answers)
 	case "elicitation/create":
 		// agy (ACP) answers carry the JSON-RPC version.
+		if allow && agyUnanswered(v, answers) > 0 {
+			return errors.New("answer every question, or decline")
+		}
 		if err := r.proc.Input(map[string]any{"jsonrpc": "2.0", "id": v["id"], "result": elicitationResult(decision, answers)}); err != nil {
 			return err
 		}

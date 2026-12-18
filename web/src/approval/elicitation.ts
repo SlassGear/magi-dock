@@ -18,6 +18,10 @@ export type Field = {
   initial?: string | number | boolean | string[];
   min?: number;
   max?: number;
+  // Antigravity's free-form "Other" answer to this question (its field name),
+  // drawn with the question. A single choice's Other text replaces the
+  // option, since agy sends both joined ("option, text").
+  other?: string;
 };
 
 export type Elicitation = {
@@ -98,6 +102,33 @@ export function fields(
     });
 }
 
+// Antigravity sends each question as qN (its options) and qN_other (free
+// text). Fold the Other into its question and make every question need an
+// answer: one left out reaches agy as "User Skipped", so a form sent with
+// questions still open reads as answers the user never gave.
+function agyQuestions(list: Field[]): Field[] {
+  const names = new Set(list.map((f) => f.name));
+  // Only a choice's Other folds in; beside any other field it stays a field.
+  const choices = new Set(
+    list
+      .filter((f) => f.type === "select" || f.type === "multi")
+      .map((f) => f.name),
+  );
+  return list
+    .filter(
+      (f) => !(f.name.endsWith("_other") && choices.has(f.name.slice(0, -6))),
+    )
+    .map((f) =>
+      f.type === "select" || f.type === "multi"
+        ? {
+            ...f,
+            required: true,
+            other: names.has(f.name + "_other") ? f.name + "_other" : undefined,
+          }
+        : { ...f, required: true },
+    );
+}
+
 // The request, from either agent.
 export function parseElicitation(
   agent: string,
@@ -132,7 +163,7 @@ export function parseElicitation(
       message: text(p.message),
       mode: text(p.mode) === "url" ? "url" : form ? "form" : "unsupported",
       url: text(p.url) || undefined,
-      fields: form ? fields(schema) : [],
+      fields: form ? agyQuestions(fields(schema)) : [],
     };
   }
   if (method !== "mcpServer/elicitation/request") return undefined;
@@ -157,14 +188,18 @@ export function parseElicitation(
 }
 
 // What the form sends back, in each field's type; undefined values are left
-// out, and a missing required field makes it incomplete.
+// out, and each missing required field counts in missing. A single choice
+// with Other text sends only the text.
 export function content(
   form: Field[],
   values: Record<string, unknown>,
-): { content: Record<string, unknown>; complete: boolean } {
+): { content: Record<string, unknown>; complete: boolean; missing: number } {
   const out: Record<string, unknown> = {};
-  let complete = true;
+  let missing = 0;
   for (const f of form) {
+    const typed = f.other ? String(values[f.other] ?? "").trim() : "";
+    if (typed) out[f.other!] = typed;
+    if (typed && f.type === "select") continue;
     const v = values[f.name] ?? f.initial;
     let value: unknown;
     if (f.type === "boolean") value = v === true;
@@ -176,9 +211,8 @@ export function content(
       const picked = Array.isArray(v) ? v.map(String) : [];
       if (picked.length) value = picked;
     } else if (typeof v === "string" && v.trim() !== "") value = v;
-    if (value === undefined) {
-      if (f.required) complete = false;
-    } else out[f.name] = value;
+    if (value !== undefined) out[f.name] = value;
+    else if (f.required && !typed) missing++;
   }
-  return { content: out, complete };
+  return { content: out, complete: missing === 0, missing };
 }
