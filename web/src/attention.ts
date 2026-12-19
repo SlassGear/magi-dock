@@ -18,6 +18,12 @@ export const ATTENTION_LABEL: Record<string, string> = {
   question: "Has a question for you",
   plan: "Plan awaits your decision",
 };
+// On the button that takes the reader to it in the session's timeline.
+export const ATTENTION_SHORT: Record<string, string> = {
+  approval: "Approval waiting",
+  question: "Question waiting",
+  plan: "Plan waiting",
+};
 const ATTENTION_PHRASE: Record<string, string> = {
   approval: "needs your approval",
   question: "has a question for you",

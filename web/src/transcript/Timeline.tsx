@@ -1,6 +1,7 @@
 import {
   memo,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -11,6 +12,7 @@ import {
   AlarmClock,
   MessagesSquare,
   ArrowDown,
+  ArrowUp,
   ArrowUpRight,
   ChevronRight,
   FileText,
@@ -45,6 +47,8 @@ import { AskCard } from "./AskCard";
 import { PlanPrompt } from "./PlanPrompt";
 import { pendingPlan } from "./plans";
 import { agyPendingPlan } from "./agy";
+import { attentionSource, rowOf } from "./locate";
+import { ATTENTION_SHORT } from "../attention";
 import type { Agent } from "./model";
 import {
   askStates,
@@ -716,10 +720,13 @@ function RowBody(props: RowProps) {
   }
 }
 
+// How many earlier pages to load looking for a question asked before them.
+const MAX_HUNT = 20;
+
 export function Timeline({
   state,
   agent,
-  planWaiting,
+  attention,
   verbose,
   hasMore,
   loadingEarlier,
@@ -727,8 +734,9 @@ export function Timeline({
 }: {
   state: State;
   agent?: Agent;
-  // The server says the session waits on a plan decision (agy only).
-  planWaiting?: boolean;
+  // What the server says the session waits for (attention.go); a question
+  // pending in the cards under the timeline is left out by the caller.
+  attention?: string;
   verbose: boolean;
   hasMore: boolean;
   loadingEarlier: boolean;
@@ -748,9 +756,19 @@ export function Timeline({
   const planKey = useMemo(() => {
     const blocks = state.keys.map((k) => state.blocks.get(k)!);
     return agent === "agy"
-      ? agyPendingPlan(blocks, planWaiting === true)
+      ? agyPendingPlan(blocks, attention === "plan")
       : pendingPlan(blocks);
-  }, [state, agent, planWaiting]);
+  }, [state, agent, attention]);
+  const source = useMemo(
+    () =>
+      attentionSource(
+        state.keys.map((k) => state.blocks.get(k)!),
+        asks,
+        planKey,
+        attention,
+      ),
+    [state, asks, planKey, attention],
+  );
   const [open, setOpen] = useState<Set<string>>(() => new Set());
   const toggle = useCallback(
     (key: string) =>
@@ -777,6 +795,103 @@ export function Timeline({
   const total = virtual.getTotalSize();
   const last = rows[rows.length - 1];
   const first = rows[0]?.key;
+
+  // The row of what the session waits for, and where it is from the view.
+  const sourceRow = source ? rowOf(source, state.blocks, rows) : -1;
+  const where = (() => {
+    const el = ref.current;
+    if (sourceRow < 0 || !el) return "";
+    const m = virtual.measurementsCache[sourceRow];
+    const height = virtual.scrollRect?.height ?? 0;
+    if (!m || !height) return "";
+    // Rows are placed below the timeline's own top padding.
+    const top =
+      (virtual.scrollOffset ?? 0) -
+      parseFloat(getComputedStyle(el).paddingTop || "0");
+    // Some of the card in sight is enough to see it.
+    if (m.end < top + 40) return "above";
+    if (m.start > top + height - 40) return "below";
+    return "";
+  })();
+  const [located, setLocated] = useState("");
+  const [hunt, setHunt] = useState(0);
+  const [missed, setMissed] = useState(false);
+  useEffect(() => setHunt(0), [attention]);
+  useEffect(() => setMissed(false), [attention, source]);
+  const timers = useRef<number[]>([]);
+  const clearTimers = () => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
+  };
+  useEffect(() => clearTimers, []);
+
+  // Take the reader to the row, mark it for a moment and put the keyboard
+  // on its card (unless they went on elsewhere while it was looked for).
+  const goTo = (index: number, focus = true) => {
+    const el = ref.current;
+    const key = rows[index]?.key;
+    if (!el || !key) return;
+    clearTimers();
+    stick.current = false;
+    const m = virtual.measurementsCache[index];
+    virtual.scrollToIndex(index, {
+      align: m && m.size > el.clientHeight * 0.8 ? "start" : "center",
+    });
+    setLocated(key);
+    if (focus)
+      timers.current.push(
+        window.setTimeout(() => {
+          const row = el.querySelector<HTMLElement>(
+            `.vrow[data-key="${CSS.escape(key)}"]`,
+          );
+          const card = row?.querySelector<HTMLElement>(".approval");
+          // A card that takes its own keys (the plan prompt) gets the focus
+          // itself, so Space does not press an option it did not choose.
+          const target =
+            card && !card.hasAttribute("tabindex")
+              ? (card.querySelector<HTMLElement>(
+                  "button:not([disabled]), input:not([disabled]), textarea",
+                ) ?? card)
+              : card;
+          target?.focus({ preventScroll: true });
+        }, 350),
+      );
+    timers.current.push(
+      window.setTimeout(() => setLocated((k) => (k === key ? "" : k)), 1600),
+    );
+  };
+
+  // A question asked in an older page: load earlier pages, one at a time,
+  // until it shows, history ends, a page fails or MAX_HUNT pages came.
+  const asked = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!hunt || loadingEarlier) return;
+    const before = asked.current;
+    asked.current = undefined;
+    const back = before !== undefined;
+    if (sourceRow >= 0) {
+      setHunt(0);
+      const active = document.activeElement;
+      goTo(
+        sourceRow,
+        !active ||
+          active === document.body ||
+          !!ref.current?.parentElement?.contains(active),
+      );
+    } else if (!hasMore || (back && hunt <= 1)) {
+      setHunt(0);
+      setMissed(true);
+    } else if (back && before === (first ?? "")) {
+      // Nothing came: the page failed (its error is shown).
+      setHunt(0);
+    } else {
+      asked.current = first ?? "";
+      if (back) setHunt(hunt - 1);
+      onLoadEarlier();
+    }
+  }, [hunt, loadingEarlier, sourceRow, hasMore, first]);
+  const unloaded =
+    attention === "question" && !source && (hasMore || hunt > 0 || missed);
 
   // Keep the reading position when an older page is prepended.
   const previousFirst = useRef(first);
@@ -833,9 +948,12 @@ export function Timeline({
                 <div
                   key={v.key}
                   data-index={v.index}
+                  data-key={b.key}
                   ref={virtual.measureElement}
                   className={
-                    "vrow after-" + (rows[v.index - 1]?.kind ?? "none")
+                    "vrow after-" +
+                    (rows[v.index - 1]?.kind ?? "none") +
+                    (b.key === located ? " located" : "")
                   }
                   style={{ transform: `translateY(${v.start}px)` }}
                 >
@@ -852,6 +970,33 @@ export function Timeline({
             })}
           </div>
         </div>
+        {(where || unloaded) && attention && (
+          <button
+            type="button"
+            className={
+              "locate-attention" +
+              ((hasMore && nearTop) || loadingEarlier ? " below-earlier" : "")
+            }
+            disabled={hunt > 0 || (missed && !source)}
+            onClick={() =>
+              sourceRow >= 0 ? goTo(sourceRow) : setHunt(MAX_HUNT)
+            }
+          >
+            {where === "below" ? (
+              <ArrowDown size={13} />
+            ) : (
+              <ArrowUp size={13} />
+            )}
+            {ATTENTION_SHORT[attention]}
+            <span className="locate-action">
+              {hunt > 0
+                ? "Looking in earlier messages…"
+                : missed && !source
+                  ? "Not found in this session's history"
+                  : "Show"}
+            </span>
+          </button>
+        )}
         {behind && (
           <button
             type="button"
