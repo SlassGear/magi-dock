@@ -522,11 +522,17 @@ export function MediaList({
 // Workspace media paths and URLs mentioned in plain output.
 const MENTION =
   /(https?:\/\/[^\s'"<>)\]]+)|((?:\/|\.\/)?[\w.@~-]+(?:\/[\w.@~-]+)*\.(?:png|jpe?g|gif|webp|avif|bmp|svg|mp4|webm|mov|html?|pdf))\b/gi;
+// A Markdown link or image: its target names the file. A label that is a
+// file name ([a.png](file:///w/out/a.png)) would count as a second, relative
+// path that is not there, and use up the list.
+const MD_LINK = /!?\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g;
 
-export function mentions(text: string, cwd: string, max = 6) {
+// A reply shows up to 100 of the images it names (as thumbnails); a tool's
+// output, where a listing can name hundreds, shows the first few.
+export function mentions(text: string, cwd: string, max = 100) {
   const urls = new Set<string>();
   const paths = new Set<string>();
-  for (const m of text.matchAll(MENTION)) {
+  for (const m of text.replace(MD_LINK, " $1 ").matchAll(MENTION)) {
     if (m[1] && isLoopback(m[1])) urls.add(m[1].replace(/[.,;:]+$/, ""));
     else if (m[2]) {
       const rel = workspacePath(m[2], cwd);
@@ -537,10 +543,10 @@ export function mentions(text: string, cwd: string, max = 6) {
   return { urls: [...urls], paths: [...paths] };
 }
 
-export function Mentions({ text }: { text?: string }) {
+export function Mentions({ text, max }: { text?: string; max?: number }) {
   const env = useEnv();
   if (!text) return null;
-  const { urls, paths } = mentions(text, env.cwd);
+  const { urls, paths } = mentions(text, env.cwd, max);
   if (!urls.length && !paths.length) return null;
   const images = paths.filter(isMedia);
   const others = paths.filter((p) => !isMedia(p));

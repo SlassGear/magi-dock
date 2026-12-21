@@ -653,6 +653,24 @@ describe("media", () => {
     expect(m.urls).toEqual(["http://localhost:5173/"]);
     expect(m.paths).toEqual(["out/shot.png"]);
   });
+  it("takes a Markdown link's target, not a label naming the file", () => {
+    const text = [0, 1, 2, 3]
+      .map((i) => `- [sg-0${i}.png](file:///x/works/sg-0${i}.png)`)
+      .join("\n");
+    expect(mentions(text, "/w").paths).toEqual(
+      [0, 1, 2, 3].map((i) => `/x/works/sg-0${i}.png`),
+    );
+    expect(
+      mentions('![shot.png](out/shot.png "Shot") and [a](./b.png)', "/w").paths,
+    ).toEqual(["out/shot.png", "b.png"]);
+  });
+  it("lists up to 100 media paths, or the cap given", () => {
+    const text = Array.from({ length: 120 }, (_, i) => `out/${i}.png`).join(
+      " ",
+    );
+    expect(mentions(text, "/w").paths).toHaveLength(100);
+    expect(mentions(text, "/w", 6).paths).toHaveLength(6);
+  });
 });
 
 describe("live turn edge cases", () => {

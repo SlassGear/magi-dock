@@ -273,7 +273,7 @@ function ToolDetails({ tool, diff }: { tool: Tool; diff?: DiffLine[] }) {
         command === undefined && <InputView input={tool.input} />
       )}
       {tool.output && <Lines text={tool.output} />}
-      <Mentions text={tool.output} />
+      <Mentions text={tool.output} max={6} />
       <details className="raw">
         <summary>Native record</summary>
         <pre>{JSON.stringify(tool.raw ?? tool, null, 2).slice(0, 50000)}</pre>
