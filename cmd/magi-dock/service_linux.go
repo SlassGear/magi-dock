@@ -79,10 +79,16 @@ func startService(c config, exe string) (bool, error) {
 }
 
 func stopService(c config) (bool, error) {
-	if !userSystemd() || !unitActive(c) {
+	if !userSystemd() {
 		return false, nil
 	}
-	return true, systemctl("stop", unitName(c))
+	if unitActive(c) {
+		return true, systemctl("stop", unitName(c))
+	}
+	if legacy, ok := legacyDefault(c); ok && unitActive(legacy) {
+		return true, systemctl("stop", unitName(legacy))
+	}
+	return false, nil
 }
 
 // unitFile runs serve at login under the user manager. Session units are

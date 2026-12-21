@@ -67,9 +67,9 @@ var commandLink sync.Mutex
 // need privileges (Windows); failing both, the binary's own folder when it
 // bears one of the names; else nothing.
 func (m *Manager) commandDir(bin string) string {
-	names := []string{"magi-dock", "agent-workbench"}
+	names := []string{DefaultInstance, LegacyInstance}
 	if goruntime.GOOS == "windows" {
-		names = []string{"magi-dock.exe", "agent-workbench.exe"}
+		names = []string{DefaultInstance + ".exe", LegacyInstance + ".exe"}
 	}
 	dir := filepath.Join(m.store.dir, "bin")
 	commandLink.Lock()

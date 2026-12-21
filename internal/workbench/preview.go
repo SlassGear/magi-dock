@@ -166,10 +166,7 @@ func (m *Manager) CreatePreview(id, kind, path, base, target, command string, po
 	}
 	p := &Preview{ID: token()[:24], Session: id, secret: token(), root: r.session.Cwd, Entry: "/"}
 	hostName, listenPort, _ := net.SplitHostPort(hostPort)
-	if hostName == "" {
-		hostName = "magi.localhost"
-	}
-	p.URL = "http://p-" + p.ID + "." + hostName + ":" + listenPort
+	p.URL = "http://p-" + p.ID + "." + previewHostOrDefault(hostName) + ":" + listenPort
 	switch kind {
 	case "file":
 		full, rel, err := resolveSessionPath(r.session.Cwd, base, path, m.activity.Related(id))
@@ -271,13 +268,16 @@ func (m *Manager) CreatePreview(id, kind, path, base, target, command string, po
 	return p, nil
 }
 
+func previewHostOrDefault(host string) string {
+	if host == "" {
+		return "magi.localhost"
+	}
+	return host
+}
+
 // filePreviewOf is a file preview from its row.
 func (m *Manager) filePreviewOf(id, session, root, entry, secret, port string) *Preview {
-	hostName := m.previewHost
-	if hostName == "" {
-		hostName = "magi.localhost"
-	}
-	return &Preview{ID: id, Session: session, root: root, Entry: entry, secret: secret, dataDir: m.store.dir, URL: "http://p-" + id + "." + hostName + ":" + port}
+	return &Preview{ID: id, Session: session, root: root, Entry: entry, secret: secret, dataDir: m.store.dir, URL: "http://p-" + id + "." + previewHostOrDefault(m.previewHost) + ":" + port}
 }
 
 // mayServe: whether a file preview serves a path (relative to its root)

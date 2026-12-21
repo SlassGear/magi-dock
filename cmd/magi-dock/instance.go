@@ -96,14 +96,28 @@ func resolveInstance(c *config, given map[string]bool, action string) error {
 	return nil
 }
 
+// legacyDefault returns the legacy agent-workbench service config when c is
+// the default magi-dock instance and that legacy service belongs to c's data
+// directory (or the default install).
+func legacyDefault(c config) (config, bool) {
+	if c.name != workbench.DefaultInstance {
+		return config{}, false
+	}
+	legacy := c
+	legacy.name = workbench.LegacyInstance
+	if !autostartFor(legacy, c.dataDir) && !(sameDir(c.dataDir, defaultDataDir()) && autostartExists(legacy)) {
+		return config{}, false
+	}
+	return legacy, true
+}
+
 // migrateLegacyAutostart removes a login start an older install made for
 // this data directory (including legacy agent-workbench services when
 // upgrading to magi-dock) before installing the current unit.
 func migrateLegacyAutostart(c config) error {
 	if c.name == workbench.DefaultInstance {
-		legacy := c
-		legacy.name = workbench.LegacyInstance
-		if !autostartFor(legacy, c.dataDir) && !(sameDir(c.dataDir, defaultDataDir()) && autostartExists(legacy)) {
+		legacy, ok := legacyDefault(c)
+		if !ok {
 			return nil
 		}
 		fmt.Printf("Moving the login start of %s from %s to %s\n", c.dataDir, legacy.name, c.name)

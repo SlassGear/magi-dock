@@ -15,16 +15,16 @@ import (
 // user's Moss definition (docs/architecture.md#moss-and-memory) into an agent-workbench checkout.
 func mossCommand(args []string) error {
 	if len(args) == 0 || args[0] != "export" {
-		return errors.New("usage: magi-dock moss export --to AGENT_WORKBENCH_CHECKOUT [--from ~/assistants]")
+		return errors.New("usage: magi-dock moss export --to MAGI_DOCK_CHECKOUT [--from ~/assistants]")
 	}
 	flags := flag.NewFlagSet("moss export", flag.ContinueOnError)
-	to := flags.String("to", "", "an agent-workbench checkout")
+	to := flags.String("to", "", "a Magi Dock checkout")
 	from := flags.String("from", "~/assistants", "the repository of assistants")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
 	}
 	if *to == "" {
-		return errors.New("--to: the agent-workbench checkout to copy into")
+		return errors.New("--to: the Magi Dock checkout to copy into")
 	}
 	home, _ := os.UserHomeDir()
 	expand := func(p string) string {

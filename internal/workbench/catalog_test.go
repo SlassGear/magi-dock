@@ -303,9 +303,9 @@ func TestOlderRepositoriesBindToTheirCatalog(t *testing.T) {
 
 func TestCatalogClonesHaveShortNames(t *testing.T) {
 	m, _ := fixture(t)
-	a := m.catalogDir("https://github.com/winkidney/agent-workbench-assistants.git")
+	a := m.catalogDir("https://github.com/SlassGear/magi-dock-assistants.git")
 	b := m.catalogDir(`file://C:\Users\RUNNER~1\AppData\Local\Temp\TestOlderRepositoriesBindToTheirCatalog3498831074\001`)
-	if filepath.Base(a) != "agent-workbench-assistants-"+digest([]byte("https://github.com/winkidney/agent-workbench-assistants.git"))[:8] {
+	if filepath.Base(a) != "magi-dock-assistants-"+digest([]byte("https://github.com/SlassGear/magi-dock-assistants.git"))[:8] {
 		t.Fatalf("a: %s", a)
 	}
 	if len(filepath.Base(b)) > 41 || a == b {

@@ -327,7 +327,7 @@ export function LogoMark({
   );
 }
 
-// Connecting to Magi Dock (Plan A): cut-corner cartridge slides into a dark-steel
+// Connecting to Magi Dock: cut-corner cartridge slides into a dark-steel
 // dock slot, 3 amber LEDs + power bar light up in sequence, then the 3 agents
 // take their seats. In error state the cartridge rests half-ejected with slow
 // red warning LEDs.

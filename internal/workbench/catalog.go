@@ -24,7 +24,7 @@ import (
 // comes back from the catalog on another computer.
 
 // DefaultCatalog is the catalog offered when the user has named none.
-const DefaultCatalog = "https://github.com/winkidney/agent-workbench-assistants.git"
+const DefaultCatalog = "https://github.com/SlassGear/magi-dock-assistants.git"
 
 // CatalogSource is a catalog the user installs from; Checkout, when set,
 // is the user's own clone of it, where Publish writes (phase 3).

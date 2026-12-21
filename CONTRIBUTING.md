@@ -63,7 +63,7 @@ Optional acceptance scripts in `scripts/` use real agents or the real service:
 
 - `scripts/native-roundtrip.py` creates dedicated test sessions with your logged-in CLIs (small real usage).
 - `scripts/smoke.py --inference` runs it.
-- `scripts/lifecycle.py` **stops and replaces your own `agent-workbench.service`**; end your sessions first.
+- `scripts/lifecycle.py` **stops and replaces your own `magi-dock.service`**; end your sessions first.
 
 [docs/verification.md](docs/verification.md) records how each feature was verified.
 

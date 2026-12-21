@@ -67,11 +67,7 @@ xattr -dr com.apple.quarantine magi-dock
 .\magi-dock.exe install
 ```
 
-Open **http://magi.localhost:17880** (existing `http://agent.localhost:17880` bookmarks continue to work seamlessly).
-
-- `magi-dock install` installs `~/.local/bin/magi-dock`, enables `magi-dock.service` (stopping any legacy `agent-workbench.service`), and automatically maintains a compatibility symlink **`~/.local/bin/agent-workbench -> magi-dock`** so existing scripts, assistant rules and Claude Code approval prefixes keep working without changes.
-- Existing `~/.local/state/agent-workbench` data directories are inherited smoothly without losing pairing codes, metadata or settings; fresh installs use `~/.local/state/magi-dock`.
-- Run `magi-dock install` again with a newer release to upgrade. See [docs/install.md](docs/install.md) for details and uninstalling.
+Open **http://magi.localhost:17880** (existing `http://agent.localhost:17880` bookmarks continue to work seamlessly). `install` starts Magi Dock now and at every login, keeps an `agent-workbench` compatibility link beside `magi-dock`, reuses an existing `agent-workbench` data directory, and records your `PATH` so it can find `claude`, `codex` and `agy`. Run it again with a newer release to upgrade. See [docs/install.md](docs/install.md) for service details, upgrades and uninstalling.
 
 **From source** (Go 1.24+, Node.js 22+): `make build`, then `./bin/magi-dock install`.
 

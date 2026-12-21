@@ -2936,7 +2936,7 @@ textarea {
   place-items: center;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: #14171d;
+  background: var(--cart-glass);
 }
 .about-unit-tag {
   position: absolute;
@@ -2944,7 +2944,7 @@ textarea {
   left: 6px;
   font: 10px/1 var(--mono);
   letter-spacing: 0.6px;
-  color: #f59e0b;
+  color: var(--cart-amber);
 }
 .about-unit-sprite {
   display: block;
@@ -5159,29 +5159,29 @@ textarea {
   opacity: 0;
 }
 .brand:hover .logo .px-hop,
-.pair-card:hover .logo .px-hop {
+.pair-card:not(.connecting-card):hover .logo .px-hop {
   animation: px-hop 0.8s steps(1, end) infinite;
 }
 .brand:hover .logo .px-hop-2,
-.pair-card:hover .logo .px-hop-2 {
+.pair-card:not(.connecting-card):hover .logo .px-hop-2 {
   animation-delay: -0.53s;
 }
 .brand:hover .logo .px-hop-3,
-.pair-card:hover .logo .px-hop-3 {
+.pair-card:not(.connecting-card):hover .logo .px-hop-3 {
   animation-delay: -0.27s;
 }
 .brand:hover .logo .px-cursor,
-.pair-card:hover .logo .px-cursor {
+.pair-card:not(.connecting-card):hover .logo .px-cursor {
   animation: px-blink 1s steps(1, end) infinite;
 }
 .brand:hover .logo .px-led-flash,
-.pair-card:hover .logo .px-led-flash {
+.pair-card:not(.connecting-card):hover .logo .px-led-flash {
   animation: px-led-flash 0.55s steps(1, end) 2;
 }
-.pair-card:hover .logo .px-led-flash-2 {
+.pair-card:not(.connecting-card):hover .logo .px-led-flash-2 {
   animation-delay: 0.09s;
 }
-.pair-card:hover .logo .px-led-flash-3 {
+.pair-card:not(.connecting-card):hover .logo .px-led-flash-3 {
   animation-delay: 0.18s;
 }
 @keyframes px-hop {
@@ -5202,7 +5202,7 @@ textarea {
     opacity: 1;
   }
 }
-/* Connecting (Plan A, 1.8s 3-beat stepped cycle):
+/* Connecting (1.8s 3-beat stepped cycle):
    0-25%  cartridge drops 4px -> 0px into the dark-steel slot;
    25-50% three amber LEDs light 1 -> 2 -> 3 + power bar energizes;
    50-100% three agents seat in turn, idle hop, and cursor blinks. */
