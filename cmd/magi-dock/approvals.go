@@ -33,7 +33,7 @@ func approvalsCommand(args []string) error {
 	action := args[0]
 	flags := flag.NewFlagSet("approvals "+action, flag.ContinueOnError)
 	flags.Usage = func() { fmt.Fprint(os.Stderr, approvalsUsage) }
-	dataDir := os.Getenv(workbench.EnvDataDir)
+	dataDir := workbench.Getenv(workbench.EnvDataDir)
 	if dataDir == "" {
 		dataDir = defaultDataDir()
 	}

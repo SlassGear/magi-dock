@@ -12,7 +12,7 @@ The session is an ordinary one in Agent Workbench: it is listed under its projec
 3. **Start it:**
 
    ```sh
-   "$AGENT_WORKBENCH_BIN" session new --folder <dir> [--agent claude|codex] [--title "<short title>"] "<first message>"
+   "$MAGI_DOCK_BIN" session new --folder <dir> [--agent claude|codex] [--title "<short title>"] "<first message>"
    ```
 
    The agent defaults to yours, and the session gets the user's settings for new sessions. Quote the message; it starts with a line saying it came from you.

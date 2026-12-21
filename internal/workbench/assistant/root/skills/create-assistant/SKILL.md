@@ -9,7 +9,7 @@ An assistant is a folder in this repository. Everything it is stays in that fold
 
 ## 0. Is there one already?
 
-Look in the catalogs first: `"$AGENT_WORKBENCH_BIN" assistant catalog` lists the assistants others share (folder, name, agents, whether installed). If one or more fit, offer up to three: for each, one line on what it does, the agents it works with, and what it runs on this computer; say whose catalog they come from; ask (Install <one>, Make a new one, Cancel). On Install: `"$AGENT_WORKBENCH_BIN" assistant install <folder> [--agent claude|codex]`, then help the user set it up as its procedure says: their choices go in its `settings.toml`, what it should know about them in its `AGENTS.local.md`, never in its definition. Its definition then follows its catalog: `"$AGENT_WORKBENCH_BIN" assistant update <folder> --check` says what a newer version would change (files the user changed get the catalog's changes merged in); update only when the user asks. Make a new one only when none fits.
+Look in the catalogs first: `"$MAGI_DOCK_BIN" assistant catalog` lists the assistants others share (folder, name, agents, whether installed). If one or more fit, offer up to three: for each, one line on what it does, the agents it works with, and what it runs on this computer; say whose catalog they come from; ask (Install <one>, Make a new one, Cancel). On Install: `"$MAGI_DOCK_BIN" assistant install <folder> [--agent claude|codex]`, then help the user set it up as its procedure says: their choices go in its `settings.toml`, what it should know about them in its `AGENTS.local.md`, never in its definition. Its definition then follows its catalog: `"$MAGI_DOCK_BIN" assistant update <folder> --check` says what a newer version would change (files the user changed get the catalog's changes merged in); update only when the user asks. Make a new one only when none fits.
 
 ## 1. Understand the job
 
@@ -33,7 +33,7 @@ Do not go on without approval. On Change, revise and ask again.
 ## 3. Create it
 
 ```sh
-"$AGENT_WORKBENCH_BIN" assistant new --name "Weekly report" [--folder weekly-report] [--agent claude|codex] [--sessions per-task|continuous]
+"$MAGI_DOCK_BIN" assistant new --name "Weekly report" [--folder weekly-report] [--agent claude|codex] [--sessions per-task|continuous]
 ```
 
 It makes the folder from the template, commits it and prints its path. It never overwrites a folder that exists.
@@ -75,7 +75,7 @@ It makes the folder from the template, commits it and prints its path. It never 
 
 **Base capabilities**, to be named in its `AGENTS.md`:
 
-- Scheduled tasks: `"$AGENT_WORKBENCH_BIN" routine add --in 2h|--at "YYYY-MM-DD HH:MM"|--daily HH:MM [--days mon,fri]|--every 1d --message "…" [--to this|<assistant>]`, `routine list`, `routine rm <id>` (messages only, at least 15 minutes apart).
+- Scheduled tasks: `"$MAGI_DOCK_BIN" routine add --in 2h|--at "YYYY-MM-DD HH:MM"|--daily HH:MM [--days mon,fri]|--every 1d --message "…" [--to this|<assistant>]`, `routine list`, `routine rm <id>` (messages only, at least 15 minutes apart).
 - The shared wiki: read `../shared/wiki/index.md` and the pages it points to; hand what lasts to the personal assistant with `agent-workbench ask main "Remember: …"`; never edit `../shared/wiki/` directly.
 
 ## 5. Check and finish
@@ -83,7 +83,7 @@ It makes the folder from the template, commits it and prints its path. It never 
 Run its tests and its check once. Then:
 
 - If the user can give what setup needs now, do the setup with them.
-- In its `settings.toml`, switch on the routines that work (`[routines."<name>"]` with `enabled = true`) and set `ready = true`; then run `"$AGENT_WORKBENCH_BIN" assistant reload`.
+- In its `settings.toml`, switch on the routines that work (`[routines."<name>"]` with `enabled = true`) and set `ready = true`; then run `"$MAGI_DOCK_BIN" assistant reload`.
 - Commit the folder: `git add <folder> && git commit -m "Set up <name>"`.
 - Tell the user:
   - it is in the sidebar under Assistants;

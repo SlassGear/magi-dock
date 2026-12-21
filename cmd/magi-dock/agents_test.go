@@ -41,6 +41,26 @@ func agentServer(t *testing.T, handle func(r *http.Request, body map[string]any)
 	return dir
 }
 
+// A session started by a workbench from before the rename carries only the
+// Agent Workbench names; the command still finds its workbench and caller.
+func TestCommandReadsLegacyEnvNames(t *testing.T) {
+	var got map[string]any
+	dir := agentServer(t, func(r *http.Request, body map[string]any) any {
+		got = body
+		return workbench.Routine{ID: "r1", Name: "Later", When: workbench.When{Kind: "once"}}
+	})
+	t.Setenv(workbench.EnvDataDir, "")
+	t.Setenv(workbench.EnvSession, "")
+	t.Setenv(workbench.LegacyEnv(workbench.EnvDataDir), dir)
+	t.Setenv(workbench.LegacyEnv(workbench.EnvSession), "claude:old")
+	captureStdout(t, func() error {
+		return agentCommand("routine", []string{"add", "--in", "2h", "--message", "Check"})
+	})
+	if got["caller"] != "claude:old" {
+		t.Fatalf("caller: %v", got)
+	}
+}
+
 func TestRoutineAddSendsWhatItWasGiven(t *testing.T) {
 	var got map[string]any
 	var path string
