@@ -139,7 +139,7 @@ func (s *Server) about() map[string]any {
 		"instance": instance,
 		"listen":   s.listen,
 		"engines":  s.mode,
-		"repo":     "https://github.com/winkidney/agent-workbench",
+		"repo":     "https://github.com/SlassGear/magi-dock",
 		"license":  "MIT",
 		"pid":      os.Getpid(),
 		"platform": goruntime.GOOS + "/" + goruntime.GOARCH,
@@ -193,7 +193,7 @@ func (s *Server) signOutOthersLocked(r *http.Request) int {
 }
 
 // releasesURL is where "Check for updates" looks; a variable for tests.
-var releasesURL = "https://api.github.com/repos/winkidney/agent-workbench/releases/latest"
+var releasesURL = "https://api.github.com/repos/SlassGear/magi-dock/releases/latest"
 
 // GitHub answers its API 60 times an hour for each network address without
 // sign-in, which a network shared by many uses up. The release page does
@@ -201,8 +201,8 @@ var releasesURL = "https://api.github.com/repos/winkidney/agent-workbench/releas
 // page, and its files are at releaseDownloadBase/<tag>/<name>. Variables
 // for tests.
 var (
-	latestPageURL       = "https://github.com/winkidney/agent-workbench/releases/latest"
-	releaseDownloadBase = "https://github.com/winkidney/agent-workbench/releases/download"
+	latestPageURL       = "https://github.com/SlassGear/magi-dock/releases/latest"
+	releaseDownloadBase = "https://github.com/SlassGear/magi-dock/releases/download"
 )
 
 // latestRelease remembers the last answer for ten minutes: the check runs

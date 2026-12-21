@@ -13,8 +13,8 @@ import (
 // Standing approvals (docs/architecture.md#standing-approvals): what was approved, and rules to propose.
 
 const approvalsUsage = `usage:
-  agent-workbench approvals log [--days 7]
-  agent-workbench approvals suggest
+  magi-dock approvals log [--days 7]
+  magi-dock approvals suggest
 
 log lists the approvals of the last days, with the session's agent
 (claude, codex, agy; - for a routine): by a rule of shared/approvals.toml

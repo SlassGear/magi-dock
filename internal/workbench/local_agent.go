@@ -25,9 +25,10 @@ const (
 	agentTokenFile = "agent-token"
 	agentHeader    = "X-Workbench-Agent"
 	// What an engine's environment carries for the command.
-	EnvBin     = "AGENT_WORKBENCH_BIN"
-	EnvDataDir = "AGENT_WORKBENCH_DATA_DIR"
-	EnvSession = "AGENT_WORKBENCH_SESSION"
+	EnvBin         = "AGENT_WORKBENCH_BIN"
+	EnvMagiDockBin = "MAGI_DOCK_BIN"
+	EnvDataDir     = "AGENT_WORKBENCH_DATA_DIR"
+	EnvSession     = "AGENT_WORKBENCH_SESSION"
 	// Limits on what agents schedule.
 	agentRoutinesMax   = 20
 	agentMinMinutes    = 15
@@ -35,14 +36,15 @@ const (
 	agentMessagePrefix = "[From another session: "
 )
 
-// engineEnv adds what the agent-workbench command needs to an engine's
-// environment.
+// engineEnv adds what the magi-dock / agent-workbench command needs to an
+// engine's environment.
 func (m *Manager) engineEnv(env []string, session string) []string {
 	if env == nil {
 		env = os.Environ()
 	}
 	if bin, err := os.Executable(); err == nil {
 		env = withEnv(env, EnvBin, bin)
+		env = withEnv(env, EnvMagiDockBin, bin)
 		if dir := m.commandDir(bin); dir != "" {
 			env = prependPath(env, dir)
 		}
@@ -54,35 +56,45 @@ func (m *Manager) engineEnv(env []string, session string) []string {
 	return withEnv(env, EnvSession, session)
 }
 
-// commandLink guards the link commandDir keeps up to date.
+// commandLink guards the links commandDir keeps up to date.
 var commandLink sync.Mutex
 
-// commandDir is a folder holding only agent-workbench, the running binary, so
-// that the name in a session is always this workbench (Claude's allow rules
-// name it, claudeMessageRules) without putting the rest of its folder, such
-// as ~/.local/bin, ahead of the user's PATH. A link, or a hard link where
-// links need privileges (Windows); failing both, the binary's own folder when
-// it has the name; else nothing.
+// commandDir is a folder holding only magi-dock and its compatibility name
+// agent-workbench, both pointing to the running binary, so that either name
+// in a session is always this workbench (Claude's allow rules name them,
+// claudeMessageRules) without putting the rest of its folder, such as
+// ~/.local/bin, ahead of the user's PATH. Links, or hard links where links
+// need privileges (Windows); failing both, the binary's own folder when it
+// bears one of the names; else nothing.
 func (m *Manager) commandDir(bin string) string {
-	name := "agent-workbench"
+	names := []string{"magi-dock", "agent-workbench"}
 	if goruntime.GOOS == "windows" {
-		name += ".exe"
+		names = []string{"magi-dock.exe", "agent-workbench.exe"}
 	}
 	dir := filepath.Join(m.store.dir, "bin")
-	link := filepath.Join(dir, name)
 	commandLink.Lock()
 	defer commandLink.Unlock()
-	if sameFile(link, bin) {
-		return dir
-	}
 	if os.MkdirAll(dir, 0o755) == nil {
-		_ = os.Remove(link)
-		if os.Symlink(bin, link) == nil || os.Link(bin, link) == nil {
+		ok := true
+		for _, name := range names {
+			link := filepath.Join(dir, name)
+			if sameFile(link, bin) {
+				continue
+			}
+			_ = os.Remove(link)
+			if os.Symlink(bin, link) != nil && os.Link(bin, link) != nil {
+				ok = false
+			}
+		}
+		if ok {
 			return dir
 		}
 	}
-	if filepath.Base(bin) == name {
-		return filepath.Dir(bin)
+	base := filepath.Base(bin)
+	for _, name := range names {
+		if base == name {
+			return filepath.Dir(bin)
+		}
 	}
 	return ""
 }

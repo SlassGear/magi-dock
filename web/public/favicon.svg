@@ -1,45 +1,54 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
-  <!-- Agent Workbench: three agents on a bench (web/src/components/Logo.tsx). -->
+  <!-- SG-00 Magi Dock: cut-corner cartridge with three agents on an amber bar. -->
   <style>
-    .c { fill: #dd6d45; }
-    .x { fill: #3f4955; }
-    .a { fill: #4b6ee9; }
-    .b { fill: #171717; }
+    .o { fill: #0b0d11; }
+    .s { fill: #252a34; }
+    .h { fill: #4d576b; }
+    .g { fill: #14171d; }
+    .l { fill: #f59e0b; }
+    .p { fill: #d4a13e; }
+    .c { fill: #f28c5c; }
+    .x { fill: #b5bfcb; }
+    .a { fill: #7da3ff; }
     @media (prefers-color-scheme: dark) {
-      .c { fill: #f28c5c; }
-      .x { fill: #b5bfcb; }
-      .a { fill: #7da3ff; }
-      .b { fill: #e5e5e5; }
+      .o { fill: #0b0d11; }
+      .s { fill: #2a303c; }
+      .h { fill: #5e6b82; }
     }
   </style>
-  <rect class="c" x="0" y="3" width="5" height="1"/>
-  <rect class="c" x="0" y="4" width="1" height="1"/>
-  <rect class="c" x="2" y="4" width="1" height="1"/>
-  <rect class="c" x="4" y="4" width="1" height="1"/>
-  <rect class="c" x="0" y="5" width="5" height="1"/>
-  <rect class="c" x="0" y="6" width="5" height="1"/>
-  <rect class="c" x="1" y="7" width="1" height="1"/>
-  <rect class="c" x="3" y="7" width="1" height="1"/>
-  <rect class="x" x="6" y="3" width="5" height="1"/>
-  <rect class="x" x="6" y="4" width="1" height="1"/>
-  <rect class="x" x="8" y="4" width="3" height="1"/>
-  <rect class="x" x="6" y="5" width="2" height="1"/>
-  <rect class="x" x="9" y="5" width="2" height="1"/>
-  <rect class="x" x="6" y="6" width="1" height="1"/>
-  <rect class="x" x="8" y="6" width="1" height="1"/>
-  <rect class="x" x="10" y="6" width="1" height="1"/>
-  <rect class="x" x="6" y="7" width="5" height="1"/>
-  <rect class="a" x="13" y="3" width="2" height="1"/>
-  <rect class="a" x="12" y="4" width="1" height="1"/>
-  <rect class="a" x="15" y="4" width="1" height="1"/>
-  <rect class="a" x="12" y="5" width="4" height="1"/>
-  <rect class="a" x="12" y="6" width="1" height="1"/>
-  <rect class="a" x="15" y="6" width="1" height="1"/>
-  <rect class="a" x="12" y="7" width="1" height="1"/>
-  <rect class="a" x="15" y="7" width="1" height="1"/>
-  <rect class="b" x="0" y="9" width="16" height="1"/>
-  <rect class="b" x="1" y="10" width="1" height="1"/>
-  <rect class="b" x="14" y="10" width="1" height="1"/>
-  <rect class="b" x="1" y="11" width="1" height="1"/>
-  <rect class="b" x="14" y="11" width="1" height="1"/>
+  <!-- Outer chamfered cartridge shell -->
+  <rect class="o" x="4" y="0" width="10" height="1"/>
+  <rect class="o" x="3" y="1" width="1" height="1"/>
+  <rect class="o" x="14" y="1" width="1" height="1"/>
+  <rect class="o" x="2" y="2" width="1" height="1"/>
+  <rect class="o" x="1" y="3" width="1" height="11"/>
+  <rect class="o" x="15" y="2" width="1" height="12"/>
+  <rect class="o" x="2" y="14" width="1" height="1"/>
+  <rect class="o" x="14" y="14" width="1" height="1"/>
+  <rect class="o" x="3" y="15" width="11" height="1"/>
+  <!-- Top bevel & shell fill -->
+  <rect class="h" x="4" y="1" width="10" height="1"/>
+  <rect class="h" x="3" y="2" width="1" height="1"/>
+  <rect class="h" x="2" y="3" width="1" height="1"/>
+  <rect class="s" x="4" y="2" width="11" height="2"/>
+  <rect class="s" x="3" y="3" width="1" height="1"/>
+  <rect class="s" x="2" y="4" width="13" height="10"/>
+  <!-- Top grip & top-right amber LED -->
+  <rect class="o" x="5" y="2" width="4" height="1"/>
+  <rect class="o" x="10" y="2" width="4" height="2"/>
+  <rect class="l" x="11" y="2" width="2" height="2"/>
+  <!-- Smoked glass window -->
+  <rect class="g" x="3" y="5" width="11" height="7"/>
+  <!-- Three agents (CLAWD, >_, ARCH) -->
+  <rect class="c" x="3" y="6" width="3" height="3"/>
+  <rect class="x" x="7" y="6" width="3" height="3"/>
+  <rect class="a" x="11" y="6" width="3" height="3"/>
+  <!-- Amber power bar -->
+  <rect class="l" x="3" y="10" width="11" height="1"/>
+  <!-- Gold edge contacts -->
+  <rect class="o" x="4" y="13" width="9" height="2"/>
+  <rect class="p" x="5" y="13" width="1" height="2"/>
+  <rect class="p" x="7" y="13" width="1" height="2"/>
+  <rect class="p" x="9" y="13" width="1" height="2"/>
+  <rect class="p" x="11" y="13" width="1" height="2"/>
 </svg>

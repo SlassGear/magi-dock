@@ -13,11 +13,11 @@ import (
 )
 
 func defaultDataDir() string {
-	return filepath.Join(localAppData(), "agent-workbench")
+	return resolveDefaultDataDir(localAppData())
 }
 
 func installDir() string {
-	return filepath.Join(localAppData(), "Programs", "agent-workbench")
+	return filepath.Join(localAppData(), "Programs", "magi-dock")
 }
 
 func localAppData() string {
@@ -73,6 +73,17 @@ func uninstallAutostart(c config) error {
 	return nil
 }
 
+// autostartExists is whether c's Run value exists.
+func autostartExists(c config) bool {
+	key, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer key.Close()
+	_, _, err = key.GetStringValue(c.name)
+	return err == nil
+}
+
 // autostartFor is whether c's login start runs the workbench of dataDir.
 func autostartFor(c config, dataDir string) bool {
 	key, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
@@ -93,7 +104,7 @@ func otherAutostarts(c config) bool {
 	defer key.Close()
 	names, _ := key.ReadValueNames(0)
 	for _, n := range names {
-		if strings.HasPrefix(n, workbench.DefaultInstance) && n != c.name {
+		if (strings.HasPrefix(n, workbench.DefaultInstance) || strings.HasPrefix(n, workbench.LegacyInstance)) && n != c.name {
 			return true
 		}
 	}

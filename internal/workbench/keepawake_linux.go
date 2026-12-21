@@ -22,13 +22,13 @@ import (
 // open; it ends when the connection closes, with the workbench at the latest.
 
 const (
-	awakeApp    = "Agent Workbench"
+	awakeApp    = "Magi Dock"
 	awakeCallBy = 5 * time.Second
 )
 
 var awakeWhy = map[string]string{
-	awakeSleep: "Prevent system sleep is on in Agent Workbench's settings",
-	awakeLock:  "Prevent screen lock is on in Agent Workbench's settings",
+	awakeSleep: "Prevent system sleep is on in Magi Dock's settings",
+	awakeLock:  "Prevent screen lock is on in Magi Dock's settings",
 }
 
 func holdAwake(kind string) (awakeHold, string, error) {

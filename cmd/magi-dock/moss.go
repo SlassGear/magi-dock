@@ -15,7 +15,7 @@ import (
 // user's Moss definition (docs/architecture.md#moss-and-memory) into an agent-workbench checkout.
 func mossCommand(args []string) error {
 	if len(args) == 0 || args[0] != "export" {
-		return errors.New("usage: agent-workbench moss export --to AGENT_WORKBENCH_CHECKOUT [--from ~/assistants]")
+		return errors.New("usage: magi-dock moss export --to AGENT_WORKBENCH_CHECKOUT [--from ~/assistants]")
 	}
 	flags := flag.NewFlagSet("moss export", flag.ContinueOnError)
 	to := flags.String("to", "", "an agent-workbench checkout")

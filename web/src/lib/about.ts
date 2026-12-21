@@ -150,11 +150,11 @@ export function connection(o: {
   return lines;
 }
 
-// A plain-text summary for bug reports, as `agent-workbench doctor` prints.
+// A plain-text summary for bug reports, as `magi-dock doctor` prints.
 export function diagnostics(a: About, now = Date.now()): string {
   const w = a.workbench;
   const lines = [
-    `agent-workbench ${w.version} (${w.platform ?? ""}, ${w.go ?? ""})`,
+    `magi-dock ${w.version} (${w.platform ?? ""}, ${w.go ?? ""})`,
     w.build && `web build: ${w.build}`,
     w.started && `running for: ${uptime(w.started, now)}`,
     w.engines && `engines: ${ENGINES[w.engines] ?? w.engines}`,

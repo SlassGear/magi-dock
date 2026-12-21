@@ -24,22 +24,22 @@ import (
 // data directory.
 
 const agentUsage = `usage:
-  agent-workbench routine add (--daily HH:MM [--days mon,fri] | --every 2h |
-                               --at "YYYY-MM-DD HH:MM" | --in 30m | --cron "0 9 1 * *")
-                              --message TEXT [--to this|ASSISTANT|SESSION] [--name NAME]
-  agent-workbench routine list
-  agent-workbench routine rm ID
-  agent-workbench assistant send ASSISTANT TEXT
-  agent-workbench assistant new --name NAME [--folder DIR] [--agent claude|codex|agy]
-                                [--sessions per-task|continuous]
-  agent-workbench assistant catalog [--catalog URL]
-  agent-workbench assistant install NAME [--folder DIR] [--agent claude|codex|agy]
-                                    [--catalog URL]
-  agent-workbench assistant update NAME [--check]
-  agent-workbench assistant reload
-  agent-workbench assistant clone URL
-  agent-workbench assistant memory
-  agent-workbench session new [--folder DIR] [--agent claude|codex|agy] [--title T] TEXT
+  magi-dock routine add (--daily HH:MM [--days mon,fri] | --every 2h |
+                         --at "YYYY-MM-DD HH:MM" | --in 30m | --cron "0 9 1 * *")
+                        --message TEXT [--to this|ASSISTANT|SESSION] [--name NAME]
+  magi-dock routine list
+  magi-dock routine rm ID
+  magi-dock assistant send ASSISTANT TEXT
+  magi-dock assistant new --name NAME [--folder DIR] [--agent claude|codex|agy]
+                          [--sessions per-task|continuous]
+  magi-dock assistant catalog [--catalog URL]
+  magi-dock assistant install NAME [--folder DIR] [--agent claude|codex|agy]
+                              [--catalog URL]
+  magi-dock assistant update NAME [--check]
+  magi-dock assistant reload
+  magi-dock assistant clone URL
+  magi-dock assistant memory
+  magi-dock session new [--folder DIR] [--agent claude|codex|agy] [--title T] TEXT
 
 --to this (the default) is the session the command runs in; in a
 continuous assistant's folder it is that assistant, whose topic changes
@@ -335,7 +335,7 @@ func agentCommand(group string, args []string) error {
 		}
 		fmt.Printf("Assistants (%d): %s. They are in the sidebar now.\n", len(out.Assistants), strings.Join(out.Assistants, ", "))
 		if len(out.Missing) > 0 {
-			fmt.Printf("Not complete yet (their catalog could not be reached): %s. Run agent-workbench assistant reload later.\n", strings.Join(out.Missing, ", "))
+			fmt.Printf("Not complete yet (their catalog could not be reached): %s. Run magi-dock assistant reload later.\n", strings.Join(out.Missing, ", "))
 		}
 		return nil
 	case "assistant reload":

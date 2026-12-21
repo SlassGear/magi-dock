@@ -1,7 +1,7 @@
 # Release builds: `make dist` locally (snapshot), and the release workflow on
 # a v* tag. See docs/install.md for what users do with the files.
 version: 2
-project_name: agent-workbench
+project_name: magi-dock
 
 before:
   hooks:
@@ -11,8 +11,8 @@ before:
 
 builds:
   - id: cli
-    main: ./cmd/agent-workbench
-    binary: agent-workbench
+    main: ./cmd/magi-dock
+    binary: magi-dock
     # modernc.org/sqlite is pure Go, so every target cross-compiles.
     env: [CGO_ENABLED=0]
     goos: [linux, darwin, windows]
@@ -22,8 +22,8 @@ builds:
   # The same program for the Windows GUI subsystem: the login start and
   # background runs use it, so no console window opens.
   - id: windowless
-    main: ./cmd/agent-workbench
-    binary: agent-workbenchw
+    main: ./cmd/magi-dock
+    binary: magi-dockw
     env: [CGO_ENABLED=0]
     goos: [windows]
     goarch: [amd64, arm64]
@@ -39,7 +39,7 @@ universal_binaries:
 
 archives:
   - ids: [cli, windowless]
-    # Windows archives also carry agent-workbenchw.exe.
+    # Windows archives also carry magi-dockw.exe.
     allow_different_binary_count: true
     formats: [tar.gz]
     format_overrides:
@@ -52,17 +52,21 @@ archives:
 
 nfpms:
   - ids: [cli]
-    package_name: agent-workbench
+    package_name: magi-dock
+    replaces: [agent-workbench]
     file_name_template: "{{ .ConventionalFileName }}"
     formats: [deb, rpm]
     bindir: /usr/bin
-    description: Local-first web workbench for Claude Code and Codex.
-    maintainer: agent-workbench developers
-    homepage: https://github.com/winkidney/agent-workbench
+    description: SG-00 Magi Dock — local-first command dock for Claude Code, Codex and Antigravity.
+    maintainer: Magi Dock developers
+    homepage: https://github.com/SlassGear/magi-dock
     license: MIT
     contents:
       - src: docs/install.md
-        dst: /usr/share/doc/agent-workbench/install.md
+        dst: /usr/share/doc/magi-dock/install.md
+      - src: /usr/bin/magi-dock
+        dst: /usr/bin/agent-workbench
+        type: symlink
     scripts:
       postinstall: packaging/postinstall.sh
 

@@ -70,4 +70,4 @@ jobs:
       - name: Install and uninstall
         env:
           AGENT_WORKBENCH_INSTALL_TEST: "1"
-        run: go test -run 'TestInstallUninstall|TestStartStatusStop' -v ./cmd/agent-workbench
+        run: go test -run 'TestInstallUninstall|TestStartStatusStop' -v ./cmd/magi-dock

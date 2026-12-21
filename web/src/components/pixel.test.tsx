@@ -26,11 +26,14 @@ import {
 import {
   ARCH,
   BENCH,
+  CLAWD,
+  DOCK_SLOT,
+  FULL_CART_SHELL,
   GLYPHS,
   LogoConnecting,
   LogoLockup,
   LogoMark,
-  CLAWD,
+  MICRO_CART_SHELL,
   TILE,
   wordmark,
 } from "./Logo";
@@ -75,6 +78,15 @@ describe("pixel art", () => {
       expect(new Set(g.map((r) => r.length)).size, ch).toBe(1);
     }
     expect(wordmark("work").map((l) => l.x)).toEqual([0, 6, 11, 16]);
+    expect(wordmark("magi dock").map((l) => l.x)).toEqual([
+      0, 6, 11, 16, 18, 21, 26, 31, 36,
+    ]);
+    // Cartridge shells keep whole integer dimensions.
+    expect(MICRO_CART_SHELL.length).toBe(18);
+    expect(MICRO_CART_SHELL.every((r) => r.length === 22)).toBe(true);
+    expect(square(FULL_CART_SHELL, 32)).toBe(true);
+    expect(DOCK_SLOT.length).toBe(8);
+    expect(DOCK_SLOT.every((r) => r.length === 36)).toBe(true);
   });
 
   it("draws the sidebar's icons to one spec", () => {
@@ -204,18 +216,31 @@ describe("pixel art", () => {
 
   it("names the logo", () => {
     const lockup = renderToStaticMarkup(<LogoLockup />);
-    expect(lockup).toContain('aria-label="Agent Workbench"');
-    // Mark, gap and "workbench." at two CSS pixels each.
-    expect(lockup).toContain('width="134"');
-    expect(lockup).toContain('height="18"');
+    expect(lockup).toContain('aria-label="Magi Dock"');
+    // 22×18 micro-cartridge, gap and "magi dock." at two CSS pixels each + SG-00 badge.
+    expect(lockup).toContain('width="136"');
+    expect(lockup).toContain('height="36"');
+    expect(lockup).toContain("SG-00");
+    expect(lockup).toContain("px-led-flash");
+    // 32×32 full cartridge on the pairing screen.
     expect(renderToStaticMarkup(<LogoMark scale={3} />)).toContain(
-      'width="48"',
+      'width="96"',
     );
-    // Connecting: every agent takes its seat in turn; decorative, as the
-    // status line beside it says what is happening.
+    // Connecting: cartridge slides into slot, 3 LEDs + power bar energize,
+    // and each agent takes its seat in turn.
     const connecting = renderToStaticMarkup(<LogoConnecting />);
-    expect(connecting).toContain('width="64"');
+    expect(connecting).toContain('width="108"');
+    expect(connecting).toContain('height="120"');
     expect(connecting).toContain('aria-hidden="true"');
-    for (const n of [1, 2, 3]) expect(connecting).toContain(`px-arrive-${n}`);
+    expect(connecting).toContain("px-cart-body");
+    expect(connecting).toContain("px-power-bar");
+    for (const n of [1, 2, 3]) {
+      expect(connecting).toContain(`px-led-${n}`);
+      expect(connecting).toContain(`px-arrive-${n}`);
+    }
+    // Disconnected / error state: half-ejected cartridge + destructive warning LEDs.
+    const errored = renderToStaticMarkup(<LogoConnecting error />);
+    expect(errored).toContain("is-error");
+    expect(errored).toContain("var(--destructive)");
   });
 });

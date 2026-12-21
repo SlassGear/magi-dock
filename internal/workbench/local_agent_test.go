@@ -192,21 +192,26 @@ func TestEnginesLearnWhereTheWorkbenchIs(t *testing.T) {
 		got[k] = v
 	}
 	dir := filepath.Join(m.store.dir, "bin")
-	if got[EnvSession] != "claude:x" || got[EnvDataDir] != m.store.dir || got[EnvBin] == "" || got["PATH"] != dir+string(os.PathListSeparator)+"/bin" {
+	if got[EnvSession] != "claude:x" || got[EnvDataDir] != m.store.dir || got[EnvBin] == "" || got[EnvMagiDockBin] != got[EnvBin] || got["PATH"] != dir+string(os.PathListSeparator)+"/bin" {
 		t.Fatalf("env: %v", got)
 	}
-	// The name Claude's allow rules use is this binary, kept up to date.
-	name := "agent-workbench"
+	// Both magi-dock and the legacy agent-workbench name point to this binary,
+	// kept up to date.
+	names := []string{"magi-dock", "agent-workbench"}
 	if goruntime.GOOS == "windows" {
-		name += ".exe"
+		names = []string{"magi-dock.exe", "agent-workbench.exe"}
 	}
-	if !sameFile(filepath.Join(dir, name), got[EnvBin]) {
-		t.Fatal("agent-workbench in the session's PATH is not this binary")
+	for _, name := range names {
+		if !sameFile(filepath.Join(dir, name), got[EnvBin]) {
+			t.Fatalf("%s in the session's PATH is not this binary", name)
+		}
+		_ = os.Remove(filepath.Join(dir, name))
 	}
-	_ = os.Remove(filepath.Join(dir, name))
 	m.engineEnv(nil, "claude:x")
-	if !sameFile(filepath.Join(dir, name), got[EnvBin]) {
-		t.Fatal("a missing link is not made again")
+	for _, name := range names {
+		if !sameFile(filepath.Join(dir, name), got[EnvBin]) {
+			t.Fatalf("a missing %s link is not made again", name)
+		}
 	}
 }
 

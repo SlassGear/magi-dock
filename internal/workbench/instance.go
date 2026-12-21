@@ -8,8 +8,12 @@ import "strings"
 // share cookies between ports of one host name.
 
 // DefaultInstance is the workbench that keeps its data in the default
-// place, as every install did before there were others.
-const DefaultInstance = "agent-workbench"
+// place. LegacyInstance was the name before the Magi Dock rename; both
+// map their numbered suffixes to the same sign-in cookie.
+const (
+	DefaultInstance = "magi-dock"
+	LegacyInstance  = "agent-workbench"
+)
 
 var (
 	instance      = DefaultInstance
@@ -32,14 +36,18 @@ func Instance() string { return instance }
 // cookieFor keeps the default instance's cookie, so its devices stay
 // signed in, and gives others their own.
 func cookieFor(name string) string {
-	if name == DefaultInstance {
+	if name == DefaultInstance || name == LegacyInstance {
 		return "workbench_session"
+	}
+	trimmed := strings.TrimPrefix(name, DefaultInstance+"-")
+	if trimmed == name {
+		trimmed = strings.TrimPrefix(name, LegacyInstance+"-")
 	}
 	suffix := strings.Map(func(r rune) rune {
 		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' {
 			return r
 		}
 		return '_'
-	}, strings.TrimPrefix(name, DefaultInstance+"-"))
+	}, trimmed)
 	return "workbench_session_" + suffix
 }

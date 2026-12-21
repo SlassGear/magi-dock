@@ -52,6 +52,11 @@ export const THEMES = [
     name: "Darcula",
     description: "JetBrains' classic dark, with IntelliJ Light",
   },
+  {
+    id: "slassgear",
+    name: "SlassGear",
+    description: "Smoked charcoal, slate steel and amber instruments",
+  },
 ] as const;
 
 export type Palette = (typeof THEMES)[number]["id"];

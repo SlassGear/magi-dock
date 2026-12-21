@@ -19,6 +19,66 @@ import {
   updateUnderWay,
 } from "../../lib/update";
 import { Button } from "../ui/button";
+import sg00Unit from "../../assets/sg-00-unit-64.png";
+
+const SLASSGEAR_UNITS = [
+  { id: "SG-01", name: "Rift Frame", href: "https://slassgear.com/#sg-01" },
+  { id: "SG-02", name: "Null Matte", href: "https://slassgear.com/#sg-02" },
+  { id: "SG-03", name: "Tape Deck", href: "https://slassgear.com/#sg-03" },
+] as const;
+
+// Restrained industrial nameplate card for SG-00 Magi Dock (About tab).
+export function UnitNameplate({
+  version,
+  license = "MIT",
+}: {
+  version: string;
+  license?: string;
+}) {
+  return (
+    <div className="about-nameplate">
+      <div className="about-nameplate-main">
+        <div className="about-nameplate-art">
+          <span className="about-unit-tag">[SG-00]</span>
+          <img
+            src={sg00Unit}
+            width={128}
+            height={128}
+            alt="SG-00 Magi Dock unit"
+            className="about-unit-sprite"
+          />
+        </div>
+        <div className="about-nameplate-info">
+          <div className="about-nameplate-title">
+            <strong>SG-00 Magi Dock</strong>
+            <span className="about-nameplate-ver">{version}</span>
+          </div>
+          <p className="subtle">
+            Local-first command dock for Claude Code, Codex and Antigravity.
+            Drives your official CLIs directly and keeps logins and session
+            records on this machine.
+          </p>
+          <p className="about-nameplate-meta">{license} · Offline-First</p>
+        </div>
+      </div>
+      <div className="about-nameplate-foot">
+        <span>
+          SlassGear Toolkit · Made by winkidney ·{" "}
+          <a href="https://slassgear.com" target="_blank" rel="noreferrer">
+            slassgear.com <ArrowUpRight size={11} aria-hidden />
+          </a>
+        </span>
+        <span className="about-nameplate-series">
+          {SLASSGEAR_UNITS.map((u) => (
+            <a key={u.id} href={u.href} target="_blank" rel="noreferrer">
+              {u.id} {u.name}
+            </a>
+          ))}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 const HOME_SOURCES: Record<string, string> = {
   setting: " (chosen in Settings)",
@@ -188,7 +248,8 @@ export function AboutTab({ active }: { active: boolean }) {
   return (
     <>
       <section className="settings-section">
-        <h3>Agent Workbench</h3>
+        <UnitNameplate version={w.version} license={w.license} />
+        <h3>Magi Dock</h3>
         <dl className="about-list">
           <dt>Version</dt>
           <dd>
@@ -230,14 +291,16 @@ export function AboutTab({ active }: { active: boolean }) {
           <dd>
             {w.platform} · {w.go}
           </dd>
-          {w.instance && w.instance !== "agent-workbench" && (
-            <>
-              <dt>Instance</dt>
-              <dd>
-                <code>{w.instance}</code>
-              </dd>
-            </>
-          )}
+          {w.instance &&
+            w.instance !== "magi-dock" &&
+            w.instance !== "agent-workbench" && (
+              <>
+                <dt>Instance</dt>
+                <dd>
+                  <code>{w.instance}</code>
+                </dd>
+              </>
+            )}
           {w.listen && (
             <>
               <dt>Address</dt>

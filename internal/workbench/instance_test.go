@@ -8,15 +8,18 @@ import (
 
 func TestInstanceNamesUnitsAndCookie(t *testing.T) {
 	defer SetInstance(DefaultInstance)
-	if sessionCookie != "workbench_session" || Service != "agent-workbench.service" {
+	if sessionCookie != "workbench_session" || Service != "magi-dock.service" {
 		t.Fatalf("default instance: %s %s", sessionCookie, Service)
 	}
-	SetInstance("agent-workbench-17881")
-	if Service != "agent-workbench-17881.service" || sessionCookie != "workbench_session_17881" {
+	if cookieFor(LegacyInstance) != "workbench_session" || cookieFor("agent-workbench-17881") != "workbench_session_17881" {
+		t.Fatalf("legacy instance cookies: %s %s", cookieFor(LegacyInstance), cookieFor("agent-workbench-17881"))
+	}
+	SetInstance("magi-dock-17881")
+	if Service != "magi-dock-17881.service" || sessionCookie != "workbench_session_17881" {
 		t.Fatalf("instance: %s %s", Service, sessionCookie)
 	}
 	args := strings.Join(unitArgs(instance+"-session-x.service", "/tmp"), " ")
-	if !strings.Contains(args, "--unit=agent-workbench-17881-session-x.service") || !strings.Contains(args, "BindsTo=agent-workbench-17881.service") {
+	if !strings.Contains(args, "--unit=magi-dock-17881-session-x.service") || !strings.Contains(args, "BindsTo=magi-dock-17881.service") {
 		t.Fatalf("unit args %s", args)
 	}
 	if cookieFor("odd name!") != "workbench_session_odd_name_" {

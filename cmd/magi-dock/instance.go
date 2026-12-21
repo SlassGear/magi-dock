@@ -12,11 +12,22 @@ import (
 )
 
 // Several workbenches can run for one user, each with its own --data-dir
-// and --listen. The one in the default data directory keeps the name every
-// install had (agent-workbench); another is named after its port
-// (agent-workbench-17881). The name and address are recorded in the data
-// directory, so stop, status and uninstall find the instance from
-// --data-dir alone.
+// and --listen. The one in the default data directory keeps the default name
+// (magi-dock); another is named after its port (magi-dock-17881). The name and
+// address are recorded in the data directory, so stop, status and uninstall
+// find the instance from --data-dir alone.
+
+// resolveDefaultDataDir smoothly inherits an existing agent-workbench state
+// directory so upgrades keep pairing codes, metadata and settings; fresh
+// installs use magi-dock.
+func resolveDefaultDataDir(base string) string {
+	next := filepath.Join(base, workbench.DefaultInstance)
+	legacy := filepath.Join(base, workbench.LegacyInstance)
+	if !exists(next) && exists(legacy) {
+		return legacy
+	}
+	return next
+}
 
 type instanceInfo struct {
 	Name   string `json:"name"`
@@ -86,17 +97,42 @@ func resolveInstance(c *config, given map[string]bool, action string) error {
 }
 
 // migrateLegacyAutostart removes a login start an older install made for
-// this data directory under the default name, before one is made under
-// the instance's own.
+// this data directory (including legacy agent-workbench services when
+// upgrading to magi-dock) before installing the current unit.
 func migrateLegacyAutostart(c config) error {
 	if c.name == workbench.DefaultInstance {
-		return nil
+		legacy := c
+		legacy.name = workbench.LegacyInstance
+		if !autostartFor(legacy, c.dataDir) && !(sameDir(c.dataDir, defaultDataDir()) && autostartExists(legacy)) {
+			return nil
+		}
+		fmt.Printf("Moving the login start of %s from %s to %s\n", c.dataDir, legacy.name, c.name)
+		return uninstallAutostart(legacy)
 	}
-	legacy := c
-	legacy.name = workbench.DefaultInstance
-	if !autostartFor(legacy, c.dataDir) {
-		return nil
+	candidates := []string{workbench.DefaultInstance, workbench.LegacyInstance}
+	if port, ok := cutPrefix(c.name, workbench.DefaultInstance+"-"); ok {
+		candidates = append(candidates, workbench.LegacyInstance+"-"+port)
 	}
-	fmt.Printf("Moving the login start of %s from %s to %s\n", c.dataDir, legacy.name, c.name)
-	return uninstallAutostart(legacy)
+	for _, name := range candidates {
+		if name == c.name {
+			continue
+		}
+		legacy := c
+		legacy.name = name
+		if !autostartFor(legacy, c.dataDir) {
+			continue
+		}
+		fmt.Printf("Moving the login start of %s from %s to %s\n", c.dataDir, legacy.name, c.name)
+		if err := uninstallAutostart(legacy); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func cutPrefix(s, prefix string) (string, bool) {
+	if len(s) >= len(prefix) && s[:len(prefix)] == prefix {
+		return s[len(prefix):], true
+	}
+	return s, false
 }

@@ -88,8 +88,9 @@ func assetBuild(assets fs.FS) string {
 
 func NewServer(m *Manager, assets fs.FS, host, pairing string) *Server {
 	s := &Server{Manager: m, Assets: assets, Host: host, Pairing: pairing, auth: map[string]time.Time{}, grants: map[string]grant{}, attempts: map[string][]time.Time{}, fileGrants: map[string]fileGrant{}, build: assetBuild(assets), compress: compressor(), authChanged: newNotifier()}
-	if _, port, err := net.SplitHostPort(host); err == nil {
+	if h, port, err := net.SplitHostPort(host); err == nil {
 		m.mu.Lock()
+		m.previewHost = h
 		m.previewPort = port
 		m.mu.Unlock()
 	}
@@ -200,7 +201,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.localAgentAPI(w, r)
 		return
 	}
-	if strings.HasPrefix(r.Host, "p-") && strings.HasSuffix(r.Host, ".agent.localhost:"+strings.Split(s.Host, ":")[1]) {
+	if _, ok := s.previewID(r.Host); ok {
 		s.preview(w, r)
 		return
 	}
@@ -1671,16 +1672,66 @@ func listFolder(full string, entries []os.DirEntry, show string, name func(strin
 	return out
 }
 
+func (s *Server) canonicalHosts() []string {
+	hosts := []string{s.Host}
+	if h, port, err := net.SplitHostPort(s.Host); err == nil && strings.EqualFold(h, "magi.localhost") {
+		hosts = append(hosts, "agent.localhost:"+port)
+	}
+	return hosts
+}
+
+func (s *Server) isCanonicalHost(host string) bool {
+	for _, h := range s.canonicalHosts() {
+		if strings.EqualFold(host, h) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) previewID(host string) (string, bool) {
+	if !strings.HasPrefix(host, "p-") {
+		return "", false
+	}
+	for _, canonical := range s.canonicalHosts() {
+		suffix := "." + canonical
+		if strings.HasSuffix(host, suffix) {
+			return strings.TrimSuffix(strings.TrimPrefix(host, "p-"), suffix), true
+		}
+	}
+	return "", false
+}
+
+func (s *Server) isPreviewOrigin(origin string) bool {
+	for _, h := range s.canonicalHosts() {
+		if origin == "http://"+h {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) previewFrameAncestors() string {
+	origins := make([]string, 0, 2)
+	for _, h := range s.canonicalHosts() {
+		origins = append(origins, "http://"+h)
+	}
+	return "frame-ancestors " + strings.Join(origins, " ")
+}
+
 func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
-	host := strings.Split(r.Host, ":")[0]
-	id := strings.TrimSuffix(strings.TrimPrefix(host, "p-"), ".agent.localhost")
+	id, ok := s.previewID(r.Host)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
 	p := s.Manager.FindPreview(id)
 	if p == nil {
 		http.NotFound(w, r)
 		return
 	}
 	if r.URL.Path == "/__authorize" && r.Method == "POST" {
-		if r.Header.Get("Origin") != "http://"+s.Host {
+		if !s.isPreviewOrigin(r.Header.Get("Origin")) {
 			http.Error(w, "invalid origin", 403)
 			return
 		}
@@ -1711,7 +1762,7 @@ func (s *Server) preview(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Content-Security-Policy", "frame-ancestors http://"+s.Host)
+	w.Header().Set("Content-Security-Policy", s.previewFrameAncestors())
 	p.ServeHTTP(w, r)
 }
 func Run(ctx context.Context, m *Manager, assets fs.FS, addr, code string) error {
@@ -1719,7 +1770,7 @@ func Run(ctx context.Context, m *Manager, assets fs.FS, addr, code string) error
 	if err != nil || port == "" {
 		return errors.New("listen address must be <host>:<port>")
 	}
-	handler := NewServer(m, assets, "agent.localhost:"+port, code)
+	handler := NewServer(m, assets, "magi.localhost:"+port, code)
 	if handler.initErr != nil {
 		return handler.initErr
 	}

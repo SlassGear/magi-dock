@@ -187,7 +187,8 @@ type Manager struct {
 	usageReading map[string]time.Time
 	extMu        sync.Mutex
 	external     map[string]*externalActivity
-	// The port preview origins are served on (p-<id>.agent.localhost).
+	// The host and port preview origins are served on (p-<id>.magi.localhost).
+	previewHost string
 	previewPort string
 	// The agents' programs and homes Settings chose (agents_setup.go).
 	agentsMu sync.Mutex
@@ -1770,7 +1771,7 @@ func unitArgs(unit, cwd string) []string {
 // the automatic fallback. Claude Code matches no rule on a command that starts
 // with a variable, so these name the command engineEnv puts on the PATH; a
 // command chained or substituted into one still needs its own approval.
-const claudeMessageRules = "Bash(agent-workbench reply *),Bash(agent-workbench ask *)"
+const claudeMessageRules = "Bash(agent-workbench reply *),Bash(agent-workbench ask *),Bash(magi-dock reply *),Bash(magi-dock ask *)"
 
 // agentCommand is the agent binary and arguments for a session's engine.
 func agentCommand(s Session) (string, []string, error) {

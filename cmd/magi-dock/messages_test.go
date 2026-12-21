@@ -151,8 +151,8 @@ func TestAskNamesThePerTaskSession(t *testing.T) {
 func TestTellIsRemoved(t *testing.T) {
 	saved := os.Args
 	defer func() { os.Args = saved }()
-	os.Args = []string{"agent-workbench", "tell", "mail", "hi"}
-	if err := run(); err == nil || !strings.Contains(err.Error(), "use agent-workbench ask") {
+	os.Args = []string{"magi-dock", "tell", "mail", "hi"}
+	if err := run(); err == nil || !strings.Contains(err.Error(), "use magi-dock ask") {
 		t.Fatalf("tell: %v", err)
 	}
 }

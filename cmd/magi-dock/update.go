@@ -46,7 +46,7 @@ func updateBlocked(c config, exe string) string {
 		return "a package manager installed it (" + exe + "): update it with that package manager"
 	}
 	if !autostartFor(c, c.dataDir) {
-		return "it is not installed to start at login: run `agent-workbench install` once, then it can update itself"
+		return "it is not installed to start at login: run `magi-dock install` once, then it can update itself"
 	}
 	return ""
 }
@@ -57,11 +57,11 @@ func assetName(tag, goos, goarch string) string {
 	ver := strings.TrimPrefix(tag, "v")
 	switch goos {
 	case "darwin":
-		return fmt.Sprintf("agent-workbench_%s_macos_universal.tar.gz", ver)
+		return fmt.Sprintf("magi-dock_%s_macos_universal.tar.gz", ver)
 	case "windows":
-		return fmt.Sprintf("agent-workbench_%s_windows_%s.zip", ver, goarch)
+		return fmt.Sprintf("magi-dock_%s_windows_%s.zip", ver, goarch)
 	}
-	return fmt.Sprintf("agent-workbench_%s_%s_%s.tar.gz", ver, goos, goarch)
+	return fmt.Sprintf("magi-dock_%s_%s_%s.tar.gz", ver, goos, goarch)
 }
 
 // checksumOf finds name's SHA-256 in checksums.txt ("<hex>  <name>").
@@ -85,7 +85,7 @@ func download(ctx context.Context, url string, limit int64, w io.Writer) (string
 	if err != nil {
 		return "", err
 	}
-	req.Header.Set("User-Agent", "agent-workbench")
+	req.Header.Set("User-Agent", "magi-dock")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return "", err
@@ -279,7 +279,7 @@ func update(c config, to string) error {
 	// install puts the new program where target is: it must be the one
 	// the workbench runs, not another copy.
 	if c.program != "" && !same(c.program, target) {
-		return fail(fmt.Errorf("the workbench runs %s, not the installed %s: run `agent-workbench install` with the program you want, then update", c.program, target))
+		return fail(fmt.Errorf("the workbench runs %s, not the installed %s: run `magi-dock install` with the program you want, then update", c.program, target))
 	}
 	// --to names the release: the About tab passes the one it has just
 	// found newest, and asking GitHub again would spend its limit

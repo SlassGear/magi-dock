@@ -7,13 +7,15 @@ import (
 )
 
 func TestOnlyThisComputerIsLocal(t *testing.T) {
-	s := &Server{Host: "agent.localhost:17880"}
+	s := &Server{Host: "magi.localhost:17880"}
 	const loop, lan, public = "127.0.0.1:5000", "192.168.1.20:5000", "203.0.113.7:5000"
 	for _, c := range []struct {
 		host, remote string
 		want         hostAccess
 	}{
 		{"localhost:17880", loop, hostLocal},
+		{"magi.localhost:17880", loop, hostLocal},
+		{"MAGI.localhost:17880", loop, hostLocal},
 		{"agent.localhost:17880", loop, hostLocal},
 		{"AGENT.localhost:17880", loop, hostLocal},
 		{"127.0.0.1:17880", loop, hostLocal},
@@ -30,12 +32,14 @@ func TestOnlyThisComputerIsLocal(t *testing.T) {
 		{"192.168.1.5:17880", loop, hostAuth},
 		// Another device cannot claim to be this computer.
 		{"localhost:17880", lan, hostAuth},
+		{"magi.localhost:17880", lan, hostAuth},
 		{"agent.localhost:17880", lan, hostAuth},
 		{"127.0.0.1:17880", lan, hostAuth},
 		{"192.168.1.5:17880", lan, hostAuth},
 		{"devbox.local:17880", "100.101.102.103:5000", hostAuth},
 		{"192.168.1.5:17880", "[fd00::2]:5000", hostAuth},
-		// From the internet only the canonical host, and it signs in.
+		// From the internet only the canonical host (or legacy agent.localhost), and it signs in.
+		{"magi.localhost:17880", public, hostAuth},
 		{"agent.localhost:17880", public, hostAuth},
 		{"192.168.1.5:17880", public, hostDenied},
 		{"evil.test:17880", public, hostDenied},

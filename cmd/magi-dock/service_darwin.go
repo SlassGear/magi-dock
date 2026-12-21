@@ -14,7 +14,7 @@ import (
 
 func defaultDataDir() string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "Library", "Application Support", "agent-workbench")
+	return resolveDefaultDataDir(filepath.Join(home, "Library", "Application Support"))
 }
 
 func installDir() string {
@@ -138,6 +138,11 @@ func uninstallAutostart(c config) error {
 	return nil
 }
 
+// autostartExists is whether c's launch agent plist exists.
+func autostartExists(c config) bool {
+	return exists(plistPath(c))
+}
+
 // autostartFor is whether c's login start runs the workbench of dataDir.
 func autostartFor(c config, dataDir string) bool {
 	b, err := os.ReadFile(plistPath(c))
@@ -148,10 +153,13 @@ func autostartFor(c config, dataDir string) bool {
 
 // otherAutostarts is whether another workbench starts at login.
 func otherAutostarts(c config) bool {
-	files, _ := filepath.Glob(filepath.Join(filepath.Dir(plistPath(c)), "local."+workbench.DefaultInstance+"*.plist"))
-	for _, f := range files {
-		if f != plistPath(c) {
-			return true
+	dir := filepath.Dir(plistPath(c))
+	for _, prefix := range []string{workbench.DefaultInstance, workbench.LegacyInstance} {
+		files, _ := filepath.Glob(filepath.Join(dir, "local."+prefix+"*.plist"))
+		for _, f := range files {
+			if f != plistPath(c) {
+				return true
+			}
 		}
 	}
 	return false

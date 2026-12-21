@@ -17,12 +17,12 @@ import (
 // Agents asking and telling each other (docs/architecture.md#agent-messages).
 
 const messageUsage = `usage:
-  agent-workbench ask TARGET TEXT [--new] [--wait 10m]
-  agent-workbench reply MESSAGE-ID TEXT
-  agent-workbench sessions [--all]
+  magi-dock ask TARGET TEXT [--new] [--wait 10m]
+  magi-dock reply MESSAGE-ID TEXT
+  magi-dock sessions [--all]
 
 TARGET is an assistant's folder (main or moss for Moss), a session id, or
-the start of one (six characters at least): agent-workbench sessions lists
+the start of one (six characters at least): magi-dock sessions lists
 them. ask sends a message; every message expects a reply. The receiver
 sends replies with reply, as often as it needs; each comes back to this
 session as a new message. A receiver that goes idle without ever replying

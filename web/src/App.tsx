@@ -1549,10 +1549,13 @@ export default function App() {
       <main className="pair-screen">
         <div className="pair-card connecting-card">
           <div className="brand-mark" aria-hidden="true">
-            {connectionError ? <LogoMark scale={4} /> : <LogoConnecting />}
+            <LogoConnecting error={Boolean(connectionError)} />
           </div>
-          <p role={connectionError ? "alert" : "status"}>
-            {connectionError || "Connecting to Workbench…"}
+          <p
+            className="connecting-status"
+            role={connectionError ? "alert" : "status"}
+          >
+            {connectionError || "Connecting to Magi Dock…"}
           </p>
           {connectionError && (
             <Button onClick={() => void bootstrap()}>Reconnect</Button>
@@ -1567,15 +1570,15 @@ export default function App() {
           <div className="brand-mark">
             <LogoMark scale={3} />
           </div>
-          <p className="eyebrow">LOCAL AGENT CONTROL</p>
+          <p className="eyebrow">SG-00 · SLASSGEAR</p>
           <h1>
             Your agents,
             <br />
-            one workbench.
+            one dock.
           </h1>
           <p className="subtle">
             Enter the pairing code shown in Settings on the computer that runs
-            the workbench (it is also in the pairing-code file in its data
+            Magi Dock (it is also in the pairing-code file in its data
             directory).
           </p>
           <form
@@ -1612,7 +1615,7 @@ export default function App() {
           )}
           <div className="pair-foot">
             <span className="dot" />
-            LOCAL FIRST · LINUX
+            LOCAL FIRST · MAGI DOCK
           </div>
         </div>
       </main>

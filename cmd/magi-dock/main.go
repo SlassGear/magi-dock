@@ -28,14 +28,15 @@ import (
 // version is set at release builds with -ldflags "-X main.version=…".
 var version = "dev"
 
-const usage = `usage: agent-workbench <command> [flags]
+const usage = `usage: magi-dock <command> [flags]
 
 Commands:
-  start       start the workbench in the background (default)
+  start       start Magi Dock in the background (default)
   stop        stop it
   status      show whether it runs, where, and the autostart state
-  install     copy this binary to the user's program folder, start the
-              workbench at login, and start it now (also upgrades)
+  install     copy this binary to the user's program folder, start Magi Dock
+              at login, and start it now (also upgrades; keeps agent-workbench
+              compatibility link)
   uninstall   remove the login start (--purge also deletes data)
   update      install the newest release over this one and restart it
               (checked against the release's checksums; --to vX.Y.Z
@@ -43,11 +44,11 @@ Commands:
   serve       run in the foreground
   doctor      check the agents and the platform
   version     print the version
-  routine     add, list or remove routines (agent-workbench routine help)
-  assistant   send an assistant a message (agent-workbench assistant help)
+  routine     add, list or remove routines (magi-dock routine help)
+  assistant   send an assistant a message (magi-dock assistant help)
   session     session new: an assistant starts a session the user asked for
-  moss        moss export --to REPO: copy your Moss's definition into an
-              agent-workbench checkout, for review and a commit there
+  moss        moss export --to REPO: copy your Moss's definition into a
+              Magi Dock checkout, for review and a commit there
   approvals   log: approvals given by rules or by hand; suggest: rules to
               propose from what was approved by hand again and again
 
@@ -63,7 +64,7 @@ Flags:
 
 More than one workbench: give each its own --data-dir and --listen. One
 with its own data directory is named after its port (the service
-agent-workbench-17881, for --listen 127.0.0.1:17881); stop, status and
+magi-dock-17881, for --listen 127.0.0.1:17881); stop, status and
 uninstall then find it from --data-dir alone.
 `
 
@@ -107,7 +108,7 @@ func run() error {
 		return messageCommand(action, args)
 	}
 	if action == "tell" {
-		return errors.New("tell was removed: every message expects a reply; use agent-workbench ask")
+		return errors.New("tell was removed: every message expects a reply; use magi-dock ask")
 	}
 	if action == "moss" {
 		return mossCommand(args)
@@ -424,7 +425,7 @@ func install(c config) error {
 	fmt.Printf("Installed %s\nAutostart %s\n", target, autostartState(c))
 	printURLs(info.Listen)
 	if dir := filepath.Dir(target); !onPath(dir) {
-		fmt.Printf("Note: %s is not on your PATH; add it to run agent-workbench by name.\n", dir)
+		fmt.Printf("Note: %s is not on your PATH; add it to run magi-dock by name.\n", dir)
 	}
 	return nil
 }
@@ -452,13 +453,14 @@ func uninstall(c config) error {
 			} else {
 				fmt.Printf("Deleted %s\n", target)
 			}
+			removeCompatLink(installDir())
 		}
 	}
 	return nil
 }
 
 func doctor(c config) error {
-	fmt.Printf("agent-workbench %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
+	fmt.Printf("magi-dock %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
 	fmt.Printf("data dir: %s\n", c.dataDir)
 	for _, name := range []string{"claude", "codex", "agy"} {
 		// The program and home Settings chose, or else PATH and the
@@ -484,7 +486,7 @@ func doctor(c config) error {
 
 func printURLs(listen string) {
 	host, port, _ := net.SplitHostPort(listen)
-	fmt.Printf("Open http://agent.localhost:%s\n", port)
+	fmt.Printf("Open http://magi.localhost:%s\n", port)
 	if ip := net.ParseIP(host); ip == nil || ip.IsUnspecified() {
 		lan := lanURLs(port)
 		for _, u := range lan {
@@ -519,29 +521,32 @@ func executable() (string, error) {
 }
 
 // installBinary copies exe (and on Windows its windowless twin) into the
-// user's program folder, unless a package manager put it in place.
+// user's program folder, unless a package manager put it in place, and keeps
+// the agent-workbench compatibility link up to date beside it.
 func installBinary(exe string) (string, error) {
 	if packaged(exe) {
 		return exe, nil
 	}
 	dir := installDir()
 	target := filepath.Join(dir, binaryName)
-	if same(exe, target) {
-		return target, nil
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	if err := copyFile(exe, target); err != nil {
-		return "", err
-	}
-	for _, extra := range companions {
-		from := filepath.Join(filepath.Dir(exe), extra)
-		if exists(from) {
-			if err := copyFile(from, filepath.Join(dir, extra)); err != nil {
-				return "", err
+	if !same(exe, target) {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return "", err
+		}
+		if err := copyFile(exe, target); err != nil {
+			return "", err
+		}
+		for _, extra := range companions {
+			from := filepath.Join(filepath.Dir(exe), extra)
+			if exists(from) {
+				if err := copyFile(from, filepath.Join(dir, extra)); err != nil {
+					return "", err
+				}
 			}
 		}
+	}
+	if err := installCompatLink(dir, target); err != nil {
+		return "", err
 	}
 	return target, nil
 }

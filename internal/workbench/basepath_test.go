@@ -102,7 +102,7 @@ func TestSignInBelongsToThePrefix(t *testing.T) {
 	if w := lan(t, s, "GET", "/aw1/api/sessions", "", w.Result().Cookies()[0]); w.Code != 200 {
 		t.Fatalf("signed in under the prefix: %d", w.Code)
 	}
-	if !strings.Contains(s.basicChallenge(), `realm="Agent Workbench (agent-workbench /aw1/)"`) {
+	if !strings.Contains(s.basicChallenge(), `realm="Agent Workbench (magi-dock /aw1/)"`) {
 		t.Fatalf("realm: %s", s.basicChallenge())
 	}
 }

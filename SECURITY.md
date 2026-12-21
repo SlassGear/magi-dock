@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Please report vulnerabilities privately through GitHub: **Security → Report a vulnerability** on this repository. Do not open a public issue. Include the version (`agent-workbench version`), your platform, and steps to reproduce. You should get a reply within a week.
+Please report vulnerabilities privately through GitHub: **Security → Report a vulnerability** on this repository. Do not open a public issue. Include the version (`magi-dock version`), your platform, and steps to reproduce. You should get a reply within a week.
 
 Only the latest release receives security fixes.
 
@@ -10,7 +10,7 @@ Only the latest release receives security fixes.
 
 Agent Workbench can start agents that read and change files and run commands with your account's rights, so access to it is close to access to your shell.
 
-- It answers on all interfaces by default, but only this computer (a loopback connection naming `localhost`, `*.localhost`, `127.0.0.1` or `[::1]`) is open. Every other device and address is refused until the owner chooses how they sign in: a pairing code, or a username and password (HTTP Basic). Requests relayed by a proxy on this machine (recognized by headers such as `X-Forwarded-For`) sign in too; for tunnels that add no header, the owner can require sign-in on this computer as well. From public addresses only `agent.localhost` is served, and it signs in. Failed sign-ins are limited per client address.
+- It answers on all interfaces by default, but only this computer (a loopback connection naming `localhost`, `*.localhost`, `127.0.0.1` or `[::1]`) is open. Every other device and address is refused until the owner chooses how they sign in: a pairing code, or a username and password (HTTP Basic). Requests relayed by a proxy on this machine (recognized by headers such as `X-Forwarded-For`) sign in too; for tunnels that add no header, the owner can require sign-in on this computer as well. From public addresses only `magi.localhost` (or legacy `agent.localhost`) is served, and it signs in. Failed sign-ins are limited per client address.
 - Changing requests must carry an `Origin` equal to the requested host.
 - Previews run on separate origins and never receive the workbench's cookies.
 - Files are served only from inside a session's directory.

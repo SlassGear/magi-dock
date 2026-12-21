@@ -34,7 +34,7 @@ func updateFixture(t *testing.T, newProgram, sum string) (config, string) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
-	c := config{name: "agent-workbench-17999", dataDir: filepath.Join(home, "data"), listen: "127.0.0.1:17999"}
+	c := config{name: "magi-dock-17999", dataDir: filepath.Join(home, "data"), listen: "127.0.0.1:17999"}
 	os.MkdirAll(c.dataDir, 0o700)
 	os.MkdirAll(filepath.Dir(unitPath(c)), 0o700)
 	os.WriteFile(unitPath(c), []byte("ExecStart=x --data-dir "+unitQuote(c.dataDir)+"\n"), 0o600)
@@ -79,8 +79,8 @@ func updateFixture(t *testing.T, newProgram, sum string) (config, string) {
 	workbench.SetReleasesURL(gh.URL + "/latest")
 	workbench.SetReleasePages(gh.URL+"/page", gh.URL+"/dl")
 	t.Cleanup(func() {
-		workbench.SetReleasesURL("https://api.github.com/repos/winkidney/agent-workbench/releases/latest")
-		workbench.SetReleasePages("https://github.com/winkidney/agent-workbench/releases/latest", "https://github.com/winkidney/agent-workbench/releases/download")
+		workbench.SetReleasesURL("https://api.github.com/repos/SlassGear/magi-dock/releases/latest")
+		workbench.SetReleasePages("https://github.com/SlassGear/magi-dock/releases/latest", "https://github.com/SlassGear/magi-dock/releases/download")
 	})
 	old := version
 	version = "v0.7.0"
@@ -206,10 +206,10 @@ func TestUpdateRefusesAProgramOfAnotherVersion(t *testing.T) {
 func TestUpdateNeedsAnInstalledWorkbench(t *testing.T) {
 	c, _ := updateFixture(t, program("0.7.25", true), "")
 	os.Remove(unitPath(c))
-	if err := update(c, ""); err == nil || !strings.Contains(err.Error(), "agent-workbench install") {
+	if err := update(c, ""); err == nil || !strings.Contains(err.Error(), "magi-dock install") {
 		t.Fatalf("err %v", err)
 	}
-	if why := updateBlocked(c, "/usr/bin/agent-workbench"); !strings.Contains(why, "package manager") {
+	if why := updateBlocked(c, "/usr/bin/magi-dock"); !strings.Contains(why, "package manager") {
 		t.Fatalf("packaged: %q", why)
 	}
 }

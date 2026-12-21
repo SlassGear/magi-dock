@@ -13,12 +13,12 @@ import (
 
 func TestUpdateFindsThisPlatformsArchive(t *testing.T) {
 	for _, c := range []struct{ goos, arch, want string }{
-		{"linux", "amd64", "agent-workbench_0.7.25_linux_amd64.tar.gz"},
-		{"linux", "arm64", "agent-workbench_0.7.25_linux_arm64.tar.gz"},
-		{"darwin", "arm64", "agent-workbench_0.7.25_macos_universal.tar.gz"},
-		{"darwin", "amd64", "agent-workbench_0.7.25_macos_universal.tar.gz"},
-		{"windows", "amd64", "agent-workbench_0.7.25_windows_amd64.zip"},
-		{"windows", "arm64", "agent-workbench_0.7.25_windows_arm64.zip"},
+		{"linux", "amd64", "magi-dock_0.7.25_linux_amd64.tar.gz"},
+		{"linux", "arm64", "magi-dock_0.7.25_linux_arm64.tar.gz"},
+		{"darwin", "arm64", "magi-dock_0.7.25_macos_universal.tar.gz"},
+		{"darwin", "amd64", "magi-dock_0.7.25_macos_universal.tar.gz"},
+		{"windows", "amd64", "magi-dock_0.7.25_windows_amd64.zip"},
+		{"windows", "arm64", "magi-dock_0.7.25_windows_arm64.zip"},
 	} {
 		if got := assetName("v0.7.25", c.goos, c.arch); got != c.want {
 			t.Errorf("%s/%s: %s", c.goos, c.arch, got)
@@ -110,20 +110,20 @@ func TestUpdateTakesOnlyTheProgramOutOfTheArchive(t *testing.T) {
 }
 
 func TestUpdateKeepsThePreviousProgramBesideIt(t *testing.T) {
-	if got := previousPath("/h/.local/bin/agent-workbench"); got != "/h/.local/bin/agent-workbench.previous" {
+	if got := previousPath("/h/.local/bin/magi-dock"); got != "/h/.local/bin/magi-dock.previous" {
 		t.Fatal(got)
 	}
-	if got := previousPath(`C:\p\agent-workbench.exe`); got != `C:\p\agent-workbench.previous.exe` {
+	if got := previousPath(`C:\p\magi-dock.exe`); got != `C:\p\magi-dock.previous.exe` {
 		t.Fatal(got)
 	}
 }
 
 func TestUpdateInstallsIntoTheSameInstance(t *testing.T) {
 	dir := t.TempDir()
-	c := config{name: "agent-workbench-17999", dataDir: dir, listen: "127.0.0.1:17999"}
+	c := config{name: "magi-dock-17999", dataDir: dir, listen: "127.0.0.1:17999"}
 	os.WriteFile(envPath(c), []byte(`{"PATH":"/bin","HTTPS_PROXY":"x","MY_TOKEN_DIR":"/t","A_DIR":"/a"}`), 0o600)
 	got := strings.Join(installArgs(c), " ")
-	want := "install --data-dir " + dir + " --listen 127.0.0.1:17999 --name agent-workbench-17999 --env A_DIR --env MY_TOKEN_DIR"
+	want := "install --data-dir " + dir + " --listen 127.0.0.1:17999 --name magi-dock-17999 --env A_DIR --env MY_TOKEN_DIR"
 	if got != want {
 		t.Fatalf("\n got %s\nwant %s", got, want)
 	}

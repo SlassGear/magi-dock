@@ -93,7 +93,7 @@ func (s *Server) hostAccess(r *http.Request) hostAccess {
 		}
 		return hostLocal
 	}
-	if !privateClient(r.RemoteAddr) && !strings.EqualFold(r.Host, s.Host) {
+	if !privateClient(r.RemoteAddr) && !s.isCanonicalHost(r.Host) {
 		return hostDenied
 	}
 	return hostAuth

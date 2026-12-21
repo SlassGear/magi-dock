@@ -5,10 +5,11 @@ def agent_text(d):
  if d.get('type')=='assistant':return str(d.get('message'))
  item=d.get('params',{}).get('item',{})
  return str(item.get('text','')) if item.get('type')=='agentMessage' else ''
-state=pathlib.Path(os.environ.get('XDG_STATE_HOME',str(pathlib.Path.home()/'.local/state')))/'agent-workbench';cookie=''
+base_state=pathlib.Path(os.environ.get('XDG_STATE_HOME',str(pathlib.Path.home()/'.local/state')))
+state=base_state/'magi-dock' if (base_state/'magi-dock').exists() or not (base_state/'agent-workbench').exists() else base_state/'agent-workbench';cookie=''
 def api(path,body=None):
  global cookie
- req=urllib.request.Request('http://127.0.0.1:17880/api/'+path,data=json.dumps(body).encode() if body is not None else None,headers={'Host':'agent.localhost:17880','Origin':'http://agent.localhost:17880','Content-Type':'application/json','Cookie':cookie})
+ req=urllib.request.Request('http://127.0.0.1:17880/api/'+path,data=json.dumps(body).encode() if body is not None else None,headers={'Host':'magi.localhost:17880','Origin':'http://magi.localhost:17880','Content-Type':'application/json','Cookie':cookie})
  with urllib.request.urlopen(req,timeout=60) as r:
   if r.headers.get('Set-Cookie'):cookie=r.headers['Set-Cookie'].split(';')[0]
   return json.load(r)

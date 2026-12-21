@@ -16,7 +16,7 @@ func defaultDataDir() string {
 		home, _ := os.UserHomeDir()
 		dir = filepath.Join(home, ".local", "state")
 	}
-	return filepath.Join(dir, "agent-workbench")
+	return resolveDefaultDataDir(dir)
 }
 
 func installDir() string {
@@ -93,7 +93,7 @@ func unitFile(c config, exe string) string {
 		args[i] = unitQuote(a)
 	}
 	return fmt.Sprintf(`[Unit]
-Description=Agent Workbench (Claude Code, Codex and Antigravity)
+Description=Magi Dock (Claude Code, Codex and Antigravity)
 
 [Service]
 Type=exec
@@ -151,6 +151,11 @@ func uninstallAutostart(c config) error {
 	return systemctl("daemon-reload")
 }
 
+// autostartExists is whether c's login start unit file exists.
+func autostartExists(c config) bool {
+	return exists(unitPath(c))
+}
+
 // autostartFor is whether c's login start runs the workbench of dataDir.
 func autostartFor(c config, dataDir string) bool {
 	b, err := os.ReadFile(unitPath(c))
@@ -159,10 +164,13 @@ func autostartFor(c config, dataDir string) bool {
 
 // otherAutostarts is whether another workbench starts at login.
 func otherAutostarts(c config) bool {
-	files, _ := filepath.Glob(filepath.Join(filepath.Dir(unitPath(c)), workbench.DefaultInstance+"*.service"))
-	for _, f := range files {
-		if filepath.Base(f) != unitName(c) {
-			return true
+	dir := filepath.Dir(unitPath(c))
+	for _, prefix := range []string{workbench.DefaultInstance, workbench.LegacyInstance} {
+		files, _ := filepath.Glob(filepath.Join(dir, prefix+"*.service"))
+		for _, f := range files {
+			if filepath.Base(f) != unitName(c) {
+				return true
+			}
 		}
 	}
 	return false

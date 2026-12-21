@@ -7,13 +7,13 @@ Thanks for helping. Bug reports, fixes and focused improvements are welcome; for
 You need Go 1.24+, Node.js 22+, and the `claude` and/or `codex` CLIs logged in if you want to try real sessions.
 
 ```sh
-make build                      # web app (npm ci && npm run build) + bin/agent-workbench
-./bin/agent-workbench doctor
+make build                      # web app (npm ci && npm run build) + bin/magi-dock
+./bin/magi-dock doctor
 ```
 
 Layout:
 
-- `cmd/agent-workbench`: the command line (`start`, `stop`, `install`, …) and per-OS service code.
+- `cmd/magi-dock`: the command line (`start`, `stop`, `install`, …) and per-OS service code.
 - `internal/workbench`: the server: engines, native catalog, store, HTTP, previews.
 - `web/`: the React + Vite interface, embedded into the binary from `web/dist`.
 - `packaging/`, `.goreleaser.yaml`, `.github/workflows/`: releases and CI.
@@ -23,10 +23,10 @@ Layout:
 Keep your everyday workbench untouched by running a second one in the foreground with its own port and data directory:
 
 ```sh
-./bin/agent-workbench serve --listen 127.0.0.1:17890 --data-dir /tmp/aw-dev
+./bin/magi-dock serve --listen 127.0.0.1:17890 --data-dir /tmp/aw-dev
 ```
 
-It reads the same `~/.claude` and `~/.codex` records, so test in a scratch project directory. The interface is embedded at build time: after changing `web/`, run `make build` (or `npm run build` in `web/` and `go build -o bin/agent-workbench ./cmd/agent-workbench`) and restart `serve`; open pages offer to reload when the build changes. Once the service is installed, `./bin/agent-workbench start` starts the installed binary, not your fresh build; use `serve` to try a build.
+It reads the same `~/.claude` and `~/.codex` records, so test in a scratch project directory. The interface is embedded at build time: after changing `web/`, run `make build` (or `npm run build` in `web/` and `go build -o bin/magi-dock ./cmd/magi-dock`) and restart `serve`; open pages offer to reload when the build changes. Once the service is installed, `./bin/magi-dock start` starts the installed binary, not your fresh build; use `serve` to try a build.
 
 If a test instance works on a copy of a real repository (your assistants folder or a project), remove the copy's remotes right after copying (`git remote remove origin`, or point it at a local bare repository), and stop the instance before reusing the copy: the workbench pushes assistant commits to `origin` on its own (see [Backup to GitHub](docs/usage.md)), so test commits would land in the real remote.
 
@@ -40,11 +40,11 @@ If you work from a session that runs inside the workbench you are about to repla
 
   ```sh
   systemd-run --user --unit aw-install --collect --setenv=PATH="$PATH" --setenv=HOME="$HOME" \
-    sh -c './bin/agent-workbench install > /dev/shm/aw-install.log 2>&1'
+    sh -c './bin/magi-dock install > /dev/shm/aw-install.log 2>&1'
   ```
 
   Pass `PATH`: `install` records the caller's `PATH` for the service (see [docs/install.md](docs/install.md)), and the systemd user `PATH` usually lacks the directories where `claude` and `codex` live.
-- Afterwards check `agent-workbench status` and that `curl -H "Origin: http://127.0.0.1:17880" http://127.0.0.1:17880/api/agents/setup` finds both programs.
+- Afterwards check `magi-dock status` and that `curl -H "Origin: http://127.0.0.1:17880" http://127.0.0.1:17880/api/agents/setup` finds both programs.
 
 ## Tests
 

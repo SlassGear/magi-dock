@@ -155,7 +155,7 @@ func TestStartStatusStop(t *testing.T) {
 	flags := []string{"--name", fmt.Sprintf("aw-cli-test-%d", os.Getpid()), "--data-dir", t.TempDir(), "--listen", "127.0.0.1:" + port}
 	t.Cleanup(func() { run(append([]string{"stop"}, flags...)...) })
 	out, err := run(append([]string{"start"}, flags...)...)
-	if err != nil || !strings.Contains(out, "Open http://agent.localhost:"+port) {
+	if err != nil || !strings.Contains(out, "Open http://magi.localhost:"+port) {
 		t.Fatalf("start: %v\n%s", err, out)
 	}
 	if out, _ := run(append([]string{"start"}, flags...)...); !strings.Contains(out, "Already running") {
@@ -209,6 +209,9 @@ func TestInstallUninstall(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(installDir(), binaryName)); err != nil && !packaged(installDir()) {
 		t.Fatalf("binary not installed: %v", err)
 	}
+	if _, err := os.Stat(filepath.Join(installDir(), legacyBinaryName)); err != nil && !packaged(installDir()) {
+		t.Fatalf("compat link not installed: %v", err)
+	}
 	res, err := http.Get("http://127.0.0.1:" + port + "/api/auth/status")
 	if err != nil || res.StatusCode != 200 {
 		t.Fatalf("after install: %v %v", res, err)
@@ -222,5 +225,67 @@ func TestInstallUninstall(t *testing.T) {
 	}
 	if _, err := http.Get("http://127.0.0.1:" + port + "/api/auth/status"); err == nil {
 		t.Fatal("still answering after uninstall")
+	}
+}
+
+func TestDefaultDataDirSmoothInheritance(t *testing.T) {
+	base := t.TempDir()
+	// Fresh install uses magi-dock.
+	if got, want := resolveDefaultDataDir(base), filepath.Join(base, "magi-dock"); got != want {
+		t.Fatalf("fresh: got %q, want %q", got, want)
+	}
+	// Existing agent-workbench state directory is inherited without data loss.
+	legacy := filepath.Join(base, "agent-workbench")
+	if err := os.MkdirAll(legacy, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolveDefaultDataDir(base); got != legacy {
+		t.Fatalf("legacy: got %q, want %q", got, legacy)
+	}
+	// Once magi-dock state directory exists, prefer magi-dock.
+	next := filepath.Join(base, "magi-dock")
+	if err := os.MkdirAll(next, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolveDefaultDataDir(base); got != next {
+		t.Fatalf("both: got %q, want %q", got, next)
+	}
+}
+
+func TestInstallBinaryCreatesCompatLink(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("LOCALAPPDATA", home)
+	srcDir := t.TempDir()
+	src := filepath.Join(srcDir, binaryName)
+	if err := os.WriteFile(src, []byte("#!/bin/sh\necho ok\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	target, err := installBinary(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Base(target) != binaryName {
+		t.Fatalf("target %q", target)
+	}
+	compat := filepath.Join(filepath.Dir(target), legacyBinaryName)
+	if !same(compat, target) {
+		t.Fatalf("compat link %q does not resolve to %q", compat, target)
+	}
+	if runtime.GOOS != "windows" {
+		dest, err := os.Readlink(compat)
+		if err != nil || dest != binaryName {
+			t.Fatalf("readlink %q: %q %v", compat, dest, err)
+		}
+	}
+	// Re-installing from the installed binary still repairs a missing compat link.
+	if err := os.Remove(compat); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := installBinary(target); err != nil {
+		t.Fatal(err)
+	}
+	if !same(compat, target) {
+		t.Fatalf("compat link not recreated on in-place reinstall")
 	}
 }

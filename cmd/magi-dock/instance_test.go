@@ -19,9 +19,9 @@ func TestInstanceNames(t *testing.T) {
 		fails       bool
 	}{
 		// The default data directory keeps the name, whatever the port.
-		{defaultDataDir(), "0.0.0.0:18000", map[string]bool{"listen": true}, "start", "agent-workbench", false},
+		{defaultDataDir(), "0.0.0.0:18000", map[string]bool{"listen": true}, "start", "magi-dock", false},
 		// Another is named after its port.
-		{other, "127.0.0.1:17881", map[string]bool{"data-dir": true, "listen": true}, "start", "agent-workbench-17881", false},
+		{other, "127.0.0.1:17881", map[string]bool{"data-dir": true, "listen": true}, "start", "magi-dock-17881", false},
 		// And needs one of its own to start.
 		{other, "0.0.0.0:17880", map[string]bool{"data-dir": true}, "start", "", true},
 		{other, "0.0.0.0:17880", map[string]bool{"data-dir": true}, "install", "", true},
@@ -29,7 +29,7 @@ func TestInstanceNames(t *testing.T) {
 		{other, "127.0.0.1:17882", map[string]bool{"name": true, "listen": true}, "start", "chosen", false},
 	}
 	for _, c := range cases {
-		cfg := config{name: "agent-workbench", dataDir: c.dir, listen: c.listen}
+		cfg := config{name: "magi-dock", dataDir: c.dir, listen: c.listen}
 		if c.given["name"] {
 			cfg.name = "chosen"
 		}
@@ -39,9 +39,9 @@ func TestInstanceNames(t *testing.T) {
 		}
 	}
 	// Recorded: found again from --data-dir alone.
-	writeInstance(config{name: "agent-workbench-17881", dataDir: other, listen: "127.0.0.1:17881"})
-	cfg := config{name: "agent-workbench", dataDir: other, listen: "0.0.0.0:17880"}
-	if err := resolveInstance(&cfg, map[string]bool{"data-dir": true}, "stop"); err != nil || cfg.name != "agent-workbench-17881" || cfg.listen != "127.0.0.1:17881" {
+	writeInstance(config{name: "magi-dock-17881", dataDir: other, listen: "127.0.0.1:17881"})
+	cfg := config{name: "magi-dock", dataDir: other, listen: "0.0.0.0:17880"}
+	if err := resolveInstance(&cfg, map[string]bool{"data-dir": true}, "stop"); err != nil || cfg.name != "magi-dock-17881" || cfg.listen != "127.0.0.1:17881" {
 		t.Fatalf("recorded: %+v %v", cfg, err)
 	}
 }
@@ -57,11 +57,11 @@ func TestSecondInstanceByDataDirAndListen(t *testing.T) {
 	if out, err := run(append([]string{"start"}, byDir...)...); err == nil || !strings.Contains(out, "needs its own --listen") {
 		t.Fatalf("start without --listen: %v\n%s", err, out)
 	}
-	if out, err := run(append([]string{"start"}, start...)...); err != nil || !strings.Contains(out, "Open http://agent.localhost:"+port) {
+	if out, err := run(append([]string{"start"}, start...)...); err != nil || !strings.Contains(out, "Open http://magi.localhost:"+port) {
 		t.Fatalf("start: %v\n%s", err, out)
 	}
 	out, _ := run(append([]string{"status"}, byDir...)...)
-	if !strings.Contains(out, "Running") || !strings.Contains(out, "Instance  agent-workbench-"+port) {
+	if !strings.Contains(out, "Running") || !strings.Contains(out, "Instance  magi-dock-"+port) {
 		t.Fatalf("status: %s", out)
 	}
 	if out, err := run(append([]string{"stop"}, byDir...)...); err != nil {
@@ -77,7 +77,7 @@ func TestSecondInstanceByDataDirAndListen(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, "instance.json")); err != nil || !strings.Contains(string(b), "agent-workbench-"+port) {
+	if b, err := os.ReadFile(filepath.Join(dir, "instance.json")); err != nil || !strings.Contains(string(b), "magi-dock-"+port) {
 		t.Fatalf("instance.json: %s %v", b, err)
 	}
 }
