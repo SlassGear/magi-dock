@@ -9,6 +9,7 @@ import {
   LocateFixed,
 } from "lucide-react";
 import type { Media } from "./model";
+import { stripBase, withBase } from "../lib/base";
 
 // Preview hooks supplied by the workbench shell. Paths are relative to the
 // session working directory; loopback URLs open in the preview panel.
@@ -181,7 +182,7 @@ export const refusalHint = (status: number) =>
 
 // Asks the server why an image did not load.
 async function refusal(src: string) {
-  if (!/^\/api\/(media|thumb)\?/.test(src)) return 0;
+  if (!/^\/api\/(media|thumb)\?/.test(stripBase(src))) return 0;
   try {
     const r = await fetch(src, {
       headers: { Range: "bytes=0-0" },
@@ -449,7 +450,8 @@ export function MediaList({
     let item: ViewItem | null = null;
     if (m.kind === "data") item = { kind: "image", src: m.src, title: "Image" };
     else if (m.kind === "url" && UPLOAD.test(m.url))
-      item = { kind: "image", src: m.url, title: "Image" };
+      // Saved by the server from its root (uploads.go).
+      item = { kind: "image", src: withBase(m.url), title: "Image" };
     else if (m.kind === "url" && /^(https?:|data:image\/)/i.test(m.url))
       // An inline image is named "Image", not by its data.
       item = {
@@ -460,7 +462,11 @@ export function MediaList({
     else if (m.kind === "omitted" && UPLOAD.test("/api/uploads/" + m.upload))
       // Too large for the record sent here: the copy kept when it was added
       // in the page, if it is still kept.
-      item = { kind: "image", src: "/api/uploads/" + m.upload, title: "Image" };
+      item = {
+        kind: "image",
+        src: withBase("/api/uploads/" + m.upload),
+        title: "Image",
+      };
     else if (m.kind === "path") {
       const rel = workspacePath(m.path, env.cwd);
       item = rel ? pathItem(env, rel, base, stamp) : null;

@@ -49,6 +49,9 @@ type Server struct {
 	localSignin atomic.Bool
 	// allowedOrigins may make changes besides the page's own host (auth.go).
 	allowedOrigins []string
+	// base is the path prefix the pages are served under, prevBase the one
+	// before a change from Settings (basepath.go).
+	base, prevBase atomic.Value
 	auth           map[string]time.Time
 	grants         map[string]grant
 	attempts       map[string][]time.Time
@@ -105,6 +108,11 @@ func NewServer(m *Manager, assets fs.FS, host, pairing string) *Server {
 		s.allowedOrigins, s.initErr = loadAllowedOrigins(m.store.db)
 	}
 	if s.initErr == nil {
+		var base string
+		base, s.initErr = loadBasePath(m.store.db)
+		s.base.Store(base)
+	}
+	if s.initErr == nil {
 		switch s.remote {
 		case remotePairing:
 			s.initErr = s.ensurePairingCode()
@@ -156,7 +164,7 @@ func (s *Server) authorized(r *http.Request) bool {
 // settings is what the Settings dialog shows; secrets are fetched apart.
 func (s *Server) settings(r *http.Request) map[string]any {
 	s.mu.Lock()
-	out := map[string]any{"remoteAccess": s.remote, "localSignin": s.localSignin.Load(), "thisComputer": thisComputer(r), "allowedOrigins": s.allowedOrigins, "signedIn": s.signedInLocked()}
+	out := map[string]any{"remoteAccess": s.remote, "localSignin": s.localSignin.Load(), "thisComputer": thisComputer(r), "allowedOrigins": s.allowedOrigins, "signedIn": s.signedInLocked(), "basePath": s.basePath()}
 	if s.user != "" {
 		out["username"] = s.user
 	}
@@ -178,7 +186,7 @@ func (s *Server) ensurePairingCode() error {
 	return nil
 }
 func (s *Server) sessionCookie(w http.ResponseWriter, key string) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: key, HttpOnly: true, SameSite: http.SameSiteStrictMode, Path: "/", MaxAge: 43200})
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: key, HttpOnly: true, SameSite: http.SameSiteStrictMode, Path: s.cookiePath(), MaxAge: 43200})
 }
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -199,6 +207,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	access := s.hostAccess(r)
 	if access == hostDenied {
 		http.Error(w, "unrecognized host", 403)
+		return
+	}
+	// Previews and the agents' API above keep the root (basepath.go).
+	if s.underBase(w, r) {
 		return
 	}
 	if strings.HasPrefix(r.URL.Path, filesPrefix) {
@@ -302,6 +314,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // static serves the web app's files.
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "GET" && r.Method != "HEAD" {
+		// A change sent to a page address (an API call that missed): not
+		// the page, which the caller would read as its answer.
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
 	w.Header().Set("Cache-Control", "no-cache")
 	path := strings.TrimPrefix(r.URL.Path, "/")
 	if path == "" {
@@ -337,6 +356,7 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasSuffix(path, ".html") {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		data = basePage(data, s.basePath())
 	}
 	// The tab icon: with nosniff, browsers show it only by its own type.
 	if strings.HasSuffix(path, ".svg") {
@@ -731,6 +751,33 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			key := token()
 			s.auth[key] = time.Now().Add(12 * time.Hour)
 			s.sessionCookie(w, key)
+		}
+		s.mu.Unlock()
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, s.settings(r))
+	case path == "settings/base-path" && r.Method == "PUT":
+		var input struct {
+			BasePath string `json:"basePath"`
+		}
+		if err := decode(w, r, &input); err != nil {
+			bad(w, err)
+			return
+		}
+		base, err := SaveBasePath(m.store, input.BasePath)
+		if err != nil {
+			bad(w, err)
+			return
+		}
+		// Pages move to the new address; the old one moves there too.
+		if old := s.basePath(); old != base {
+			s.prevBase.Store(old)
+		}
+		s.base.Store(base)
+		// The device that saved stays signed in under the new prefix.
+		s.mu.Lock()
+		if s.validSessionLocked(r) {
+			c, _ := r.Cookie(sessionCookie)
+			s.sessionCookie(w, c.Value)
 		}
 		s.mu.Unlock()
 		w.Header().Set("Cache-Control", "no-store")

@@ -10,6 +10,7 @@ import { AssistantsTab } from "../../assistants/lazy";
 import { openSessionLater, type Assistants } from "../../lib/assistants";
 import { UsageTab } from "./UsageTab";
 import type { Draft } from "../../routines/when";
+import { storageKey } from "../../lib/base";
 
 export type SettingsTab =
   | "general"
@@ -34,7 +35,7 @@ const KEY = "workbench:settings-tab";
 
 function storedTab(): SettingsTab {
   try {
-    const v = localStorage.getItem(KEY);
+    const v = localStorage.getItem(storageKey(KEY));
     if (TABS.some((t) => t.id === v)) return v as SettingsTab;
   } catch {
     // Private windows and blocked storage: the first tab.
@@ -129,7 +130,7 @@ export function SettingsDialog({
   const select = (t: SettingsTab) => {
     setTab(t);
     try {
-      localStorage.setItem(KEY, t);
+      localStorage.setItem(storageKey(KEY), t);
     } catch {
       // Remembered for this page view only.
     }

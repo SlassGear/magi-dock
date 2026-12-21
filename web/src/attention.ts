@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { storageKey } from "./lib/base";
 
 // Sessions that wait for the user (an approval, a question, a plan to decide
 // on; computed by the server, internal/workbench/attention.go): counted in
@@ -74,7 +75,7 @@ const supported = () =>
 
 function wanted(): boolean {
   try {
-    return localStorage.getItem(NOTIFY_KEY) !== "off";
+    return localStorage.getItem(storageKey(NOTIFY_KEY)) !== "off";
   } catch {
     return true;
   }
@@ -89,7 +90,7 @@ export function notifyState(): NotifyState {
 
 export async function setNotify(on: boolean): Promise<NotifyState> {
   try {
-    localStorage.setItem(NOTIFY_KEY, on ? "on" : "off");
+    localStorage.setItem(storageKey(NOTIFY_KEY), on ? "on" : "off");
   } catch {
     // Remembered for this page view only.
   }

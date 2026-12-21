@@ -388,7 +388,7 @@ How the global rules are copied and private words checked: [Computers and privat
 - **Agents:** which program runs Claude Code and Codex, the folder each keeps its data in, and signing them in (see [Agents](#agents)). Saved with its button.
 - **Assistants:** set up the assistants repository, add assistants, open one (see [Assistants](#assistants)).
 - **Routines:** messages and commands run on a schedule (see [Routines](#routines)).
-- **Access & security:** how this page is connected, which devices may sign in and how, allowed origins, and signed-in devices (see [Access from other devices](#access-from-other-devices)). Saved with its button.
+- **Access & security:** how this page is connected, which devices may sign in and how, allowed origins, and signed-in devices (see [Access from other devices](#access-from-other-devices)). Saved with its button. Below it, **Path prefix** serves the pages under a path such as `/aw1/` for a reverse proxy ([Under a path](install.md#under-a-path)); saving it applies at once and moves the page there.
 - Unsaved changes on Agents or Access & security are marked on the tab and kept while you switch tabs. Closing asks before discarding them.
 - **About:**
   - This workbench: version with its release notes, web build, how long it has run, whether engines run as systemd units or child processes, platform and Go version, listen address, data directory, start at login.

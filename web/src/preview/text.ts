@@ -1,4 +1,5 @@
 import { api, checkAccess } from "../lib/api";
+import { apiUrl } from "../lib/base";
 
 // Editing a text file a preview shows (internal/workbench/textfile.go): it
 // is read with its stamp, and saved only over that same version unless the
@@ -26,9 +27,9 @@ export async function saveText(
   stamp?: string,
 ): Promise<string> {
   const r = await fetch(
-    "/api/" +
-      url(session, path) +
-      (stamp ? "&stamp=" + encodeURIComponent(stamp) : ""),
+    apiUrl(
+      url(session, path) + (stamp ? "&stamp=" + encodeURIComponent(stamp) : ""),
+    ),
     {
       method: "PUT",
       headers: { "Content-Type": "text/plain; charset=utf-8" },

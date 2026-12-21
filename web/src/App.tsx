@@ -15,6 +15,7 @@ import {
 } from "./layout/widths";
 import { Composer, type Attached } from "./composer/Composer";
 import { sessionToken, type Target } from "./composer/targets";
+import { apiUrl, stripBase, withBase, storageKey } from "./lib/base";
 
 // What became of a message sent to steer (see Manager.Steer).
 type SteerResult = {
@@ -173,7 +174,8 @@ export default function App() {
   const [workspaces, setWorkspaces] = useState<string[]>([]);
   const [left, setLeft] = useState(
     () =>
-      localStorage.getItem("workbench-left") !== "false" && innerWidth > 850,
+      localStorage.getItem(storageKey("workbench-left")) !== "false" &&
+      innerWidth > 850,
   );
   const [connectionError, setConnectionError] = useState("");
   const [authReady, setAuthReady] = useState(false);
@@ -259,11 +261,15 @@ export default function App() {
     [port, setPort] = useState("5173"),
     [panel, setPanel] = useState(
       () =>
-        localStorage.getItem("workbench-right") !== "false" && innerWidth > 850,
+        localStorage.getItem(storageKey("workbench-right")) !== "false" &&
+        innerWidth > 850,
     );
-  useEffect(() => localStorage.setItem("workbench-left", String(left)), [left]);
   useEffect(
-    () => localStorage.setItem("workbench-right", String(panel)),
+    () => localStorage.setItem(storageKey("workbench-left"), String(left)),
+    [left],
+  );
+  useEffect(
+    () => localStorage.setItem(storageKey("workbench-right"), String(panel)),
     [panel],
   );
   useEffect(() => {
@@ -477,7 +483,7 @@ export default function App() {
   useEffect(() => {
     if (!paired) return;
     const source = new EventSource(
-      "/api/events?after=" +
+      apiUrl("events?after=") +
         streamCursor.current +
         "&session=" +
         encodeURIComponent(active),
@@ -988,14 +994,14 @@ export default function App() {
   };
   const applyRoute = async (list: Session[]) => {
     try {
-      await showRoute(parseRoute(location.pathname), list, true);
+      await showRoute(parseRoute(stripBase(location.pathname)), list, true);
     } finally {
       setRouted(true);
     }
   };
   useEffect(() => {
     const moved = () => {
-      const r = parseRoute(location.pathname);
+      const r = parseRoute(stripBase(location.pathname));
       // An unsaved edit in the preview panel keeps the page where it was.
       if (location.pathname !== shownPath.current && !mayLeave()) {
         history.pushState(null, "", shownPath.current);
@@ -1038,8 +1044,8 @@ export default function App() {
       shownPath.current = location.pathname;
       return;
     }
-    const path = routePath(
-      screenRoute({ active, composing, ongoingDir: ongoing?.dir }),
+    const path = withBase(
+      routePath(screenRoute({ active, composing, ongoingDir: ongoing?.dir })),
     );
     const how = navigating.current;
     navigating.current = "replace";
@@ -1381,9 +1387,11 @@ export default function App() {
           at,
         ),
       media: (path, base, stamp, thumb) =>
-        `/api/${thumb ? "thumb" : "media"}?session=${encodeURIComponent(active)}&path=${encodeURIComponent(path)}` +
-        (base ? `&base=${encodeURIComponent(base)}` : "") +
-        (stamp ? `&v=${encodeURIComponent(stamp)}` : ""),
+        apiUrl(
+          `${thumb ? "thumb" : "media"}?session=${encodeURIComponent(active)}&path=${encodeURIComponent(path)}` +
+            (base ? `&base=${encodeURIComponent(base)}` : "") +
+            (stamp ? `&v=${encodeURIComponent(stamp)}` : ""),
+        ),
       here,
       reveal: (path, base) =>
         void (

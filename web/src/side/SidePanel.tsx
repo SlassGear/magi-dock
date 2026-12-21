@@ -33,6 +33,7 @@ import {
   sideVerb,
   terminal,
 } from "./status";
+import { apiUrl } from "../lib/base";
 
 export type SideChat = {
   id: string;
@@ -263,7 +264,7 @@ function SideView({
     setState(emptyState());
     setPending([]);
     const get = async <T,>(suffix: string): Promise<T> => {
-      const r = await fetch(`/api/${path(id)}/${suffix}`, {
+      const r = await fetch(apiUrl(`${path(id)}/${suffix}`), {
         signal: controller.signal,
       });
       checkAccess(r, suffix);
@@ -298,7 +299,7 @@ function SideView({
         );
         if (terminal(live.side.status)) return;
         source = new EventSource(
-          `/api/${path(id)}/events?after=${page.events.at(-1)?.seq ?? 0}`,
+          apiUrl(`${path(id)}/events?after=${page.events.at(-1)?.seq ?? 0}`),
         );
         source.onmessage = (e) => {
           const v = JSON.parse(e.data) as WorkbenchEvent;

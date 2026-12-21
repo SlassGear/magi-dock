@@ -4,6 +4,7 @@ import { randomUUID } from "../lib/uuid";
 import { bankedResets, resetUsable, type ResetCredit } from "../lib/resets";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { Button } from "./ui/button";
+import { storageKey as keyFor } from "../lib/base";
 
 type Attempt = { accountId: string; creditId?: string; idempotencyKey: string };
 export function BankedResets({
@@ -25,7 +26,7 @@ export function BankedResets({
   const storageKey = "workbench:reset-attempt:" + accountId;
   useEffect(() => {
     try {
-      const pending = !!sessionStorage.getItem(storageKey);
+      const pending = !!sessionStorage.getItem(keyFor(storageKey));
       setUncertain(pending);
       if (pending)
         setMessage(
@@ -39,7 +40,7 @@ export function BankedResets({
     setBusy(true);
     setMessage("");
     try {
-      const saved = sessionStorage.getItem(storageKey);
+      const saved = sessionStorage.getItem(keyFor(storageKey));
       const attempt: Attempt = saved
         ? JSON.parse(saved)
         : {
@@ -49,14 +50,14 @@ export function BankedResets({
           };
       if (attempt.accountId !== accountId)
         throw Error("Account changed. Refresh Usage first.");
-      sessionStorage.setItem(storageKey, JSON.stringify(attempt));
+      sessionStorage.setItem(keyFor(storageKey), JSON.stringify(attempt));
       const result = await api<{
         outcome: string;
         usageError?: string;
         message?: string;
       }>("agents/codex/usage/reset", "POST", attempt);
       if (result.outcome === "notAttempted") {
-        sessionStorage.removeItem(storageKey);
+        sessionStorage.removeItem(keyFor(storageKey));
         setUncertain(false);
         setChoice(null);
         setMessage("No reset was used. " + result.message);
@@ -73,7 +74,7 @@ export function BankedResets({
       };
       if (!messages[result.outcome])
         throw Error("Unknown result. Retry only this same attempt.");
-      sessionStorage.removeItem(storageKey);
+      sessionStorage.removeItem(keyFor(storageKey));
       setUncertain(false);
       setChoice(null);
       setMessage(

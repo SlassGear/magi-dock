@@ -4,6 +4,7 @@
 // workbench's routes); a script the workbench adds to framed HTML reports
 // each address (internal/workbench/preview_nav.go), and the panel moves the
 // frame with location.replace, which adds no history entry.
+import { BASE, withBase } from "../lib/base";
 
 export type FrameHistory = {
   // null: a page that said nothing (another site, a page too large to mark).
@@ -70,9 +71,15 @@ export function frameBase(
   p: { url: string; fileUrl?: string },
   mode: "file" | "origin",
   pageOrigin: string,
+  base = BASE,
 ): string {
-  if (mode === "file" && p.fileUrl)
-    return pageOrigin + p.fileUrl.split("/").slice(0, 3).join("/") + "/";
+  if (mode === "file" && p.fileUrl) {
+    // "/__files/<grant>/", under the workbench's path prefix.
+    const url = withBase(p.fileUrl, base);
+    const grant = url.indexOf("/__files/");
+    const end = url.indexOf("/", grant + "/__files/".length);
+    return pageOrigin + url.slice(0, end + 1);
+  }
   return new URL(p.url).origin + "/";
 }
 
@@ -99,9 +106,13 @@ export function fileFrameSrc(
   url: string | undefined,
   load: number,
   anchor?: string,
+  base = BASE,
 ) {
+  // The server names the grant from its root (files.go).
   return (
-    (url ?? "") + (load ? `?r=${load}` : "") + (anchor ? `#${anchor}` : "")
+    withBase(url ?? "", base) +
+    (load ? `?r=${load}` : "") +
+    (anchor ? `#${anchor}` : "")
   );
 }
 

@@ -2,6 +2,7 @@ import { AgentIcon } from "./AgentIcon";
 import { MOSS_CLAUDE_16, MOSS_CLAUDE_32, MOSS_COLORS } from "./MossIcon";
 import { ICON_COLORS, ICON_DRAWINGS } from "./assistantIcons";
 import { Pixels, PixelSvg } from "./pixel";
+import { apiUrl } from "../lib/base";
 
 // An assistant's icon (docs/architecture.md#files-and-settings): a built-in drawing or the image in its
 // folder, square, with the agent it runs on as a badge in the bottom-right
@@ -26,7 +27,7 @@ export const AGENT_NAME: Record<string, string> = {
 
 // The image an assistant's folder holds, loaded again when it changes.
 export const iconURL = (dir: string, version?: number) =>
-  `/api/assistants/${encodeURIComponent(dir)}/icon?v=${version ?? 0}`;
+  apiUrl(`assistants/${encodeURIComponent(dir)}/icon?v=${version ?? 0}`);
 
 // The camera with a blank screen: the badge alone names the agent, so the
 // drawing is the same whichever it runs on.
@@ -88,10 +89,12 @@ export function AssistantIcon({
       )}
       {showBadge &&
         (agent === "claude" || agent === "codex" || agent === "agy") && (
-        <span className={`assistant-badge ${agent}`} aria-hidden>
-          {badge === "mark" && <AgentIcon agent={agent} size={16} decorative />}
-        </span>
-      )}
+          <span className={`assistant-badge ${agent}`} aria-hidden>
+            {badge === "mark" && (
+              <AgentIcon agent={agent} size={16} decorative />
+            )}
+          </span>
+        )}
     </span>
   );
 }

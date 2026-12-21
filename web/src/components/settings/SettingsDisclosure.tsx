@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
+import { storageKey } from "../../lib/base";
 
 const key = (id: string) => `workbench:settings-open:${id}`;
 
@@ -7,7 +8,7 @@ const key = (id: string) => `workbench:settings-open:${id}`;
 // (a private window), in which case it opens as it opens by default.
 export function remembered(id: string): boolean | undefined {
   try {
-    const v = localStorage.getItem(key(id));
+    const v = localStorage.getItem(storageKey(key(id)));
     return v === null ? undefined : v === "1";
   } catch {
     return undefined;
@@ -16,7 +17,7 @@ export function remembered(id: string): boolean | undefined {
 
 function remember(id: string, open: boolean) {
   try {
-    localStorage.setItem(key(id), open ? "1" : "0");
+    localStorage.setItem(storageKey(key(id)), open ? "1" : "0");
   } catch {
     // Not remembered: it opens as by default next time.
   }

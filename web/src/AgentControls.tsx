@@ -34,6 +34,7 @@ import {
   type OptionItem,
   type Options,
 } from "./agentOptions";
+import { apiUrl } from "./lib/base";
 export type { Options } from "./agentOptions";
 
 const ICONS: Partial<Record<keyof Options, LucideIcon>> = {
@@ -102,7 +103,7 @@ async function request<T>(
   method = "GET",
   body?: unknown,
 ): Promise<T> {
-  const r = await fetch("/api/" + path, {
+  const r = await fetch(apiUrl(path), {
     method,
     headers: body ? { "Content-Type": "application/json" } : {},
     body: body ? JSON.stringify(body) : undefined,

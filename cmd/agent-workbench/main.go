@@ -55,6 +55,9 @@ Flags:
   --data-dir PATH      private state directory
   --listen HOST:PORT   listen address (default 0.0.0.0:17880)
   --idle 5m            idle engine timeout
+  --base-path /PATH/   serve, start, install: serve the pages under this
+                       path prefix, for a reverse proxy ("" for the root;
+                       also in Settings → Access)
   --env NAME           install: also pass this variable to the service
   --purge              uninstall: also delete the data directory
 
@@ -77,6 +80,8 @@ type config struct {
 	// update: the release to install, and the program the workbench runs
 	// (from the About tab).
 	to, program string
+	// serve, start, install: the path prefix to save (basepath.go).
+	basePath string
 }
 
 func main() {
@@ -126,6 +131,7 @@ func run() error {
 	flags.BoolVar(&c.purge, "purge", false, "uninstall: also delete the data directory")
 	flags.StringVar(&c.to, "to", "", "update: the release to install (the newest)")
 	flags.StringVar(&c.program, "program", "", "update: the program the workbench runs")
+	flags.StringVar(&c.basePath, "base-path", "", "serve, start, install: path prefix of the pages")
 	// The service name; by default the instance's, from --data-dir and
 	// --listen (instance.go).
 	flags.StringVar(&c.name, "name", workbench.DefaultInstance, "service name")
@@ -145,6 +151,16 @@ func run() error {
 	if action != "version" && action != "help" && action != "-h" && action != "--help" {
 		if err := resolveInstance(&c, given, action); err != nil {
 			return err
+		}
+	}
+	if given["base-path"] {
+		switch action {
+		case "serve", "start", "install":
+			if err := saveBasePath(c); err != nil {
+				return err
+			}
+		case "stop", "status", "uninstall", "update", "doctor":
+			return fmt.Errorf("--base-path is for serve, start and install")
 		}
 	}
 	switch action {
@@ -731,4 +747,31 @@ func logTail(dir string) string {
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// saveBasePath keeps the prefix in the data directory, where the workbench
+// reads it when it starts.
+func saveBasePath(c config) error {
+	// Opening the data of a running workbench would reset what it tracks,
+	// and it would not read the prefix until it starts again.
+	if _, ok := running(c); ok {
+		return errors.New("this workbench is running: change its path prefix in Settings → Access, or stop it first")
+	}
+	if err := os.MkdirAll(c.dataDir, 0o700); err != nil {
+		return err
+	}
+	store, err := workbench.OpenStore(c.dataDir)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	base, err := workbench.SaveBasePath(store, c.basePath)
+	if err != nil {
+		return err
+	}
+	if base == "" {
+		base = "/"
+	}
+	fmt.Printf("Pages are served under %s\n", base)
+	return nil
 }

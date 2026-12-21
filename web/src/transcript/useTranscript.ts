@@ -14,6 +14,7 @@ import {
   settled,
   type State,
 } from "./reducer";
+import { apiUrl } from "../lib/base";
 
 type Page = {
   events: WorkbenchEvent[];
@@ -88,7 +89,7 @@ function reducer(s: State, a: Action): State {
 }
 
 async function getJSON<T>(path: string): Promise<T> {
-  const r = await fetch("/api/" + path);
+  const r = await fetch(apiUrl(path));
   checkAccess(r, path);
   if (!r.ok) throw new Error(await r.text());
   return r.json();

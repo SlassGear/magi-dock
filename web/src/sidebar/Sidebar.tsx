@@ -76,6 +76,7 @@ import {
   type Session,
   needsYou,
 } from "./tree";
+import { storageKey } from "../lib/base";
 
 export const statusLabels: Record<string, string> = {
   external: "Active elsewhere · Read only",
@@ -92,7 +93,7 @@ export const statusLabels: Record<string, string> = {
 
 const readStored = (key: string): Record<string, boolean> => {
   try {
-    return JSON.parse(localStorage.getItem(key) || "{}");
+    return JSON.parse(localStorage.getItem(storageKey(key)) || "{}");
   } catch {
     return {};
   }
@@ -101,7 +102,7 @@ const writeStored = (key: string, k: string, v: boolean) => {
   try {
     const stored = readStored(key);
     stored[k] = v;
-    localStorage.setItem(key, JSON.stringify(stored));
+    localStorage.setItem(storageKey(key), JSON.stringify(stored));
   } catch {}
 };
 

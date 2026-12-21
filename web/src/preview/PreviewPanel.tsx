@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { api, download } from "../lib/api";
+import { withBase, storageKey } from "../lib/base";
 import { PopupMenu } from "../components/PopupMenu";
 import { absolutePath } from "./FileList";
 import {
@@ -64,7 +65,7 @@ const VIEWPORT_KEY = "workbench-preview-viewport";
 
 function storedViewport(): ViewportId {
   try {
-    const v = localStorage.getItem(VIEWPORT_KEY);
+    const v = localStorage.getItem(storageKey(VIEWPORT_KEY));
     if (VIEWPORTS.some((x) => x.id === v)) return v as ViewportId;
   } catch {
     // Blocked storage: Fit.
@@ -526,7 +527,7 @@ function TabView({
   const pickViewport = (v: ViewportId) => {
     setViewport(v);
     try {
-      localStorage.setItem(VIEWPORT_KEY, v);
+      localStorage.setItem(storageKey(VIEWPORT_KEY), v);
     } catch {
       // For this view only.
     }
@@ -542,7 +543,7 @@ function TabView({
   const openTab = () => {
     if (!page) return;
     if (page.preview.fileUrl) {
-      window.open(page.preview.fileUrl, "_blank", "noopener");
+      window.open(withBase(page.preview.fileUrl), "_blank", "noopener");
       return;
     }
     // A service on its preview origin: a new tab signed in with a grant of

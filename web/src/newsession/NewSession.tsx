@@ -51,13 +51,14 @@ import {
   snippetTrigger,
   type Snippet,
 } from "../composer/snippets";
+import { apiUrl, storageKey } from "../lib/base";
 
 type Agent = "claude" | "codex" | "agy";
 const STORE = "workbench-new";
 
 function remembered(): { agent?: Agent; cwd?: string } {
   try {
-    return JSON.parse(localStorage.getItem(STORE) || "{}");
+    return JSON.parse(localStorage.getItem(storageKey(STORE)) || "{}");
   } catch {
     return {};
   }
@@ -178,7 +179,10 @@ export function NewSession({
   }, [text]);
   const remember = (next: { agent?: Agent; cwd?: string }) => {
     try {
-      localStorage.setItem(STORE, JSON.stringify({ ...remembered(), ...next }));
+      localStorage.setItem(
+        storageKey(STORE),
+        JSON.stringify({ ...remembered(), ...next }),
+      );
     } catch {}
   };
   const project = recent.find((p) => p.path === cwd);
@@ -210,7 +214,9 @@ export function NewSession({
   }, [!!st]);
   // "/" commands and "$" skills that work before the session exists
   // (docs/usage.md#new-sessions), for this agent and folder.
-  const catalogURL = `/api/agents/${agent}/commands?cwd=${encodeURIComponent(cwd)}`;
+  const catalogURL = apiUrl(
+    `agents/${agent}/commands?cwd=${encodeURIComponent(cwd)}`,
+  );
   const t = busy || st ? null : trigger(text, caret, agent);
   const [catalog, setCatalog] = useState<{
     url: string;

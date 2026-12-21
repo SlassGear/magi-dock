@@ -53,6 +53,7 @@ import {
 } from "./markup";
 import { MarkLayer } from "./MarkLayer";
 import { animated, dataBytes, restart } from "./animated";
+import { stripBase } from "../lib/base";
 
 const TOOLS: { tool: Tool; label: string; Icon: typeof Hand }[] = [
   { tool: "move", label: "Move", Icon: Hand },
@@ -65,7 +66,7 @@ const TOOLS: { tool: Tool; label: string; Icon: typeof Hand }[] = [
 // Workspace images are fetched afresh each time the viewer opens one:
 // agents rewrite files under the same name.
 const fresh = (item: ViewItem) =>
-  item.kind === "image" && item.src.startsWith("/api/media?");
+  item.kind === "image" && stripBase(item.src).startsWith("/api/media?");
 
 const dataUrl = (b: Blob) =>
   new Promise<string>((resolve, reject) => {

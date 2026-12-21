@@ -20,13 +20,14 @@ import {
   toDisk,
 } from "./text";
 import { markUnsaved, mayLeave } from "./unsaved";
+import { storageKey } from "../lib/base";
 
 const WRAP_KEY = "workbench-editor-wrap";
 const SAVE_KEYS = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘S" : "Ctrl+S";
 
 function storedWrap(): boolean {
   try {
-    return localStorage.getItem(WRAP_KEY) !== "off";
+    return localStorage.getItem(storageKey(WRAP_KEY)) !== "off";
   } catch {
     return true;
   }
@@ -257,7 +258,7 @@ export function TextEditor({
   const pickWrap = (on: boolean) => {
     setWrap(on);
     try {
-      localStorage.setItem(WRAP_KEY, on ? "on" : "off");
+      localStorage.setItem(storageKey(WRAP_KEY), on ? "on" : "off");
     } catch {
       // For this view only.
     }

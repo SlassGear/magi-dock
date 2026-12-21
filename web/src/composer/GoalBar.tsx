@@ -8,13 +8,14 @@ import {
   goalTone,
   type Goal,
 } from "./goal";
+import { storageKey } from "../lib/base";
 
 // Goals the user closed after they ended, per browser.
 const dismissKey = (session: string) => "workbench:goal-dismissed:" + session;
 const goalKey = (g: Goal) => g.updated + "\n" + g.objective;
 function dismissedFor(session: string): string | null {
   try {
-    return localStorage.getItem(dismissKey(session));
+    return localStorage.getItem(storageKey(dismissKey(session)));
   } catch {
     return null;
   }
@@ -77,7 +78,7 @@ export function GoalBar({
   };
   const dismiss = () => {
     try {
-      localStorage.setItem(dismissKey(sessionId), goalKey(goal));
+      localStorage.setItem(storageKey(dismissKey(sessionId)), goalKey(goal));
     } catch {
       // Hidden for this page view only.
     }

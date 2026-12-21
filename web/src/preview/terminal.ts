@@ -1,3 +1,4 @@
+import { BASE, apiUrl } from "../lib/base";
 // Terminal tabs (internal/workbench/terminal.go): a shell on the workbench
 // that lives until it is closed. The page only shows it: its view exists
 // while its tab is shown, and attaching again replays what it showed.
@@ -10,8 +11,9 @@ export const inTerminal = (target: EventTarget | null) =>
 export const socketUrl = (
   id: string,
   loc: Pick<Location, "protocol" | "host">,
+  base = BASE,
 ) =>
-  `${loc.protocol === "https:" ? "wss:" : "ws:"}//${loc.host}/api/terminals/${encodeURIComponent(id)}/socket`;
+  `${loc.protocol === "https:" ? "wss:" : "ws:"}//${loc.host}${apiUrl(`terminals/${encodeURIComponent(id)}/socket`, base)}`;
 
 // What the workbench says on a socket besides output (text frames).
 export type TerminalControl = { exit?: number; missing?: boolean };

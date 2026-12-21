@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { TerminalActivity } from "./TerminalActivity";
+import { BasePath } from "./BasePath";
 import { Copy, Eye, EyeOff, LogOut, RefreshCw } from "lucide-react";
 import { api } from "../../lib/api";
 import {
@@ -23,6 +24,7 @@ type Settings = {
   allowedOrigins: string[];
   username?: string;
   signedIn?: number;
+  basePath?: string;
 };
 type Secrets = { pairingCode?: string; username?: string; password?: string };
 
@@ -406,6 +408,7 @@ export function AccessTab({
           every device out.
         </p>
       )}
+      <BasePath saved={saved ? (saved.basePath ?? "") : undefined} />
       <TerminalActivity />
     </>
   );

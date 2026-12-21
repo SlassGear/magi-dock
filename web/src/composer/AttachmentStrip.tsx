@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { FileText, Loader2, Paperclip, TriangleAlert, X } from "lucide-react";
 import { droppedFiles, type Attachment } from "./attachments";
 import type { ViewItem } from "../transcript/media";
+import { withBase } from "../lib/base";
 
 export const sizeText = (n: number) =>
   n < 1024
@@ -29,7 +30,7 @@ export function AttachmentStrip({
   const ready = items.filter((a) => a.state === "ready" && a.kind === "image");
   const gallery: ViewItem[] = ready.map((a) => ({
     kind: "image",
-    src: a.url!,
+    src: withBase(a.url!),
     title: a.name,
     attachment: a.key,
   }));
@@ -62,7 +63,7 @@ export function AttachmentStrip({
               aria-label={`View ${a.name}`}
               onClick={() => onView?.(gallery, ready.indexOf(a))}
             >
-              <img src={a.url} alt={a.name} />
+              <img src={withBase(a.url!)} alt={a.name} />
             </button>
           ) : (
             <span className="attachment-state">

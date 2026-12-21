@@ -1,5 +1,6 @@
 // Side panel widths: user-adjustable, saved per browser, and clamped so the
 // conversation column never gets narrower than MIN_CONVERSATION.
+import { storageKey } from "../lib/base";
 
 export type Side = "left" | "right";
 // The right panel has its own width while it shows a preview (0 is half
@@ -51,7 +52,7 @@ export function clampWidths(
 
 export function loadWidths(): Widths {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) || "{}");
+    const v = JSON.parse(localStorage.getItem(storageKey(KEY)) || "{}");
     return {
       left: limitWidth("left", Number(v.left) || DEFAULT_WIDTHS.left),
       right: limitWidth("right", Number(v.right) || DEFAULT_WIDTHS.right),
@@ -65,7 +66,7 @@ export function loadWidths(): Widths {
 
 export function saveWidths(w: Widths) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(w));
+    localStorage.setItem(storageKey(KEY), JSON.stringify(w));
   } catch {}
 }
 
@@ -76,7 +77,9 @@ const SIDE_KEPT = 20;
 
 export function loadSideOpen(): Record<string, boolean> {
   try {
-    const v: unknown = JSON.parse(localStorage.getItem(SIDE_KEY) || "[]");
+    const v: unknown = JSON.parse(
+      localStorage.getItem(storageKey(SIDE_KEY)) || "[]",
+    );
     return Array.isArray(v)
       ? Object.fromEntries(
           v.filter((x) => typeof x === "string").map((x) => [x, true]),
@@ -90,6 +93,9 @@ export function loadSideOpen(): Record<string, boolean> {
 export function saveSideOpen(open: Record<string, boolean>) {
   try {
     const ids = Object.keys(open).filter((id) => open[id]);
-    localStorage.setItem(SIDE_KEY, JSON.stringify(ids.slice(-SIDE_KEPT)));
+    localStorage.setItem(
+      storageKey(SIDE_KEY),
+      JSON.stringify(ids.slice(-SIDE_KEPT)),
+    );
   } catch {}
 }

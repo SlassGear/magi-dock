@@ -44,6 +44,7 @@ import { useComposerInbox } from "./inbox";
 import { QuickStart } from "../assistants/QuickStart";
 import type { Starter } from "../lib/assistants";
 import type { ViewItem } from "../transcript/media";
+import { apiUrl } from "../lib/base";
 
 export type SendMode = "send" | "steer" | "queue";
 // What a message carries besides its text: images (their upload, and where
@@ -72,7 +73,7 @@ const imageDrafts = new Map<string, Attachment[]>();
 
 // A session's commands and skills (commands.ts keeps them a minute).
 const catalogFor = (id: string) =>
-  loadCatalog(`/api/sessions/${encodeURIComponent(id)}/commands`);
+  loadCatalog(apiUrl(`sessions/${encodeURIComponent(id)}/commands`));
 
 export function Composer({
   session,

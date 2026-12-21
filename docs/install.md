@@ -104,9 +104,60 @@ agent-workbench stop --data-dir ~/.local/state/agent-workbench-work
 - The one in the default data directory is the default workbench, unchanged. Another needs its own `--listen` the first time, and is named after its port: the service `agent-workbench-17881` (systemd unit, launchd agent `local.agent-workbench-17881`, or Run entry on Windows), and its agents' units `agent-workbench-17881-session-*`. The name and address are kept in `instance.json` in its data directory, so `start`, `stop`, `status` and `uninstall` find it from `--data-dir` alone.
 - Each has its own settings. Choose each one's programs and home folders in **Settings → Agents**, or set `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when installing it.
 - Each signs in other devices on its own. Browsers share cookies between the ports of one address, so each workbench uses a cookie of its own: signing in to one does not sign you out of another.
-- **Through a tunnel,** give each workbench its own public host name, for example a Cloudflare Tunnel with `aw.example.com` → `localhost:17880` and `aw-work.example.com` → `localhost:17881`. A workbench can't sit under a path of another address. Then, on this computer, open the second one at `http://agent.localhost:17881`, choose how other devices sign in, and add its public address (`https://aw-work.example.com`) to its **Allowed origins**.
+- **Through a tunnel,** give each workbench its own public host name, for example a Cloudflare Tunnel with `aw.example.com` → `localhost:17880` and `aw-work.example.com` → `localhost:17881`, or put them under paths of one host name ([Under a path](#under-a-path)). Then, on this computer, open the second one at `http://agent.localhost:17881`, choose how other devices sign in, and add its public address (`https://aw-work.example.com`) to its **Allowed origins**.
 - `install` moves an older login start of the same data directory, made under the default name, to the new one.
 - They share the one installed program: `install` from either upgrades it for both.
+
+## Under a path
+
+A workbench can be served under a path prefix, such as `https://example.com/aw1/`, so a reverse proxy can put it beside other services, or several workbenches under one host name. Set the prefix in **Settings → Access → Path prefix**, which applies at once, or with `--base-path /aw1/` on `serve`, `start` or `install` (kept in the data directory; `--base-path /` goes back to the root).
+
+- The proxy forwards the path as it is: `/aw1/…` reaches the workbench as `/aw1/…`, not stripped. It must pass WebSocket upgrades (terminals) and not buffer responses (the live event stream).
+- A page address at the root (`http://agent.localhost:17880/`, or a tunnel that still points at the root) moves to the prefix, so these keep working with nothing changed. The API also answers at the root, for the `agent-workbench` commands and pages opened there. After a change in Settings, the previous prefix keeps working until the workbench restarts, so pages open there keep going and their addresses move to the new one. `--base-path` is refused while the workbench runs; change it in Settings then. Previews of dev servers stay on their own address (`p-….agent.localhost`) and, as through any proxy, open only on this computer.
+- The sign-in cookie, the password prompt and the browser's own settings (theme, panel widths, choices of the new-session page) belong to the prefix, so workbenches under one host name keep them apart. Moving to another prefix starts those browser settings afresh; a device signed in with the pairing code stays signed in when it follows the move, and under the password the browser asks for it again.
+- Add the proxy's address (`https://example.com`) to **Allowed origins** of each workbench behind it, as for a tunnel.
+
+**cloudflared** (`~/.cloudflared/config.yml`; the path is a regular expression):
+
+```yaml
+ingress:
+  - hostname: example.com
+    path: ^/aw1(/|$)
+    service: http://localhost:17880
+  - hostname: example.com
+    path: ^/aw2(/|$)
+    service: http://localhost:17881
+  - service: http_status:404
+```
+
+**nginx** (no path after the address in `proxy_pass`, so the prefix stays):
+
+```nginx
+location /aw1/ {
+    proxy_pass http://127.0.0.1:17880;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;  # map $http_upgrade $connection_upgrade { default upgrade; '' close; }
+    proxy_set_header Host $host;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+}
+```
+
+**Caddy** (`handle`, not `handle_path`, which strips the prefix):
+
+```caddyfile
+example.com {
+    redir /aw1 /aw1/
+    redir /aw2 /aw2/
+    handle /aw1/* {
+        reverse_proxy 127.0.0.1:17880
+    }
+    handle /aw2/* {
+        reverse_proxy 127.0.0.1:17881
+    }
+}
+```
 
 ## Platform notes
 

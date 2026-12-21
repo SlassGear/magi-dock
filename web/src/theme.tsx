@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { isPalette, type Palette } from "./themes";
+import { storageKey } from "./lib/base";
 type Theme = "light" | "dark" | "system";
 const Context = createContext({
   theme: "system" as Theme,
@@ -9,11 +10,11 @@ const Context = createContext({
 });
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, set] = useState<Theme>(() => {
-    const v = localStorage.getItem("workbench-theme");
+    const v = localStorage.getItem(storageKey("workbench-theme"));
     return v === "dark" || v === "light" ? v : "system";
   });
   const [palette, setPaletteState] = useState<Palette>(() => {
-    const v = localStorage.getItem("workbench-palette");
+    const v = localStorage.getItem(storageKey("workbench-palette"));
     return isPalette(v) ? v : "default";
   });
   useEffect(() => {
@@ -41,12 +42,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       value={{
         theme,
         setTheme: (v) => {
-          localStorage.setItem("workbench-theme", v);
+          localStorage.setItem(storageKey("workbench-theme"), v);
           set(v);
         },
         palette,
         setPalette: (v) => {
-          localStorage.setItem("workbench-palette", v);
+          localStorage.setItem(storageKey("workbench-palette"), v);
           setPaletteState(v);
         },
       }}

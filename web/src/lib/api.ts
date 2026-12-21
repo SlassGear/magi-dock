@@ -1,3 +1,4 @@
+import { apiUrl } from "./base";
 // How the shell reacts to a refused API call. Other devices get the
 // server's own page (marked X-Workbench-Access) when access from them is off,
 // the password changed, or too many attempts failed: reloading shows that
@@ -33,7 +34,7 @@ export async function api<T>(
   method = "GET",
   body?: unknown,
 ): Promise<T> {
-  const r = await fetch("/api/" + path, {
+  const r = await fetch(apiUrl(path), {
     method,
     headers: body ? { "Content-Type": "application/json" } : {},
     body: body ? JSON.stringify(body) : undefined,
@@ -47,9 +48,9 @@ export async function api<T>(
 // Where a file or folder a session wrote downloads from: a file as it is,
 // a folder as a zip made while it is sent.
 export function downloadUrl(session: string, path: string, base?: string) {
-  return (
-    `/api/download?session=${encodeURIComponent(session)}&path=${encodeURIComponent(path)}` +
-    (base ? `&base=${encodeURIComponent(base)}` : "")
+  return apiUrl(
+    `download?session=${encodeURIComponent(session)}&path=${encodeURIComponent(path)}` +
+      (base ? `&base=${encodeURIComponent(base)}` : ""),
   );
 }
 
