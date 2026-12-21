@@ -22,8 +22,8 @@ import (
 // leaves its request there as a file, and the workbench answers with one;
 // the same token is checked as over HTTP. The folder is the user's alone.
 
-// EnvMailbox names the folder for the agent-workbench command.
-const EnvMailbox = "AGENT_WORKBENCH_MAILBOX"
+// EnvMailbox names the folder for the magi-dock command.
+const EnvMailbox = "MAGI_DOCK_MAILBOX"
 
 // MailboxRequest is a request the command leaves in the mailbox.
 type MailboxRequest struct {

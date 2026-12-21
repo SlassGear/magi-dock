@@ -25,16 +25,45 @@ const (
 	agentTokenFile = "agent-token"
 	agentHeader    = "X-Workbench-Agent"
 	// What an engine's environment carries for the command.
-	EnvBin         = "AGENT_WORKBENCH_BIN"
-	EnvMagiDockBin = "MAGI_DOCK_BIN"
-	EnvDataDir     = "AGENT_WORKBENCH_DATA_DIR"
-	EnvSession     = "AGENT_WORKBENCH_SESSION"
+	EnvBin     = "MAGI_DOCK_BIN"
+	EnvDataDir = "MAGI_DOCK_DATA_DIR"
+	EnvSession = "MAGI_DOCK_SESSION"
 	// Limits on what agents schedule.
 	agentRoutinesMax   = 20
 	agentMinMinutes    = 15
 	agentMessageMax    = 8 << 10
 	agentMessagePrefix = "[From another session: "
 )
+
+// legacyEnv names the Agent Workbench variable each one replaces. Engines
+// still get both, so scripts and assistant rules written before the rename
+// keep working; the legacy names are deprecated.
+var legacyEnv = map[string]string{
+	EnvBin:     "AGENT_WORKBENCH_BIN",
+	EnvDataDir: "AGENT_WORKBENCH_DATA_DIR",
+	EnvSession: "AGENT_WORKBENCH_SESSION",
+	EnvMailbox: "AGENT_WORKBENCH_MAILBOX",
+}
+
+// LegacyEnv is the deprecated Agent Workbench name of an Env* variable.
+func LegacyEnv(name string) string { return legacyEnv[name] }
+
+// Getenv reads an Env* variable, falling back to its legacy name: an engine
+// started by a workbench from before the rename carries only that one.
+func Getenv(name string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	if legacy := legacyEnv[name]; legacy != "" {
+		return os.Getenv(legacy)
+	}
+	return ""
+}
+
+// withEngineEnv sets an Env* variable under its name and its legacy one.
+func withEngineEnv(env []string, name, value string) []string {
+	return withEnv(withEnv(env, name, value), legacyEnv[name], value)
+}
 
 // engineEnv adds what the magi-dock / agent-workbench command needs to an
 // engine's environment.
@@ -43,17 +72,16 @@ func (m *Manager) engineEnv(env []string, session string) []string {
 		env = os.Environ()
 	}
 	if bin, err := os.Executable(); err == nil {
-		env = withEnv(env, EnvBin, bin)
-		env = withEnv(env, EnvMagiDockBin, bin)
+		env = withEngineEnv(env, EnvBin, bin)
 		if dir := m.commandDir(bin); dir != "" {
 			env = prependPath(env, dir)
 		}
 	}
-	env = withEnv(env, EnvDataDir, m.store.dir)
+	env = withEngineEnv(env, EnvDataDir, m.store.dir)
 	if box := mailboxDir(m.store.dir); box != "" {
-		env = withEnv(env, EnvMailbox, box)
+		env = withEngineEnv(env, EnvMailbox, box)
 	}
-	return withEnv(env, EnvSession, session)
+	return withEngineEnv(env, EnvSession, session)
 }
 
 // commandLink guards the links commandDir keeps up to date.
@@ -129,7 +157,7 @@ func prependPath(env []string, dir string) []string {
 
 // AgentRoutineRequest is a routine an agent asks for.
 type AgentRoutineRequest struct {
-	// The session asking (AGENT_WORKBENCH_SESSION); empty from a terminal.
+	// The session asking (MAGI_DOCK_SESSION); empty from a terminal.
 	Caller  string `json:"caller"`
 	Name    string `json:"name"`
 	Message string `json:"message"`

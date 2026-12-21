@@ -185,15 +185,27 @@ func TestAgentSendLabelsTheMessage(t *testing.T) {
 
 func TestEnginesLearnWhereTheWorkbenchIs(t *testing.T) {
 	m, _ := fixture(t)
-	env := m.engineEnv([]string{"PATH=/bin", EnvSession + "=old"}, "claude:x")
+	env := m.engineEnv([]string{"PATH=/bin", EnvSession + "=old", LegacyEnv(EnvSession) + "=old"}, "claude:x")
 	got := map[string]string{}
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
+		if _, seen := got[k]; seen {
+			t.Fatalf("%s set twice: %v", k, env)
+		}
 		got[k] = v
 	}
 	dir := filepath.Join(m.store.dir, "bin")
-	if got[EnvSession] != "claude:x" || got[EnvDataDir] != m.store.dir || got[EnvBin] == "" || got[EnvMagiDockBin] != got[EnvBin] || got["PATH"] != dir+string(os.PathListSeparator)+"/bin" {
+	if got[EnvSession] != "claude:x" || got[EnvDataDir] != m.store.dir || got[EnvBin] == "" || got["PATH"] != dir+string(os.PathListSeparator)+"/bin" {
 		t.Fatalf("env: %v", got)
+	}
+	// The deprecated Agent Workbench names carry the same values.
+	for _, name := range []string{EnvBin, EnvDataDir, EnvSession} {
+		if legacy := LegacyEnv(name); legacy == "" || got[legacy] != got[name] {
+			t.Fatalf("%s: %q, %s: %q", name, got[name], legacy, got[legacy])
+		}
+	}
+	if got[EnvMailbox] != got[LegacyEnv(EnvMailbox)] {
+		t.Fatalf("mailbox: %q, legacy %q", got[EnvMailbox], got[LegacyEnv(EnvMailbox)])
 	}
 	// Both magi-dock and the legacy agent-workbench name point to this binary,
 	// kept up to date.

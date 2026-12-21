@@ -44,7 +44,7 @@ func messageCommand(action string, args []string) error {
 	}
 	flags := flag.NewFlagSet(action, flag.ContinueOnError)
 	flags.Usage = func() { fmt.Fprint(os.Stderr, messageUsage) }
-	dataDir := os.Getenv(workbench.EnvDataDir)
+	dataDir := workbench.Getenv(workbench.EnvDataDir)
 	if dataDir == "" {
 		dataDir = defaultDataDir()
 	}

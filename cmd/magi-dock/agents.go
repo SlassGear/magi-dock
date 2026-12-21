@@ -60,7 +60,7 @@ func newLocalClient(dataDir string) (*localClient, error) {
 	info, err := workbench.ReadServerInfo(dataDir)
 	// A sandbox (Codex's) may hide other processes: with the mailbox, the
 	// request itself finds out whether the workbench answers.
-	if err != nil || (!workbench.ProcessAlive(info.PID) && os.Getenv(workbench.EnvMailbox) == "") {
+	if err != nil || (!workbench.ProcessAlive(info.PID) && workbench.Getenv(workbench.EnvMailbox) == "") {
 		return nil, fmt.Errorf("the workbench is not running (data directory %s)", dataDir)
 	}
 	token, err := os.ReadFile(filepath.Join(dataDir, "agent-token"))
@@ -74,7 +74,7 @@ func newLocalClient(dataDir string) (*localClient, error) {
 	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
 		host = "127.0.0.1"
 	}
-	return &localClient{base: "http://" + net.JoinHostPort(host, port) + "/api/local/", token: strings.TrimSpace(string(token)), caller: os.Getenv(workbench.EnvSession)}, nil
+	return &localClient{base: "http://" + net.JoinHostPort(host, port) + "/api/local/", token: strings.TrimSpace(string(token)), caller: workbench.Getenv(workbench.EnvSession)}, nil
 }
 
 func (c *localClient) call(method, path string, body, out any) error {
@@ -103,7 +103,7 @@ func (c *localClient) call(method, path string, body, out any) error {
 	if err != nil {
 		// A sandbox without network (Codex's) still has the mailbox.
 		var op *net.OpError
-		box := os.Getenv(workbench.EnvMailbox)
+		box := workbench.Getenv(workbench.EnvMailbox)
 		if !errors.As(err, &op) || op.Op != "dial" || box == "" {
 			return err
 		}
@@ -139,7 +139,7 @@ func agentCommand(group string, args []string) error {
 	verb, args := args[0], args[1:]
 	flags := flag.NewFlagSet(group+" "+verb, flag.ContinueOnError)
 	flags.Usage = func() { fmt.Fprint(os.Stderr, agentUsage) }
-	dataDir := os.Getenv(workbench.EnvDataDir)
+	dataDir := workbench.Getenv(workbench.EnvDataDir)
 	if dataDir == "" {
 		dataDir = defaultDataDir()
 	}

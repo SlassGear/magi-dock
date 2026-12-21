@@ -46,7 +46,7 @@ func welcomeText(lang string, others []Assistant) string {
 func setUpText(name, lang string) string {
 	return workbenchText("Set up", fmt.Sprintf(`You were just made, as %q, with an empty procedure. Write to the user in %s.
 
-Ask what you should do: the job, its inputs and outputs, when (on request or on a schedule), and which steps need their approval. Then follow the create-assistant skill (.agents/skills/create-assistant/ at the top of this repository) from step 4: write your AGENTS.md, any scripts in tools/ with tests, your routines (off until they work), and in assistant.toml your description, capabilities and examples (in the user's language: they are your home card in the page). Once everything works, switch the routines on, set ready = true, and run "$AGENT_WORKBENCH_BIN" assistant reload.
+Ask what you should do: the job, its inputs and outputs, when (on request or on a schedule), and which steps need their approval. Then follow the create-assistant skill (.agents/skills/create-assistant/ at the top of this repository) from step 4: write your AGENTS.md, any scripts in tools/ with tests, your routines (off until they work), and in assistant.toml your description, capabilities and examples (in the user's language: they are your home card in the page). Once everything works, switch the routines on, set ready = true, and run "$MAGI_DOCK_BIN" assistant reload.
 
 Never ask for a password, token or key in this conversation: tell the user how to save it themselves.`, name, languageNames[lang]))
 }
