@@ -6,7 +6,7 @@ def agent_text(d):
  item=d.get('params',{}).get('item',{})
  return str(item.get('text','')) if item.get('type')=='agentMessage' else ''
 base_state=pathlib.Path(os.environ.get('XDG_STATE_HOME',str(pathlib.Path.home()/'.local/state')))
-state=base_state/'magi-dock' if (base_state/'magi-dock').exists() or not (base_state/'agent-workbench').exists() else base_state/'agent-workbench';cookie=''
+state=base_state/'magi-dock' if (base_state/'magi-dock').exists() or not (base_state/'magi-dock').exists() else base_state/'magi-dock';cookie=''
 def api(path,body=None):
  global cookie
  req=urllib.request.Request('http://127.0.0.1:17880/api/'+path,data=json.dumps(body).encode() if body is not None else None,headers={'Host':'magi.localhost:17880','Origin':'http://magi.localhost:17880','Content-Type':'application/json','Cookie':cookie})

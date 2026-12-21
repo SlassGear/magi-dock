@@ -128,7 +128,7 @@ func TestDirectEngineExitEndsWhatItLeft(t *testing.T) {
 
 func TestLocalShutdownNeedsTheTokenFromThisMachine(t *testing.T) {
 	m, _ := fixture(t)
-	s := NewServer(m, nil, "agent.localhost:17880", "")
+	s := NewServer(m, nil, "magi.localhost:17880", "")
 	stopped := 0
 	s.stopToken, s.stop = "secret", func() { stopped++ }
 	try := func(method, remote, tok string) int {

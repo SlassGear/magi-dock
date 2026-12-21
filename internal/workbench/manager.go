@@ -413,7 +413,7 @@ func (m *Manager) Start(id string) error {
 	if run, err := m.cli(launched.Agent); err == nil {
 		launched.run = run
 	}
-	// The agent-workbench command finds this workbench and session.
+	// The magi-dock command finds this workbench and session.
 	launched.run.Env = m.engineEnv(launched.run.Env, r.session.ID)
 	proc, err := m.launch(launched, func(v map[string]any) { m.receive(id, generation, v) }, func(err error) { m.exited(id, generation, err) })
 	if err != nil {
@@ -425,7 +425,7 @@ func (m *Manager) Start(id string) error {
 	m.status(r, "starting")
 	switch r.session.Agent {
 	case "codex":
-		return proc.Input(map[string]any{"id": "init", "method": "initialize", "params": map[string]any{"clientInfo": map[string]any{"name": "agent_workbench", "title": "Agent Workbench", "version": "0.1.0"}, "capabilities": map[string]any{"experimentalApi": true}}})
+		return proc.Input(map[string]any{"id": "init", "method": "initialize", "params": map[string]any{"clientInfo": map[string]any{"name": "magi_dock", "title": "Magi Dock", "version": "0.1.0"}, "capabilities": map[string]any{"experimentalApi": true}}})
 	case "agy":
 		return proc.Input(agyInitializeRequest())
 	default:
@@ -1688,7 +1688,7 @@ func (m *Manager) moveSessionRows(oldID, newID string) {
 // stopping them already; either way the sessions are asleep afterwards.
 func (m *Manager) Shutdown() {
 	// Terminals are the workbench's children: they end with it.
-	m.endTerminals("", "workbench stopped")
+	m.endTerminals("", "Magi Dock stopped")
 	m.awake.Release()
 	m.mu.Lock()
 	m.closing = true
@@ -1771,7 +1771,7 @@ func unitArgs(unit, cwd string) []string {
 // the automatic fallback. Claude Code matches no rule on a command that starts
 // with a variable, so these name the command engineEnv puts on the PATH; a
 // command chained or substituted into one still needs its own approval.
-const claudeMessageRules = "Bash(agent-workbench reply *),Bash(agent-workbench ask *),Bash(magi-dock reply *),Bash(magi-dock ask *)"
+const claudeMessageRules = "Bash(magi-dock reply *),Bash(magi-dock ask *)"
 
 // agentCommand is the agent binary and arguments for a session's engine.
 func agentCommand(s Session) (string, []string, error) {

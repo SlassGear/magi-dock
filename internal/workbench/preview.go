@@ -225,7 +225,7 @@ func (m *Manager) CreatePreview(id, kind, path, base, target, command string, po
 			if p.stop != nil {
 				_ = p.stop()
 			}
-			return nil, errors.New("cannot proxy the workbench itself")
+			return nil, errors.New("cannot proxy Magi Dock itself")
 		}
 		if p.Owned {
 			deadline := time.Now().Add(10 * time.Second)

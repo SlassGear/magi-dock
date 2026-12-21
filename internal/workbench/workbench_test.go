@@ -151,7 +151,7 @@ func TestSecurityPreviewRange(t *testing.T) {
 	_ = os.WriteFile(outside, []byte("secret"), 0600)
 	_ = os.Symlink(outside, filepath.Join(root, "escape"))
 	session, _ := m.Create("claude", root, "preview")
-	s := pairedServer(m, fstest.MapFS{"index.html": {Data: []byte("app")}}, "agent.localhost:17880", "pair")
+	s := pairedServer(m, fstest.MapFS{"index.html": {Data: []byte("app")}}, "magi.localhost:17880", "pair")
 	if w := lan(t, s, "GET", "/api/sessions", "", nil); w.Code != 401 {
 		t.Fatal(w.Code)
 	}
@@ -284,7 +284,7 @@ func TestProxyCredentialIsolation(t *testing.T) {
 	defer up.Close()
 	m, _ := fixture(t)
 	v, _ := m.Create("codex", t.TempDir(), "")
-	p, err := m.CreatePreview(v.ID, "service", "", "", up.URL, "", 0, "agent.localhost:17880")
+	p, err := m.CreatePreview(v.ID, "service", "", "", up.URL, "", 0, "magi.localhost:17880")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +315,7 @@ func TestWebSocketUpgrade(t *testing.T) {
 	defer up.Close()
 	m, _ := fixture(t)
 	session, _ := m.Create("codex", t.TempDir(), "")
-	p, err := m.CreatePreview(session.ID, "service", "", "", up.URL, "", 0, "agent.localhost:17880")
+	p, err := m.CreatePreview(session.ID, "service", "", "", up.URL, "", 0, "magi.localhost:17880")
 	if err != nil {
 		t.Fatal(err)
 	}

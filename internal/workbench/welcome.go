@@ -12,17 +12,17 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-// Messages Agent Workbench itself sends to assistants (docs/architecture.md#moss-and-memory): the
+// Messages Magi Dock itself sends to assistants (docs/architecture.md#moss-and-memory): the
 // personal assistant's welcome after setting up, and a built-in's set-up
 // conversation when it is turned on. They are real turns, labelled
-// "[Workbench: <name>]" for the agent and the transcript.
+// "[Magi Dock: <name>]" for the agent and the transcript.
 
 //go:embed assistant/welcome.md
 var welcomeOutline string
 
 // workbenchText labels a message from the workbench.
 func workbenchText(name, body string) string {
-	return "[Workbench: " + name + "]\n\n" + body
+	return "[Magi Dock: " + name + "]\n\n" + body
 }
 
 // welcomeText asks the personal assistant to greet the user, naming the

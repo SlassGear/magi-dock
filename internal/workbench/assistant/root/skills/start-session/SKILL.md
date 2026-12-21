@@ -1,11 +1,11 @@
 ---
 name: start-session
-description: Start a separate Agent Workbench session for a piece of work, which the user then opens and continues from the sidebar. Use only when the user asks for one ("start a new session for this", "open a separate session to fix X", "开个新会话处理…"); never on your own, and not for your own sub-tasks (use your own subagents for those, as before).
+description: Start a separate Magi Dock session for a piece of work, which the user then opens and continues from the sidebar. Use only when the user asks for one ("start a new session for this", "open a separate session to fix X", "开个新会话处理…"); never on your own, and not for your own sub-tasks (use your own subagents for those, as before).
 ---
 
 # Start a session
 
-The session is an ordinary one in Agent Workbench: it is listed under its project in the sidebar, and the user opens it and carries on there. It is not yours: you do not watch it or get its replies.
+The session is an ordinary one in Magi Dock: it is listed under its project in the sidebar, and the user opens it and carries on there. It is not yours: you do not watch it or get its replies.
 
 1. **Where.** The folder it works in, usually a project the user named. If it is not clear which, ask in one short question. Not this repository of assistants: work for an assistant stays with that assistant.
 2. **What.** Write its first message so that it stands alone: the task, what you already know (paths, errors, links, decisions made), and when it is done. The new session sees nothing of this conversation.

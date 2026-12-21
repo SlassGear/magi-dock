@@ -231,7 +231,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		default:
-			remotePage(w, http.StatusForbidden, "off", "Access from other devices is off", "This workbench only answers on the computer that runs it. To use it from here, open Settings there and choose a pairing code or a password for other devices.")
+			remotePage(w, http.StatusForbidden, "off", "Access from other devices is off", "This Magi Dock only answers on the computer that runs it. To use it from here, open Settings there and choose a pairing code or a password for other devices.")
 			return
 		}
 	}
@@ -1294,7 +1294,7 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			// only for a browser on it (elsewhere, paths download).
 			var v struct{ Path, Base string }
 			if !thisComputer(r) {
-				err = errors.New("Show in Files opens on the workbench computer; download the file instead")
+				err = errors.New("Show in Files opens on the Magi Dock computer; download the file instead")
 			} else if err = decode(w, r, &v); err == nil {
 				if err = m.Attach(id); err == nil {
 					var full, rel string
@@ -1673,11 +1673,7 @@ func listFolder(full string, entries []os.DirEntry, show string, name func(strin
 }
 
 func (s *Server) canonicalHosts() []string {
-	hosts := []string{s.Host}
-	if h, port, err := net.SplitHostPort(s.Host); err == nil && strings.EqualFold(h, "magi.localhost") {
-		hosts = append(hosts, "agent.localhost:"+port)
-	}
-	return hosts
+	return []string{s.Host}
 }
 
 func (s *Server) isCanonicalHost(host string) bool {

@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/winkidney/agent-workbench/internal/workbench"
+	"github.com/SlassGear/magi-dock/internal/workbench"
 )
 
 // Several workbenches can run for one user, each with its own --data-dir
@@ -17,16 +17,35 @@ import (
 // address are recorded in the data directory, so stop, status and uninstall
 // find the instance from --data-dir alone.
 
-// resolveDefaultDataDir smoothly inherits an existing agent-workbench state
-// directory so upgrades keep pairing codes, metadata and settings; fresh
-// installs use magi-dock.
-func resolveDefaultDataDir(base string) string {
-	next := filepath.Join(base, workbench.DefaultInstance)
-	legacy := filepath.Join(base, workbench.LegacyInstance)
-	if !exists(next) && exists(legacy) {
-		return legacy
+// stopLegacy stops the Agent Workbench install before its data moves; tests
+// replace it so they never stop a real service.
+var stopLegacy = stop
+
+// moveLegacyData moves the data directory an Agent Workbench install kept
+// beside the default one (docs/migration.md) to the default place, when c
+// uses the default place and it does not exist yet.
+func moveLegacyData(c config) error {
+	if !sameDir(c.dataDir, defaultDataDir()) || exists(c.dataDir) {
+		return nil
 	}
-	return next
+	legacy := filepath.Join(filepath.Dir(c.dataDir), workbench.LegacyInstance)
+	if !exists(legacy) {
+		return nil
+	}
+	// Stop it under its old name first: its login start may still run it.
+	old := c
+	old.dataDir, old.name = legacy, workbench.LegacyInstance
+	if err := stopLegacy(old, false); err != nil {
+		return err
+	}
+	if info, err := workbench.ReadServerInfo(legacy); err == nil && workbench.ProcessAlive(info.PID) {
+		return fmt.Errorf("a workbench still runs from %s (process %d): stop it, then run install again", legacy, info.PID)
+	}
+	if err := os.Rename(legacy, c.dataDir); err != nil {
+		return fmt.Errorf("move %s to %s: %w", legacy, c.dataDir, err)
+	}
+	fmt.Printf("Moved %s to %s\n", legacy, c.dataDir)
+	return nil
 }
 
 type instanceInfo struct {
@@ -80,7 +99,7 @@ func resolveInstance(c *config, given map[string]bool, action string) error {
 			// Its own data, then its own address: the default one is the
 			// default workbench's.
 			if _, err := workbench.ReadServerInfo(c.dataDir); err != nil {
-				return errors.New("a workbench with its own --data-dir needs its own --listen, for example --listen 127.0.0.1:17881")
+				return errors.New("a Magi Dock with its own --data-dir needs its own --listen, for example --listen 127.0.0.1:17881")
 			}
 		}
 	}
@@ -96,9 +115,9 @@ func resolveInstance(c *config, given map[string]bool, action string) error {
 	return nil
 }
 
-// legacyDefault returns the legacy agent-workbench service config when c is
-// the default magi-dock instance and that legacy service belongs to c's data
-// directory (or the default install).
+// legacyDefault returns the Agent Workbench service config when c is the
+// default magi-dock instance and that service belongs to c's data directory
+// (or the default install).
 func legacyDefault(c config) (config, bool) {
 	if c.name != workbench.DefaultInstance {
 		return config{}, false
@@ -112,8 +131,8 @@ func legacyDefault(c config) (config, bool) {
 }
 
 // migrateLegacyAutostart removes a login start an older install made for
-// this data directory (including legacy agent-workbench services when
-// upgrading to magi-dock) before installing the current unit.
+// this data directory (including Agent Workbench's, when moving from it)
+// before installing the current unit.
 func migrateLegacyAutostart(c config) error {
 	if c.name == workbench.DefaultInstance {
 		legacy, ok := legacyDefault(c)

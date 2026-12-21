@@ -111,7 +111,7 @@ func mediaServerFor(t *testing.T, agent string) (*Server, Session, string, func(
 	m, _ := fixture(t)
 	root := workspace(t)
 	session, _ := m.Create(agent, root, "media")
-	s := pairedServer(m, nil, "agent.localhost:17880", "pair")
+	s := pairedServer(m, nil, "magi.localhost:17880", "pair")
 	cookie := request(t, s, s.Host, "POST", "/api/login", `{"code":"pair"}`, nil).Result().Cookies()[0]
 	get := func(q string) string {
 		r := httptest.NewRequest("GET", "http://"+s.Host+"/api/media?session="+url.QueryEscape(session.ID)+"&"+q, nil)

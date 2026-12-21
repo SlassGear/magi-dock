@@ -220,7 +220,7 @@ func TestHistoryReportsRunStateAndStreamAnnouncesBuild(t *testing.T) {
 	m, _ := fixture(t)
 	appendLine, _ := externalClaude(t, m)
 	assets := fstest.MapFS{"index.html": {Data: []byte("<html>v1</html>")}}
-	s := pairedServer(m, assets, "agent.localhost:17880", "pair")
+	s := pairedServer(m, assets, "magi.localhost:17880", "pair")
 	cookie := request(t, s, s.Host, "POST", "/api/login", `{"code":"pair"}`, nil).Result().Cookies()[0]
 	running := func() bool {
 		w := request(t, s, s.Host, "GET", "/api/history?session=claude%3Aext", "", cookie)
@@ -303,7 +303,7 @@ func TestNewClaudeSessionHistoryBeforeItsTranscript(t *testing.T) {
 	r := &runtime{session: Session{ID: "claude:fresh", NativeID: "fresh", Agent: "claude", Cwd: "/tmp/work"}, proc: p, ready: true, pending: map[string]any{}, previews: map[string]*Preview{}}
 	m.sessions[r.session.ID] = r
 	m.mu.Unlock()
-	s := pairedServer(m, fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}, "agent.localhost:17880", "pair")
+	s := pairedServer(m, fstest.MapFS{"index.html": {Data: []byte("<html></html>")}}, "magi.localhost:17880", "pair")
 	cookie := request(t, s, s.Host, "POST", "/api/login", `{"code":"pair"}`, nil).Result().Cookies()[0]
 	history := func() (int, HistoryPage) {
 		w := request(t, s, s.Host, "GET", "/api/history?session=claude%3Afresh", "", cookie)

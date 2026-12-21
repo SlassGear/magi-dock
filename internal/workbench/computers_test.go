@@ -110,6 +110,15 @@ func TestGlobalRulesGrowWhileTheBlockFollowsVersions(t *testing.T) {
 	if b, _ := os.ReadFile(path); string(b) != strings.ReplaceAll(want, "\n", "\r\n") {
 		t.Fatalf("mixed line ends:\n%q", b)
 	}
+	// A block in the markers from before the Magi Dock rename comes back in
+	// the current ones.
+	os.WriteFile(path, []byte("# My rules\n\n"+legacyBlockStart+" (updated with Agent Workbench) -->\nold\n"+legacyBlockEnd+"\n"), 0o644)
+	if changed, _ := updateGlobalRules(root); !changed {
+		t.Fatal("a block in the old markers was not updated")
+	}
+	if b, _ := os.ReadFile(path); string(b) != "# My rules\n\n"+seed[i:j]+"\n" {
+		t.Fatalf("old markers:\n%s", b)
+	}
 	// The user removed the block: left alone.
 	os.WriteFile(path, []byte("# Only mine\n"), 0o644)
 	if changed, _ := updateGlobalRules(root); changed {

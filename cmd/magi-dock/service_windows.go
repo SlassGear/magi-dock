@@ -8,12 +8,12 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/winkidney/agent-workbench/internal/workbench"
+	"github.com/SlassGear/magi-dock/internal/workbench"
 	"golang.org/x/sys/windows/registry"
 )
 
 func defaultDataDir() string {
-	return resolveDefaultDataDir(localAppData())
+	return filepath.Join(localAppData(), workbench.DefaultInstance)
 }
 
 func installDir() string {

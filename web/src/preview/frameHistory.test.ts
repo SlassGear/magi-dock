@@ -12,7 +12,7 @@ import {
   frameAddress,
 } from "./frameHistory";
 
-const B = "http://agent.localhost:17880/__files/tok/";
+const B = "http://magi.localhost:17880/__files/tok/";
 
 describe("a preview frame's history", () => {
   it("goes back and forward over the pages followed", () => {
@@ -92,16 +92,16 @@ describe("a preview frame's history", () => {
     expect(
       frameBase(
         {
-          url: "http://p-1.agent.localhost:17880",
+          url: "http://p-1.magi.localhost:17880",
           fileUrl: "/__files/tok/site/a.html",
         },
         "file",
-        "http://agent.localhost:17880",
+        "http://magi.localhost:17880",
       ),
     ).toBe(B);
     expect(
-      frameBase({ url: "http://p-1.agent.localhost:17880" }, "origin", "x"),
-    ).toBe("http://p-1.agent.localhost:17880/");
+      frameBase({ url: "http://p-1.magi.localhost:17880" }, "origin", "x"),
+    ).toBe("http://p-1.magi.localhost:17880/");
   });
 });
 
@@ -114,12 +114,12 @@ describe("a file preview's address", () => {
   });
   it("is where a link to a section moves the frame", () => {
     const p = {
-      url: "http://p-abc.agent.localhost:17880",
+      url: "http://p-abc.magi.localhost:17880",
       entry: "/evidence/index.html",
       fileUrl: "/__files/t/index.html",
     };
     expect(frameAddress(p, "origin", 3, "http://x", "later")).toBe(
-      "http://p-abc.agent.localhost:17880/evidence/index.html#later",
+      "http://p-abc.magi.localhost:17880/evidence/index.html#later",
     );
     expect(frameAddress(p, "file", 2, "http://h:1", "later")).toBe(
       "http://h:1/__files/t/index.html?r=2#later",

@@ -104,7 +104,7 @@ func TestPreferencesKeepTheComputerAwake(t *testing.T) {
 	m, _ := fixture(t)
 	f := newFakeAwake()
 	m.awake = newKeepAwake(f.take)
-	s := NewServer(m, fstest.MapFS{"index.html": {Data: []byte("app")}}, "agent.localhost:17880", "")
+	s := NewServer(m, fstest.MapFS{"index.html": {Data: []byte("app")}}, "magi.localhost:17880", "")
 	read := func(body string) PreferencesView {
 		t.Helper()
 		var v PreferencesView

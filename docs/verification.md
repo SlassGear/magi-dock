@@ -1,6 +1,6 @@
 # Verification notes
 
-These are maintainer notes on how each feature of Agent Workbench was verified, combining automated tests (Go and Vitest) with manual checks on a real local instance. Sections follow the order in which the work was done, with the newest sections last.
+These are maintainer notes on how each feature of Magi Dock (Agent Workbench before the rename) was verified, combining automated tests (Go and Vitest) with manual checks on a real local instance. Sections follow the order in which the work was done, with the newest sections last.
 
 ## Passed checks
 
@@ -1639,3 +1639,11 @@ These are maintainer notes on how each feature of Agent Workbench was verified, 
 - Now engines get `MAGI_DOCK_BIN`, `MAGI_DOCK_DATA_DIR`, `MAGI_DOCK_SESSION` and `MAGI_DOCK_MAILBOX`, each also under its deprecated `AGENT_WORKBENCH_*` name; the command reads the new name first and falls back to the old one; the built-in assistant rules and skills write `"$MAGI_DOCK_BIN"`.
 - Go: `TestEnginesLearnWhereTheWorkbenchIs` checks every variable is set once under each name with the same value, replacing older values; `TestCommandReadsLegacyEnvNames` runs `routine add` with only the legacy names set and checks it reaches the workbench with the right caller.
 - `env -i` (clean `PATH` and scratch `HOME`) `go test -race ./...` passed; `go vet` for Linux, Windows and macOS passed. Run with this computer's own `HOME` and `PATH`, `TestQuestionsGoBackToTheSessionThatAsked` fails on `main` as well.
+
+## Agent Workbench moved over, no old names kept (after v0.7.91)
+
+- Asked for: finish the rename everywhere a user sees it, and replace the compatibility layer with a one-time move: the data folder, the program and the login start go to the new name; `agent-workbench`, `AGENT_WORKBENCH_*` and `agent.localhost` stop working. Older sections of this file keep the names they were verified with.
+- Now `install` stops Agent Workbench under its old name, moves its default data folder to Magi Dock's when that does not exist yet (refusing while a process still runs from it), removes `agent-workbench` and `agent-workbench.previous` (Windows: its `Programs\agent-workbench` folder), and no longer makes a compatibility link; sessions get only `MAGI_DOCK_*` and lose inherited `AGENT_WORKBENCH_*`; only `magi.localhost` is canonical. The global rules block, the secret-check hook and the exclude block from before the rename are found by their old markers once and rewritten. Notes and labels agents and the page see say Magi Dock; the page still reads the old `[Workbench: …]` and `(Workbench: …)` in older sessions. The Go module is `github.com/SlassGear/magi-dock`.
+- Go: `TestInstallMovesAgentWorkbenchData` (running, stopped, both present, a folder of the user's own; the old install is stopped through a replaceable function, never a real service), `TestInstallBinaryRemovesAgentWorkbench`, `TestEnginesLearnWhereTheWorkbenchIs` (no old variables, an old link removed), `TestGlobalRulesGrowWhileTheBlockFollowsVersions`, `TestTheExcludeBlockOfAnEarlierVersionIsReplaced` and `TestCredentialsAreRefusedAtCommit` (old markers), `TestWelcomeAndSetUpMessages` (old session titles).
+- `env -i` (clean `PATH`, scratch `HOME`) `go test -race ./...`; `go vet` for Linux, Windows and macOS; `npm test` (592) and `npm run typecheck`; Moss's tools with pytest (16); `goreleaser check`.
+

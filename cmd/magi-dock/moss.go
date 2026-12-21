@@ -8,11 +8,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/winkidney/agent-workbench/internal/workbench"
+	"github.com/SlassGear/magi-dock/internal/workbench"
 )
 
 // mossCommand: `moss export --to REPO [--from ~/assistants]` copies the
-// user's Moss definition (docs/architecture.md#moss-and-memory) into an agent-workbench checkout.
+// user's Moss definition (docs/architecture.md#moss-and-memory) into a magi-dock checkout.
 func mossCommand(args []string) error {
 	if len(args) == 0 || args[0] != "export" {
 		return errors.New("usage: magi-dock moss export --to MAGI_DOCK_CHECKOUT [--from ~/assistants]")

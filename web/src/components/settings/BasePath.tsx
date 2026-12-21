@@ -59,11 +59,11 @@ export function BasePath({ saved }: { saved?: string }) {
           </Button>
         </div>
         <p className="subtle">
-          For a reverse proxy that puts this workbench under a path, such as
-          /aw1/, with other services or workbenches on the same address. The
-          proxy forwards the path as it is. Other addresses of the workbench
-          (this computer's, a tunnel to its root) move to the prefix, so they
-          keep working. Browser settings such as the theme are kept per prefix.
+          For a reverse proxy that puts this Magi Dock under a path, such as
+          /aw1/, with other services or Magi Docks on the same address. The
+          proxy forwards the path as it is. Other addresses of Magi Dock (this
+          computer's, a tunnel to its root) move to the prefix, so they keep
+          working. Browser settings such as the theme are kept per prefix.
         </p>
         {error && (
           <p role="alert" className="error-text">

@@ -45,7 +45,8 @@ SKIP_PREFIXES = (
     "[Routine:",
     "[From another session",
     "[Reply from",
-    "[Workbench:",
+    "[Magi Dock:",
+    "[Workbench:",  # sessions from before the Magi Dock rename
     "You are running in the background",
     "# AGENTS.md instructions",
     "<codex_internal_context",

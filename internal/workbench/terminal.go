@@ -151,7 +151,7 @@ func (m *Manager) OpenTerminal(session, device string) (TerminalInfo, error) {
 	}
 	if len(ts.live) >= termTotal {
 		ts.mu.Unlock()
-		return TerminalInfo{}, fmt.Errorf("the workbench can have %d terminals open; close one first", termTotal)
+		return TerminalInfo{}, fmt.Errorf("Magi Dock can have %d terminals open; close one first", termTotal)
 	}
 	title := ""
 	for n := 1; ; n++ {

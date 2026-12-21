@@ -46,7 +46,7 @@ func mailboxDir(dataDir string) string {
 		return ""
 	}
 	sum := sha256.Sum256([]byte(dataDir))
-	return filepath.Join(os.TempDir(), fmt.Sprintf("agent-workbench-%d", os.Getuid()), hex.EncodeToString(sum[:])[:12])
+	return filepath.Join(os.TempDir(), fmt.Sprintf("magi-dock-%d", os.Getuid()), hex.EncodeToString(sum[:])[:12])
 }
 
 // prepareMailbox makes the folder, the user's only, refusing one that is
@@ -121,7 +121,7 @@ func (s *Server) serveMailbox(ctx context.Context) {
 }
 
 func (s *Server) answerMailbox(dir, id string, data []byte) {
-	res := MailboxResponse{Status: 400, Body: "a request the workbench cannot read"}
+	res := MailboxResponse{Status: 400, Body: "a request Magi Dock cannot read"}
 	defer func() {
 		// Whatever a request holds, it never takes the workbench down.
 		if v := recover(); v != nil {

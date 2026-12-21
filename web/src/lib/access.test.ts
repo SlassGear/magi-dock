@@ -91,11 +91,7 @@ describe("allowed origins", () => {
   it("knows when this page cannot make changes", () => {
     const allowed = ["https://ai.example.com"];
     expect(
-      originBlocked(
-        "http://agent.localhost:17880",
-        "agent.localhost:17880",
-        [],
-      ),
+      originBlocked("http://magi.localhost:17880", "magi.localhost:17880", []),
     ).toBe(false);
     expect(
       originBlocked("http://192.168.1.5:17880", "192.168.1.5:17880", []),

@@ -19,7 +19,7 @@ export function awakeHint(
   return "Taking effect…";
 }
 
-const ONLY_HERE = "Applies to the computer Agent Workbench runs on.";
+const ONLY_HERE = "Applies to the computer Magi Dock runs on.";
 
 export function KeepAwakeToggles() {
   const { prefs, error, update } = usePreferences();
@@ -61,7 +61,7 @@ export function KeepAwakeToggles() {
     <>
       {row(
         "Prevent system sleep",
-        "While Agent Workbench runs, this computer does not go to sleep.",
+        "While Magi Dock runs, this computer does not go to sleep.",
         sleep,
         prefs?.awake?.sleep,
         "This computer sleeps as its settings say",
@@ -70,7 +70,7 @@ export function KeepAwakeToggles() {
       )}
       {row(
         "Prevent screen lock",
-        "While Agent Workbench runs, this computer's screen does not lock or turn off when idle, so agents keep a display.",
+        "While Magi Dock runs, this computer's screen does not lock or turn off when idle, so agents keep a display.",
         lock,
         prefs?.awake?.lock,
         "The screen locks as this computer's settings say",

@@ -825,7 +825,7 @@ func (m *Manager) loadRoutines() {
 	}
 	open, _ := m.store.openRuns()
 	for _, run := range open {
-		run.Status, run.Error, run.Finished = "failed", "the workbench restarted before it ended", nowStamp()
+		run.Status, run.Error, run.Finished = "failed", "Magi Dock restarted before it ended", nowStamp()
 		_ = m.store.saveRun(run)
 	}
 }
@@ -906,7 +906,7 @@ func (m *Manager) dueRoutines(now time.Time) time.Duration {
 				m.recordRun(RoutineRun{ID: token()[:16], Routine: v.ID, Name: v.Name, Due: d.at.UTC().Format(time.RFC3339), Started: nowStamp(), Finished: nowStamp(), Status: "skipped", Error: name + " is turned off"})
 			}
 		} else if now.Sub(d.at) > routineLate {
-			m.recordRun(RoutineRun{ID: token()[:16], Routine: v.ID, Name: v.Name, Due: d.at.UTC().Format(time.RFC3339), Started: nowStamp(), Finished: nowStamp(), Status: "skipped", Error: "missed: the workbench was not running or the computer was asleep"})
+			m.recordRun(RoutineRun{ID: token()[:16], Routine: v.ID, Name: v.Name, Due: d.at.UTC().Format(time.RFC3339), Started: nowStamp(), Finished: nowStamp(), Status: "skipped", Error: "missed: Magi Dock was not running or the computer was asleep"})
 		} else {
 			m.startRun(v, d.at, true)
 		}
@@ -1227,7 +1227,7 @@ func (m *Manager) endRun(run RoutineRun, status, reason string, notify bool) {
 // when there is something to look at or do.
 const (
 	quietMark  = "[Nothing for you]"
-	reportNote = "\n\n(Workbench: your last reply is shown to the user as this routine's report. If nothing in it needs them to look or act, end it with the line " + quietMark + " and they are not told.)"
+	reportNote = "\n\n(Magi Dock: your last reply is shown to the user as this routine's report. If nothing in it needs them to look or act, end it with the line " + quietMark + " and they are not told.)"
 )
 
 // reportOf is a turn's last reply as a run's report, without the quiet

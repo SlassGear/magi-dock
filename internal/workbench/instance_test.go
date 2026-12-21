@@ -11,8 +11,8 @@ func TestInstanceNamesUnitsAndCookie(t *testing.T) {
 	if sessionCookie != "workbench_session" || Service != "magi-dock.service" {
 		t.Fatalf("default instance: %s %s", sessionCookie, Service)
 	}
-	if cookieFor(LegacyInstance) != "workbench_session" || cookieFor("agent-workbench-17881") != "workbench_session_17881" {
-		t.Fatalf("legacy instance cookies: %s %s", cookieFor(LegacyInstance), cookieFor("agent-workbench-17881"))
+	if cookieFor("magi-dock-17881") != "workbench_session_17881" {
+		t.Fatalf("numbered instance cookie: %s", cookieFor("magi-dock-17881"))
 	}
 	SetInstance("magi-dock-17881")
 	if Service != "magi-dock-17881.service" || sessionCookie != "workbench_session_17881" {

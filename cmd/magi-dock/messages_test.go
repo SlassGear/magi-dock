@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/winkidney/agent-workbench/internal/workbench"
+	"github.com/SlassGear/magi-dock/internal/workbench"
 )
 
 // ask sends and, with --wait, waits for the answer; reply and sessions

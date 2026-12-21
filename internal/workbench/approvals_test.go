@@ -356,7 +356,7 @@ func TestAForwardedQuestionIsAnsweredByTheAskingSession(t *testing.T) {
 	// A failed turn's text is not an answer: the question waits.
 	m.forwarded.add("m-failed", forwarded{r: r, key: "q", request: request, agent: "claude", questions: qs, rule: "pair"})
 	m.store.saveMessage(AgentMessage{ID: "m-failed", Kind: "ask", From: "someone", To: "x", Text: "?", Status: "queued", Created: msg.Created})
-	m.sendAnswer("m-failed", "someone", "(Workbench: no answer)", "failed", false)
+	m.sendAnswer("m-failed", "someone", "(Magi Dock: no answer)", "failed", false)
 	m.mu.Lock()
 	_, waiting := r.pending["q"]
 	m.mu.Unlock()

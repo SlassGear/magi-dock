@@ -23,7 +23,7 @@ func TestClaudeAnswerNotesBecomeAnnotations(t *testing.T) {
 			_ = m.Start(sess.ID)
 			r := m.sessions[sess.ID]
 			m.receive(sess.ID, r.generation, map[string]any{"type": "control_request", "request_id": "q1", "request": map[string]any{"subtype": "can_use_tool", "tool_name": "AskUserQuestion", "input": map[string]any{"questions": []any{map[string]any{"question": "Which DB?", "options": []any{map[string]any{"label": "Postgres"}, map[string]any{"label": "SQLite"}}}}}}})
-			s := NewServer(m, fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}, "agent.localhost:17880", "")
+			s := NewServer(m, fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}, "magi.localhost:17880", "")
 			w := request(t, s, s.Host, "POST", "/api/sessions/"+url.PathEscape(r.session.ID)+"/reply", c.body, nil)
 			if w.Code != 200 {
 				t.Fatalf("reply: %d %s", w.Code, w.Body.String())

@@ -1,4 +1,4 @@
-module github.com/winkidney/agent-workbench
+module github.com/SlassGear/magi-dock
 
 go 1.24.0
 

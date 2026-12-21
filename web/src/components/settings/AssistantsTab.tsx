@@ -257,8 +257,8 @@ export function AssistantsTab({
         <section className="settings-section" role="status">
           <h3>A newer Moss</h3>
           <p className="subtle">
-            This version of Agent Workbench brings a newer {MAIN_NAME} for files
-            you changed: {value.mossUpdates.map((f) => f).join(", ")}.
+            This version of Magi Dock brings a newer {MAIN_NAME} for files you
+            changed: {value.mossUpdates.map((f) => f).join(", ")}.
           </p>
           <div className="confirm-actions">
             <Button

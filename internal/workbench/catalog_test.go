@@ -497,7 +497,7 @@ func TestAssistantsFollowTheirCatalogWithTheirChanges(t *testing.T) {
 func TestAgentsInstallFromACatalog(t *testing.T) {
 	m, _, _, url := installFixture(t)
 	m.SetCatalogSources([]CatalogSource{{URL: url}})
-	s := NewServer(m, nil, "agent.localhost:17880", "")
+	s := NewServer(m, nil, "magi.localhost:17880", "")
 	if err := s.writeAgentToken(); err != nil {
 		t.Fatal(err)
 	}
@@ -534,8 +534,8 @@ func TestAgentsInstallFromACatalog(t *testing.T) {
 func TestTheExcludeBlockOfAnEarlierVersionIsReplaced(t *testing.T) {
 	root := t.TempDir()
 	os.MkdirAll(filepath.Join(root, ".git", "info"), 0o755)
-	for _, first := range []string{excludeBegin + " (ADR 0031)", excludeBegin + " (docs/design/assistants.md)"} {
-		old := "mine\n" + first + "\n/alpha/AGENTS.md\n" + excludeEnd + "\n"
+	for _, m := range [][2]string{{excludeBegin + " (ADR 0031)", excludeEnd}, {excludeBegin + " (docs/design/assistants.md)", excludeEnd}, {legacyExcludeBegin, legacyExcludeEnd}} {
+		old := "mine\n" + m[0] + "\n/alpha/AGENTS.md\n" + m[1] + "\n"
 		os.WriteFile(filepath.Join(root, ".git", "info", "exclude"), []byte(old), 0o644)
 		if err := writeExclude(root, []string{"beta/AGENTS.md"}); err != nil {
 			t.Fatal(err)

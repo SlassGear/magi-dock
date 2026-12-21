@@ -12,7 +12,7 @@ import (
 
 func TestAgentAPINeedsTheTokenFromThisMachine(t *testing.T) {
 	m, _ := fixture(t)
-	s := NewServer(m, nil, "agent.localhost:17880", "")
+	s := NewServer(m, nil, "magi.localhost:17880", "")
 	if err := s.writeAgentToken(); err != nil {
 		t.Fatal(err)
 	}
@@ -178,14 +178,14 @@ func TestAgentSendLabelsTheMessage(t *testing.T) {
 		}
 	}
 	p.mu.Unlock()
-	if !strings.HasPrefix(text, "[From another session: Main: Today · message m-") || !strings.Contains(text, "]\n\nDraft the weekly report\n\n(Workbench: the sender is waiting for your reply.") {
+	if !strings.HasPrefix(text, "[From another session: Main: Today · message m-") || !strings.Contains(text, "]\n\nDraft the weekly report\n\n(Magi Dock: the sender is waiting for your reply.") {
 		t.Fatalf("sent %q", text)
 	}
 }
 
 func TestEnginesLearnWhereTheWorkbenchIs(t *testing.T) {
 	m, _ := fixture(t)
-	env := m.engineEnv([]string{"PATH=/bin", EnvSession + "=old", LegacyEnv(EnvSession) + "=old"}, "claude:x")
+	env := m.engineEnv([]string{"PATH=/bin", EnvSession + "=old", "AGENT_WORKBENCH_SESSION=old"}, "claude:x")
 	got := map[string]string{}
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
@@ -198,21 +198,20 @@ func TestEnginesLearnWhereTheWorkbenchIs(t *testing.T) {
 	if got[EnvSession] != "claude:x" || got[EnvDataDir] != m.store.dir || got[EnvBin] == "" || got["PATH"] != dir+string(os.PathListSeparator)+"/bin" {
 		t.Fatalf("env: %v", got)
 	}
-	// The deprecated Agent Workbench names carry the same values.
-	for _, name := range []string{EnvBin, EnvDataDir, EnvSession} {
-		if legacy := LegacyEnv(name); legacy == "" || got[legacy] != got[name] {
-			t.Fatalf("%s: %q, %s: %q", name, got[name], legacy, got[legacy])
-		}
+	if _, ok := got["AGENT_WORKBENCH_SESSION"]; ok {
+		t.Fatalf("a variable of the old name stayed: %v", got)
 	}
-	if got[EnvMailbox] != got[LegacyEnv(EnvMailbox)] {
-		t.Fatalf("mailbox: %q, legacy %q", got[EnvMailbox], got[LegacyEnv(EnvMailbox)])
-	}
-	// Both magi-dock and the legacy agent-workbench name point to this binary,
-	// kept up to date.
-	names := []string{"magi-dock", "agent-workbench"}
+	// magi-dock points to this binary, kept up to date; the agent-workbench
+	// name an older version kept there is gone.
+	names := []string{"magi-dock"}
+	legacy := "agent-workbench"
 	if goruntime.GOOS == "windows" {
-		names = []string{"magi-dock.exe", "agent-workbench.exe"}
+		names, legacy = []string{"magi-dock.exe"}, "agent-workbench.exe"
 	}
+	if _, err := os.Lstat(filepath.Join(dir, legacy)); err == nil {
+		t.Fatalf("%s is still in the session's PATH", legacy)
+	}
+	_ = os.WriteFile(filepath.Join(dir, legacy), nil, 0o755)
 	for _, name := range names {
 		if !sameFile(filepath.Join(dir, name), got[EnvBin]) {
 			t.Fatalf("%s in the session's PATH is not this binary", name)
@@ -224,6 +223,9 @@ func TestEnginesLearnWhereTheWorkbenchIs(t *testing.T) {
 		if !sameFile(filepath.Join(dir, name), got[EnvBin]) {
 			t.Fatalf("a missing %s link is not made again", name)
 		}
+	}
+	if _, err := os.Lstat(filepath.Join(dir, legacy)); err == nil {
+		t.Fatalf("%s left by an older version is not removed", legacy)
 	}
 }
 

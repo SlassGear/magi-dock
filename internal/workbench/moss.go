@@ -13,12 +13,12 @@ import (
 	"strings"
 )
 
-// Moss's definition (docs/architecture.md#moss-and-memory): the files Agent Workbench ships for the
+// Moss's definition (docs/architecture.md#moss-and-memory): the files Magi Dock ships for the
 // personal assistant and the rules and skills every assistant shares. They
 // go down to the user's repository on every start (a file the user did not
 // change is replaced by the new version; one they changed is kept and
-// offered), and come back with `agent-workbench moss export`, which copies
-// only these files into an agent-workbench checkout. The user's name,
+// offered), and come back with `magi-dock moss export`, which copies
+// only these files into a magi-dock checkout. The user's name,
 // language, routines, state, log and records never leave their repository.
 
 // mossFiles maps a file in the repository of assistants to its source in
@@ -153,7 +153,7 @@ var globalRulesHome = os.UserHomeDir
 // imports. Only a file that has the markers gets the copy (Moss adds them
 // after asking), so a home folder is never changed unasked.
 const (
-	globalCopyStart = "<!-- assistants:global-rules:begin (copied from ~/assistants/shared/agents/AGENTS.md by Agent Workbench; edit that file) -->"
+	globalCopyStart = "<!-- assistants:global-rules:begin (copied from ~/assistants/shared/agents/AGENTS.md by Magi Dock; edit that file) -->"
 	globalCopyEnd   = "<!-- assistants:global-rules:end -->"
 )
 
@@ -204,8 +204,12 @@ func copyGlobalRules(root, home string) error {
 const (
 	globalRules      = "shared/agents/AGENTS.md"
 	globalRulesSrc   = "root/global-agents.md"
-	globalBlockStart = "<!-- agent-workbench:begin"
-	globalBlockEnd   = "<!-- agent-workbench:end -->"
+	globalBlockStart = "<!-- magi-dock:begin"
+	globalBlockEnd   = "<!-- magi-dock:end -->"
+	// The markers before the Magi Dock rename: found once, and replaced
+	// with the block in the current markers (docs/migration.md).
+	legacyBlockStart = "<!-- agent-workbench:begin"
+	legacyBlockEnd   = "<!-- agent-workbench:end -->"
 )
 
 // lf is text with Windows line ends as "\n": a file git checked out on
@@ -220,17 +224,21 @@ func endsLike(text, block string) string {
 	return lf(block)
 }
 
-// globalBlock finds the workbench's block in text: its start and end.
+// globalBlock finds the workbench's block in text, in the current markers
+// or the legacy ones: its start and end.
 func globalBlock(text string) (int, int, bool) {
-	i := strings.Index(text, globalBlockStart)
-	if i < 0 {
-		return 0, 0, false
+	for _, m := range [][2]string{{globalBlockStart, globalBlockEnd}, {legacyBlockStart, legacyBlockEnd}} {
+		i := strings.Index(text, m[0])
+		if i < 0 {
+			continue
+		}
+		j := strings.Index(text[i:], m[1])
+		if j < 0 {
+			continue
+		}
+		return i, i + j + len(m[1]), true
 	}
-	j := strings.Index(text[i:], globalBlockEnd)
-	if j < 0 {
-		return 0, 0, false
-	}
-	return i, i + j + len(globalBlockEnd), true
+	return 0, 0, false
 }
 
 // updateGlobalRules writes the starting file when there is none, and
@@ -307,7 +315,7 @@ func (m *Manager) ResolveMoss(take bool) error {
 		}
 	}
 	if take && len(st.Pending) > 0 {
-		m.commitPaths(root, "chore: take the new Moss from Agent Workbench", sharedPaths())
+		m.commitPaths(root, "chore: take the new Moss from Magi Dock", sharedPaths())
 	}
 	st.Pending = nil
 	if err := m.store.setting("moss", st); err != nil {
@@ -317,14 +325,14 @@ func (m *Manager) ResolveMoss(take bool) error {
 	return nil
 }
 
-// ExportMoss copies the user's Moss definition into an agent-workbench
+// ExportMoss copies the user's Moss definition into a magi-dock
 // checkout, for review and a commit there. The language rule goes back to
 // its placeholder; a file that looks like it holds a credential stops it.
 // It returns the repository paths it changed.
 func ExportMoss(root, repo string) ([]string, error) {
 	base := filepath.Join(repo, "internal", "workbench", "assistant")
 	if _, err := os.Stat(filepath.Join(base, "moss", "AGENTS.md")); err != nil {
-		return nil, fmt.Errorf("%s is not an agent-workbench checkout", repo)
+		return nil, fmt.Errorf("%s is not a magi-dock checkout", repo)
 	}
 	paths := make([]string, 0, len(mossFiles))
 	for p := range mossFiles {
@@ -368,7 +376,7 @@ func ExportMoss(root, repo string) ([]string, error) {
 }
 
 // The user's private words (docs/architecture.md#computers-and-private-words): what is theirs and must not go into
-// a definition that Agent Workbench or a catalog publishes. Their list,
+// a definition that Magi Dock or a catalog publishes. Their list,
 // shared/private-terms.txt (one per line, # starts a comment), and by
 // themselves the computers' names (shared/machines/), the home folder and
 // the repository's git e-mail. shared/tools/private_check.py reads the same

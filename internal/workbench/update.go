@@ -12,7 +12,7 @@ import (
 )
 
 // Install and restart (docs/architecture.md#this-computer): Settings → About installs the newest
-// release. The server only checks and starts `agent-workbench update`
+// release. The server only checks and starts `magi-dock update`
 // apart from itself (StartUpdate, set by the program); that process
 // downloads the release, checks it against its checksums, installs it,
 // which stops and restarts this server, and puts the previous program back

@@ -98,7 +98,7 @@ func TestServicePreviewPagesTellThePanelWhereTheyAre(t *testing.T) {
 	defer up.Close()
 	m, _ := fixture(t)
 	v, _ := m.Create("codex", t.TempDir(), "")
-	p, err := m.CreatePreview(v.ID, "service", "", "", up.URL, "", 0, "agent.localhost:17880")
+	p, err := m.CreatePreview(v.ID, "service", "", "", up.URL, "", 0, "magi.localhost:17880")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -110,12 +110,12 @@ func TestFilePreviewsAreRowsThatExpire(t *testing.T) {
 	os.WriteFile(filepath.Join(root, "a.html"), []byte("a"), 0o600)
 	os.WriteFile(filepath.Join(root, "b.html"), []byte("b"), 0o600)
 	session, _ := m.Create("claude", root, "rows")
-	first, err := m.CreatePreview(session.ID, "file", "a.html", "", "", "", 0, "agent.localhost:17880")
+	first, err := m.CreatePreview(session.ID, "file", "a.html", "", "", "", 0, "magi.localhost:17880")
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, _ := m.CreatePreview(session.ID, "file", "a.html", "", "", "", 0, "agent.localhost:17880")
-	other, _ := m.CreatePreview(session.ID, "file", "b.html", "", "", "", 0, "agent.localhost:17880")
+	again, _ := m.CreatePreview(session.ID, "file", "a.html", "", "", "", 0, "magi.localhost:17880")
+	other, _ := m.CreatePreview(session.ID, "file", "b.html", "", "", "", 0, "magi.localhost:17880")
 	if again.ID != first.ID || other.ID == first.ID || again.secret != first.secret {
 		t.Fatalf("previews %s %s %s", first.ID, again.ID, other.ID)
 	}
@@ -146,7 +146,7 @@ func TestFilePreviewsAreRowsThatExpire(t *testing.T) {
 		t.Fatal("expired previews or tabs kept")
 	}
 	// Forgetting a session forgets its previews.
-	p, _ := m.CreatePreview(session.ID, "file", "a.html", "", "", "", 0, "agent.localhost:17880")
+	p, _ := m.CreatePreview(session.ID, "file", "a.html", "", "", "", 0, "magi.localhost:17880")
 	m.store.Forget(session.ID)
 	if m.FindPreview(p.ID) != nil {
 		t.Fatal("forgotten session's preview kept")

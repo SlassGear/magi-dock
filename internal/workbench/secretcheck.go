@@ -19,7 +19,12 @@ var preCommitHook []byte
 //go:embed assistant/root/gitignore
 var rootIgnore string
 
-const hookMarker = "agent-workbench secret check"
+// hookMarker marks the hook as ours; legacyHookMarker is how a hook from
+// before the Magi Dock rename says so, replaced like any older one of ours.
+const (
+	hookMarker       = "magi-dock secret check"
+	legacyHookMarker = "agent-workbench secret check"
+)
 
 // installHook puts the secret check in root's git hooks: when there is none,
 // or ours is older. A hook of the user's own is left alone.
@@ -30,7 +35,8 @@ func installHook(root string) (bool, error) {
 	}
 	p := filepath.Join(dir, "pre-commit")
 	if old, err := os.ReadFile(p); err == nil {
-		if !strings.Contains(string(old), hookMarker) || string(old) == string(preCommitHook) {
+		ours := strings.Contains(string(old), hookMarker) || strings.Contains(string(old), legacyHookMarker)
+		if !ours || string(old) == string(preCommitHook) {
 			return false, nil
 		}
 	}

@@ -365,7 +365,7 @@
   --syn-punct: #8a9c9e;
   --syn-comment: #687e85;
 }
-/* Paper: Agent Workbench's own sepia palette. */
+/* Paper: Magi Dock's own sepia palette. */
 :root[data-palette="paper"],
 [data-palette="paper"] {
   --background: #f4ecd8;

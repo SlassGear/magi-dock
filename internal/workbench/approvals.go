@@ -1057,7 +1057,7 @@ func ruleText(r ApprovalRule) string {
 	return b.String()
 }
 
-const approvalsHeader = `# Standing approvals (Agent Workbench): what goes through without
+const approvalsHeader = `# Standing approvals (Magi Dock): what goes through without
 # asking. Rules only allow; anything else waits for you. Remove a rule (or
 # undo its commit) to take it back. kind = "tool" | "ask" | "routine".
 `

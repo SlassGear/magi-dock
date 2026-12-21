@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>Local-first Web Dock for Claude Code, Codex &amp; Antigravity CLIs</strong><br />
-  <sub>Part of the <a href="https://slassgear.com">SlassGear</a> toolkit · formerly <strong>Agent Workbench</strong></sub>
+  <sub>Part of the <a href="https://slassgear.com">SlassGear</a> toolkit · formerly <strong>Magi Dock</strong></sub>
 </p>
 
 <p align="center">
@@ -67,16 +67,16 @@ xattr -dr com.apple.quarantine magi-dock
 .\magi-dock.exe install
 ```
 
-Open **http://magi.localhost:17880** (existing `http://agent.localhost:17880` bookmarks continue to work seamlessly). `install` starts Magi Dock now and at every login, keeps an `agent-workbench` compatibility link beside `magi-dock`, reuses an existing `agent-workbench` data directory, and records your `PATH` so it can find `claude`, `codex` and `agy`. Run it again with a newer release to upgrade. See [docs/install.md](docs/install.md) for service details, upgrades and uninstalling.
+Open **http://magi.localhost:17880**. `install` starts Magi Dock now and at every login, moves an Agent Workbench install over ([docs/migration.md](docs/migration.md)), and records your `PATH` so it can find `claude`, `codex` and `agy`. Run it again with a newer release to upgrade. See [docs/install.md](docs/install.md) for service details, upgrades and uninstalling.
 
 **From source** (Go 1.24+, Node.js 22+): `make build`, then `./bin/magi-dock install`.
 
 ### Upgrading from Agent Workbench
 
-Older `agent-workbench` builds (`<= v0.7.91`) cannot cross the binary rename via in-app self-update. Run `magi-dock install` once (your existing data directory, pairing code, rules and `agent-workbench` command keep working automatically; full guide in [docs/migration.md](docs/migration.md)), or paste this one-liner prompt into Claude Code, Codex, Antigravity or Moss:
+Agent Workbench (`agent-workbench`, `<= v0.7.91`) cannot update itself across the rename. Run `magi-dock install` once: it stops Agent Workbench, moves its data folder to Magi Dock's and removes the old program, so nothing named `agent-workbench` is left ([docs/migration.md](docs/migration.md) says what you update yourself). Or paste this prompt into Claude Code, Codex or Antigravity:
 
 ```text
-Follow https://github.com/SlassGear/magi-dock/blob/main/docs/migration.md to migrate my local agent-workbench installation to magi-dock without losing data: detect my OS/arch, download the latest magi-dock release archive from https://github.com/SlassGear/magi-dock/releases and verify its SHA-256 against checksums.txt (or build bin/magi-dock from my existing local git checkout if no magi-dock release is published yet), run `magi-dock install` (detached via `systemd-run --user` preserving PATH and HOME if on Linux inside an active workbench session), never purge data or rename local folders, and verify `magi-dock version`, `agent-workbench version`, and `magi-dock status`.
+Follow https://github.com/SlassGear/magi-dock/blob/main/docs/migration.md to move my Agent Workbench install to Magi Dock: detect my OS and architecture, download the latest release archive from https://github.com/SlassGear/magi-dock/releases and check its SHA-256 against checksums.txt, run `magi-dock install` (on Linux inside an Agent Workbench session, detached with `systemd-run --user`, passing PATH and HOME), check the result as the guide's "Check the move" says, then list what still names agent-workbench, AGENT_WORKBENCH_ or agent.localhost and update it with me.
 ```
 
 **First steps:** pick a session in the sidebar or press **+** to start one. During a turn, Enter steers and Esc interrupts. Type `/` for commands and `$` for skills. To meet Moss, click **Moss · Set up** in the sidebar. More in [docs/usage.md](docs/usage.md).
@@ -84,7 +84,7 @@ Follow https://github.com/SlassGear/magi-dock/blob/main/docs/migration.md to mig
 ## Command line
 
 ```text
-magi-dock install     start at login and now (also upgrades; keeps agent-workbench link)
+magi-dock install     start at login and now (also upgrades; keeps magi-dock link)
 magi-dock start|stop|status
 magi-dock uninstall   remove the login start (--purge also deletes data)
 magi-dock doctor      check claude, codex, agy, data directory and the platform

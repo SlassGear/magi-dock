@@ -22,7 +22,7 @@ export function busySessions<S extends SessionLike>(sessions: S[]): S[] {
 // running; child processes stop with the workbench.
 export function restartEffect(engines?: string): string {
   return engines === "systemd"
-    ? "They keep running: their agents run apart from the workbench, and the page reconnects in a few seconds."
+    ? "They keep running: their agents run apart from Magi Dock, and the page reconnects in a few seconds."
     : "Restarting stops their current turns. Their conversations are kept, and you can continue them afterwards.";
 }
 

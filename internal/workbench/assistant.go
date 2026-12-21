@@ -960,7 +960,7 @@ func (m *Manager) upToDate() func() {
 	}
 	if wrote || len(drop) > 0 {
 		// What refreshManaged just took out of the index leaves with it.
-		return func() { m.commitPaths(root, "chore: add shared files from Agent Workbench", paths, drop...) }
+		return func() { m.commitPaths(root, "chore: add shared files from Magi Dock", paths, drop...) }
 	}
 	return nil
 }
@@ -1722,10 +1722,11 @@ func (m *Manager) assistantTopicNow(dir string) string {
 	return m.currentTopic(a, m.rt.now())
 }
 
-// routineLabelOf is the name a routine's (or the workbench's) message
-// starts with, which titles the session it starts.
+// routineLabelOf is the name a routine's (or Magi Dock's) message starts
+// with, which titles the session it starts. "[Workbench: " is how Magi Dock's
+// own messages started before the rename, in sessions from then.
 func routineLabelOf(text string) string {
-	for _, prefix := range []string{"[Routine: ", "[Workbench: "} {
+	for _, prefix := range []string{"[Routine: ", "[Magi Dock: ", "[Workbench: "} {
 		if strings.HasPrefix(text, prefix) {
 			name, _, ok := strings.Cut(strings.TrimPrefix(text, prefix), "]")
 			if ok {

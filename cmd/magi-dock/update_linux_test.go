@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/winkidney/agent-workbench/internal/workbench"
+	"github.com/SlassGear/magi-dock/internal/workbench"
 )
 
-// program is a stand-in for agent-workbench: it prints its version, and its
+// program is a stand-in for magi-dock: it prints its version, and its
 // install records a server of that version (or fails).
 func program(ver string, installs bool) string {
 	install := `exit 1`
@@ -221,7 +221,7 @@ func TestUpdateReplacesOnlyTheProgramTheWorkbenchRuns(t *testing.T) {
 	other := filepath.Join(t.TempDir(), binaryName)
 	os.WriteFile(other, []byte(program("v0.7.0", true)), 0o755)
 	c.program = other
-	if err := update(c, ""); err == nil || !strings.Contains(err.Error(), "the workbench runs") {
+	if err := update(c, ""); err == nil || !strings.Contains(err.Error(), "Magi Dock runs") {
 		t.Fatalf("err %v", err)
 	}
 	if _, err := os.Stat(previousPath(target)); err == nil {

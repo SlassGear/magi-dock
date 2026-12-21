@@ -56,7 +56,7 @@ describe("what opens in the preview panel", () => {
       "dist/app.zip",
       "sound.wav",
       "scene.blend",
-      "bin/agent-workbench",
+      "bin/magi-dock",
       "build/",
     ])
       expect(opensInPanel(p), p).toBe(false);

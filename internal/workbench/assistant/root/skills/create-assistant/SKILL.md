@@ -5,7 +5,7 @@ description: Create a new assistant in this repository for a job the user wants 
 
 # Create an assistant
 
-An assistant is a folder in this repository. Everything it is stays in that folder: its settings, procedure, scripts, state and data. Agent Workbench lists it in the sidebar, runs its routines, and picks up changes to its files without a restart.
+An assistant is a folder in this repository. Everything it is stays in that folder: its settings, procedure, scripts, state and data. Magi Dock lists it in the sidebar, runs its routines, and picks up changes to its files without a restart.
 
 ## 0. Is there one already?
 
@@ -76,7 +76,7 @@ It makes the folder from the template, commits it and prints its path. It never 
 **Base capabilities**, to be named in its `AGENTS.md`:
 
 - Scheduled tasks: `"$MAGI_DOCK_BIN" routine add --in 2h|--at "YYYY-MM-DD HH:MM"|--daily HH:MM [--days mon,fri]|--every 1d --message "…" [--to this|<assistant>]`, `routine list`, `routine rm <id>` (messages only, at least 15 minutes apart).
-- The shared wiki: read `../shared/wiki/index.md` and the pages it points to; hand what lasts to the personal assistant with `agent-workbench ask main "Remember: …"`; never edit `../shared/wiki/` directly.
+- The shared wiki: read `../shared/wiki/index.md` and the pages it points to; hand what lasts to the personal assistant with `magi-dock ask main "Remember: …"`; never edit `../shared/wiki/` directly.
 
 ## 5. Check and finish
 

@@ -258,9 +258,9 @@ func readLock(root string) (Lock, error) {
 	return l, err
 }
 
-const lockHeader = `# The assistants installed from a catalog (Agent Workbench): where
+const lockHeader = `# The assistants installed from a catalog (Magi Dock): where
 # each came from and the digest of each definition file there. A file that
-# still matches is not committed in this repository; Agent Workbench puts it
+# still matches is not committed in this repository; Magi Dock puts it
 # back from the catalog when it is missing.
 
 `
@@ -281,8 +281,11 @@ func writeLock(root string, l Lock) error {
 const (
 	// Earlier versions ended this line with a reference in brackets: the
 	// line is found by this start, so their block is replaced too.
-	excludeBegin = "# Agent Workbench: definition files as their catalog has them"
-	excludeEnd   = "# end of Agent Workbench's definition files"
+	excludeBegin = "# Magi Dock: definition files as their catalog has them"
+	excludeEnd   = "# end of Magi Dock's definition files"
+	// The block's lines before the Magi Dock rename, replaced the same way.
+	legacyExcludeBegin = "# Agent Workbench: definition files as their catalog has them"
+	legacyExcludeEnd   = "# end of Agent Workbench's definition files"
 )
 
 // refreshManaged names, in .git/info/exclude, the installed assistants'
@@ -352,9 +355,11 @@ func writeExclude(root string, paths []string) error {
 	path := filepath.Join(root, ".git", "info", "exclude")
 	old, _ := os.ReadFile(path)
 	text := string(old)
-	if i := strings.Index(text, excludeBegin); i >= 0 {
-		if j := strings.Index(text[i:], excludeEnd); j >= 0 {
-			text = text[:i] + strings.TrimPrefix(text[i+j+len(excludeEnd):], "\n")
+	for _, m := range [][2]string{{excludeBegin, excludeEnd}, {legacyExcludeBegin, legacyExcludeEnd}} {
+		if i := strings.Index(text, m[0]); i >= 0 {
+			if j := strings.Index(text[i:], m[1]); j >= 0 {
+				text = text[:i] + strings.TrimPrefix(text[i+j+len(m[1]):], "\n")
+			}
 		}
 	}
 	var b strings.Builder
