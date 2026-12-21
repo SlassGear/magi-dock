@@ -290,7 +290,8 @@ func TestInstallMovesAgentWorkbenchData(t *testing.T) {
 	if err := resolveInstance(&moved, map[string]bool{}, "install"); err != nil || moved.listen != "127.0.0.1:17999" || moved.name != "magi-dock" {
 		t.Fatalf("after move: %+v %v", moved, err)
 	}
-	// Both there: neither is touched, and a start goes on with the new one.
+	// Both there: neither is touched, the old install is stopped, and a
+	// start goes on with the new one.
 	write(legacy, "workbench.db", "old")
 	for _, action := range []string{"install", "start"} {
 		if err := settleLegacyData(c, action); err != nil || !exists(legacy) {
@@ -304,8 +305,8 @@ func TestInstallMovesAgentWorkbenchData(t *testing.T) {
 	if err := settleLegacyData(config{name: "magi-dock-17881", dataDir: filepath.Join(home, "work")}, "install"); err != nil || !exists(legacy) {
 		t.Fatalf("custom folder: %v", err)
 	}
-	if stopped != 2 {
-		t.Fatalf("stopped the old install %d times, want 2", stopped)
+	if stopped != 3 {
+		t.Fatalf("stopped the old install %d times, want 3", stopped)
 	}
 }
 
@@ -332,8 +333,13 @@ func TestAnInstanceNamedBeforeTheRenameTakesTheNewName(t *testing.T) {
 	os.MkdirAll(old, 0o700)
 	os.WriteFile(filepath.Join(old, "instance.json"), []byte(`{"name":"agent-workbench","listen":"0.0.0.0:17880"}`), 0o600)
 	c = config{name: "magi-dock", dataDir: old}
-	if err := resolveInstance(&c, map[string]bool{}, "install"); err != nil || c.name != "agent-workbench" {
+	if err := resolveInstance(&c, map[string]bool{}, "status"); err != nil || c.name != "agent-workbench" {
 		t.Fatalf("old folder: %+v %v", c, err)
+	}
+	// Installed as an extra one, it is named after its port.
+	c = config{name: "magi-dock", dataDir: old}
+	if err := resolveInstance(&c, map[string]bool{}, "install"); err != nil || c.name != "magi-dock-17880" {
+		t.Fatalf("old folder installed: %+v %v", c, err)
 	}
 }
 

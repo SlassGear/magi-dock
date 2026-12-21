@@ -40,9 +40,14 @@ func settleLegacyData(c config, action string) error {
 		return nil
 	}
 	if exists(c.dataDir) {
-		if action == "install" {
-			fmt.Printf("Kept %s: %s is already Magi Dock's; move what you need from it yourself (docs/migration.md).\n", legacy, c.dataDir)
+		if action != "install" {
+			return nil
 		}
+		// Its data stays, but it no longer runs: it would hold the address.
+		if err := retireLegacy(c, legacy); err != nil {
+			return err
+		}
+		fmt.Printf("Kept %s: %s is already Magi Dock's; move what you need from it yourself (docs/migration.md).\n", legacy, c.dataDir)
 		return nil
 	}
 	switch action {
@@ -75,14 +80,20 @@ var (
 	}
 )
 
-// moveLegacyData moves legacy to c's data directory, which does not exist.
-func moveLegacyData(c config, legacy string) error {
+// retireLegacy stops the Agent Workbench of legacy and removes its login
+// start, where install can set up Magi Dock's.
+func retireLegacy(c config, legacy string) error {
 	if err := canMove(); err != nil {
 		return err
 	}
 	old := c
 	old.dataDir, old.name = legacy, workbench.LegacyInstance
-	if err := stopLegacy(old); err != nil {
+	return stopLegacy(old)
+}
+
+// moveLegacyData moves legacy to c's data directory, which does not exist.
+func moveLegacyData(c config, legacy string) error {
+	if err := retireLegacy(c, legacy); err != nil {
 		return err
 	}
 	if info, err := workbench.ReadServerInfo(legacy); err == nil && workbench.ProcessAlive(info.PID) {
@@ -150,7 +161,9 @@ func resolveInstance(c *config, given map[string]bool, action string) error {
 			}
 		}
 	}
-	if saved.Name != "" && !given["listen"] {
+	// Agent Workbench's own folder, installed as an extra one, is named
+	// after its port like any other, not as the old service.
+	if saved.Name != "" && !given["listen"] && !(saved.Name == workbench.LegacyInstance && action == "install") {
 		c.name = saved.Name
 		// An extra instance named before the rename: install gives it the
 		// new name and moves its login start over (migrateLegacyAutostart);

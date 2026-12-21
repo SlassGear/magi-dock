@@ -9,7 +9,7 @@ Agent Workbench (`<= v0.7.91`) cannot update itself across the rename: its updat
 
 ## What `magi-dock install` does
 
-1. **Stops Agent Workbench** and removes its login start: `agent-workbench.service` on Linux, `local.agent-workbench.plist` on macOS, the `agent-workbench` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on Windows (and the numbered `agent-workbench-<port>` ones of extra instances). Its sessions end, as at any install.
+1. **Stops Agent Workbench** and removes its login start: `agent-workbench.service` on Linux, `local.agent-workbench.plist` on macOS, the `agent-workbench` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` on Windows. Its sessions end, as at any install.
 2. **Moves the data folder** to Magi Dock's, whole: sessions, settings, pairing code, password, uploads and catalogs come along, and nothing is deleted.
 
    | | From | To |
@@ -18,7 +18,7 @@ Agent Workbench (`<= v0.7.91`) cannot update itself across the rename: its updat
    | macOS | `~/Library/Application Support/agent-workbench` | `~/Library/Application Support/magi-dock` |
    | Windows | `%LOCALAPPDATA%\agent-workbench` | `%LOCALAPPDATA%\magi-dock` |
 
-   Where the login start cannot be set up (Linux without a systemd user manager), install changes nothing. When a `magi-dock` folder already exists, install keeps both, moves nothing and says so: move what you need yourself. If a process still runs from the old folder once Agent Workbench is stopped, install stops there and says so: stop it, then run install again. If the move itself fails (on Windows, a file another program holds open), Agent Workbench stays stopped, without its login start, and nothing is deleted: run install again.
+   Where the login start cannot be set up (Linux without a systemd user manager), install changes nothing. When a `magi-dock` folder already exists, install still stops Agent Workbench and removes its login start, but keeps both folders, moves nothing and says so: move what you need yourself. If a process still runs from the old folder once Agent Workbench is stopped, install stops there and says so: stop it, then run install again. If the move itself fails (on Windows, a file another program holds open), Agent Workbench stays stopped, without its login start, and nothing is deleted: run install again.
 
    Until the move, `magi-dock start`, `serve` and `update` refuse to run, so they never begin an empty Magi Dock beside your data.
 3. **Removes the old program:** `~/.local/bin/agent-workbench` and `agent-workbench.previous` on Linux and macOS; `%LOCALAPPDATA%\Programs\agent-workbench` on Windows. While an extra instance still starts with it (below), it stays and install says which. The `.deb` and `.rpm` packages of `magi-dock` replace the `agent-workbench` package.
@@ -28,7 +28,7 @@ At its first start Magi Dock also rewrites what Agent Workbench marked as its ow
 
 ### Extra instances
 
-An instance with its own `--data-dir` keeps that folder: it is yours and install does not move it. Run `magi-dock install --data-dir <folder>` once for each; its `agent-workbench-<port>` login start becomes `magi-dock-<port>`, with the address it had. Until then, `magi-dock status`, `stop` and `uninstall --data-dir <folder>` find it by its old name. When the last one has moved, install removes the old program. To rename the folder too, stop the instance, rename it, then run install with the new `--data-dir`.
+An instance with its own `--data-dir` keeps that folder: it is yours and install does not move it. Run `magi-dock install --data-dir <folder>` once for each; its `agent-workbench-<port>` login start becomes `magi-dock-<port>`, with the address it had. Until then, `magi-dock status`, `stop` and `uninstall --data-dir <folder>` find it by its old name. When the last one has moved, install removes the old program. To rename the folder too, stop the instance, rename it, then run install with the new `--data-dir`. The old default folder, kept beside a `magi-dock` one, can run the same way as an extra instance, under `magi-dock-<port>`.
 
 ## What you update yourself
 
