@@ -21,7 +21,7 @@ Agent Workbench runs on your machine next to `claude`, `codex` and `agy` and giv
 - **Moss and your assistants.** Moss is a personal assistant that carries on day to day and keeps a wiki from your conversations. Ask it to set up assistants for recurring jobs; each is a folder in a git repository, and every change it makes in the background is a commit you can undo.
 - **Routines.** Send a session a message, run a command, or hand a command's output to an agent: once, daily, every so often, or on a cron schedule. Agents can schedule their own follow-ups.
 - **Files, previews and a terminal.** Paths in replies open as images, HTML, PDF, Markdown or text; mark up screenshots; preview dev servers; open a shell in the session's folder.
-- **From anywhere.** A phone layout, sign-in with a pairing code or password, and a stream light enough for mobile data (about 0.6 MB an hour on a quiet session).
+- **From anywhere.** A phone layout, sign-in with a pairing code or password, and a stream light enough for mobile data (about 0.6 MB an hour on a quiet session). Behind a reverse proxy or tunnel it can sit under a path such as `/aw1/`, so several workbenches share one host name.
 - **Light on resources.** One Go binary that uses about 50 MiB of memory in daily use. Idle agents sleep after 5 minutes and resume the same conversation on the next message, so dozens of sessions cost no more than the few that are working.
 
 | Steering a running turn | Commands | Phone |
@@ -74,7 +74,7 @@ agent-workbench assistant   send an assistant a message, make or reload assistan
 agent-workbench session     session new: an assistant starts a session you asked for
 ```
 
-Common flags: `--listen HOST:PORT` (default `0.0.0.0:17880`), `--data-dir PATH`, `--idle 5m`. A second workbench takes its own `--data-dir` and `--listen` ([details](docs/install.md#more-than-one-workbench)).
+Common flags: `--listen HOST:PORT` (default `0.0.0.0:17880`), `--data-dir PATH`, `--idle 5m`, `--base-path /aw1/` (serve under a path, also set in Settings; [details](docs/install.md#under-a-path)). A second workbench takes its own `--data-dir` and `--listen` ([details](docs/install.md#more-than-one-workbench)).
 
 ## Security
 
