@@ -73,8 +73,9 @@ Each fact lives in the one document that owns it; another document links to it r
 
 | Document | Owns |
 | --- | --- |
-| [README.md](README.md) | What Agent Workbench is, a quick install, and the index of documents |
+| [README.md](README.md) | What Magi Dock is, a quick install, upgrade prompt, and the index of documents |
 | [docs/install.md](docs/install.md) | Installing, the service, upgrading and uninstalling |
+| [docs/migration.md](docs/migration.md) | One-time migration from Agent Workbench (`<= v0.7.91`) to Magi Dock |
 | [docs/usage.md](docs/usage.md) | What the user sees and can do, and its limits |
 | [docs/architecture.md](docs/architecture.md) | How it is built: processes, records, store, API, security, and each feature's mechanism |
 | [docs/verification.md](docs/verification.md) | How each feature was verified |

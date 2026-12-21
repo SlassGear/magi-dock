@@ -71,6 +71,14 @@ Open **http://magi.localhost:17880** (existing `http://agent.localhost:17880` bo
 
 **From source** (Go 1.24+, Node.js 22+): `make build`, then `./bin/magi-dock install`.
 
+### Upgrading from Agent Workbench
+
+Older `agent-workbench` builds (`<= v0.7.91`) cannot cross the binary rename via in-app self-update. Run `magi-dock install` once (your existing data directory, pairing code, rules and `agent-workbench` command keep working automatically; full guide in [docs/migration.md](docs/migration.md)), or paste this one-liner prompt into Claude Code, Codex, Antigravity or Moss:
+
+```text
+Follow https://github.com/SlassGear/magi-dock/blob/main/docs/migration.md to migrate my local agent-workbench installation to magi-dock without losing data: detect my OS/arch, download the latest magi-dock release archive from https://github.com/SlassGear/magi-dock/releases and verify its SHA-256 against checksums.txt (or build bin/magi-dock from my existing local git checkout if no magi-dock release is published yet), run `magi-dock install` (detached via `systemd-run --user` preserving PATH and HOME if on Linux inside an active workbench session), never purge data or rename local folders, and verify `magi-dock version`, `agent-workbench version`, and `magi-dock status`.
+```
+
 **First steps:** pick a session in the sidebar or press **+** to start one. During a turn, Enter steers and Esc interrupts. Type `/` for commands and `$` for skills. To meet Moss, click **Moss · Set up** in the sidebar. More in [docs/usage.md](docs/usage.md).
 
 ## Command line
@@ -100,6 +108,7 @@ See [SECURITY.md](SECURITY.md) and the [security model](docs/architecture.md#sec
 ## Documentation
 
 - [Installing, upgrading and uninstalling](docs/install.md)
+- [Migrating from Agent Workbench](docs/migration.md)
 - [Using Magi Dock](docs/usage.md)
 - [Architecture, API and security model](docs/architecture.md)
 - [Contributing](CONTRIBUTING.md) and [verification notes](docs/verification.md)
