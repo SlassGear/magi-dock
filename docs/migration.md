@@ -5,7 +5,7 @@
 - App: [SlassGear/magi-dock](https://github.com/SlassGear/magi-dock) (was `winkidney/agent-workbench`)
 - Default assistant catalog: [SlassGear/magi-dock-assistants](https://github.com/SlassGear/magi-dock-assistants) (was `winkidney/agent-workbench-assistants`)
 
-Agent Workbench (`<= v0.7.91`) cannot update itself across the rename: its update looks for `agent-workbench` archives. Run `magi-dock install` **once**. It moves the install over to the new name and leaves nothing named `agent-workbench` behind; after that, `magi-dock update` and **Settings → About** update as before.
+Agent Workbench (`<= v0.7.91`) cannot update itself across the rename: its update looks for `agent-workbench` archives. Run `magi-dock install` **once**. It moves the install over to the new name and removes what Agent Workbench installed; after that, `magi-dock update` and **Settings → About** update as before.
 
 ## What `magi-dock install` does
 
@@ -18,7 +18,7 @@ Agent Workbench (`<= v0.7.91`) cannot update itself across the rename: its updat
    | macOS | `~/Library/Application Support/agent-workbench` | `~/Library/Application Support/magi-dock` |
    | Windows | `%LOCALAPPDATA%\agent-workbench` | `%LOCALAPPDATA%\magi-dock` |
 
-   A `magi-dock` folder without data (one a `magi-dock start` made before the move) is first renamed to `magi-dock.before-move-<time>`. When both folders hold data, install keeps both, moves nothing and says so. If a process still runs from either folder once Agent Workbench is stopped, install stops there and says so: stop it, then run install again. If the move itself fails (on Windows, a file another program holds open), Agent Workbench stays stopped and nothing is deleted: run install again.
+   Where the login start cannot be set up (Linux without a systemd user manager), install changes nothing. When a `magi-dock` folder already exists, install keeps both, moves nothing and says so: move what you need yourself. If a process still runs from the old folder once Agent Workbench is stopped, install stops there and says so: stop it, then run install again. If the move itself fails (on Windows, a file another program holds open), Agent Workbench stays stopped, without its login start, and nothing is deleted: run install again.
 
    Until the move, `magi-dock start`, `serve` and `update` refuse to run, so they never begin an empty Magi Dock beside your data.
 3. **Removes the old program:** `~/.local/bin/agent-workbench` and `agent-workbench.previous` on Linux and macOS; `%LOCALAPPDATA%\Programs\agent-workbench` on Windows. While an extra instance still starts with it (below), it stays and install says which. The `.deb` and `.rpm` packages of `magi-dock` replace the `agent-workbench` package.
@@ -28,7 +28,7 @@ At its first start Magi Dock also rewrites what Agent Workbench marked as its ow
 
 ### Extra instances
 
-An instance with its own `--data-dir` keeps that folder: it is yours and install does not move it. Run `magi-dock install --data-dir <folder>` once for each; its `agent-workbench-<port>` login start becomes `magi-dock-<port>`, with the address it had. When the last one has moved, install removes the old program. To rename the folder too, stop the instance, rename it, then run install with the new `--data-dir`.
+An instance with its own `--data-dir` keeps that folder: it is yours and install does not move it. Run `magi-dock install --data-dir <folder>` once for each; its `agent-workbench-<port>` login start becomes `magi-dock-<port>`, with the address it had. Until then, `magi-dock status`, `stop` and `uninstall --data-dir <folder>` find it by its old name. When the last one has moved, install removes the old program. To rename the folder too, stop the instance, rename it, then run install with the new `--data-dir`.
 
 ## What you update yourself
 
