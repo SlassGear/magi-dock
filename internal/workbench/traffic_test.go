@@ -137,7 +137,7 @@ func TestTextIsCompressedMediaAndStreamsAreNot(t *testing.T) {
 	s := NewServer(m, fstest.MapFS{
 		"index.html":    {Data: []byte("<!doctype html><title>x</title>")},
 		"assets/app.js": {Data: []byte(script)},
-	}, "agent.localhost:17880", "")
+	}, "magi.localhost:17880", "")
 	root := realTempDir(t)
 	_ = os.WriteFile(filepath.Join(root, "long.txt"), []byte(strings.Repeat("a line of text\n", 400)), 0o600)
 	session, err := m.Create("claude", root, "traffic")
@@ -263,7 +263,7 @@ func TestMissingAssetIsNotFound(t *testing.T) {
 	s := NewServer(m, fstest.MapFS{
 		"index.html":    {Data: []byte("<!doctype html><title>x</title>")},
 		"assets/app.js": {Data: []byte("console.log(1)")},
-	}, "agent.localhost:17880", "")
+	}, "magi.localhost:17880", "")
 	get := func(path string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", "http://"+s.Host+path, nil)
 		r.Host, r.RemoteAddr = s.Host, "127.0.0.1:1234"

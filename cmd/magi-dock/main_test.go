@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/SlassGear/magi-dock/internal/workbench"
 )
 
 func TestServiceEnvKeepsPathsAndProxiesButNotSecrets(t *testing.T) {
@@ -191,8 +194,8 @@ func TestStartStatusStop(t *testing.T) {
 // install and uninstall change the login start of the account running the
 // tests, so they run only where asked (CI).
 func TestInstallUninstall(t *testing.T) {
-	if os.Getenv("AGENT_WORKBENCH_INSTALL_TEST") != "1" {
-		t.Skip("set AGENT_WORKBENCH_INSTALL_TEST=1 to register and remove a real login start")
+	if os.Getenv("MAGI_DOCK_INSTALL_TEST") != "1" {
+		t.Skip("set MAGI_DOCK_INSTALL_TEST=1 to register and remove a real login start")
 	}
 	if exe, _ := executable(); canAutostart(exe) != nil {
 		t.Skip("no login start on this machine:", canAutostart(exe))
@@ -208,9 +211,6 @@ func TestInstallUninstall(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(installDir(), binaryName)); err != nil && !packaged(installDir()) {
 		t.Fatalf("binary not installed: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(installDir(), legacyBinaryName)); err != nil && !packaged(installDir()) {
-		t.Fatalf("compat link not installed: %v", err)
 	}
 	res, err := http.Get("http://127.0.0.1:" + port + "/api/auth/status")
 	if err != nil || res.StatusCode != 200 {
@@ -228,64 +228,158 @@ func TestInstallUninstall(t *testing.T) {
 	}
 }
 
-func TestDefaultDataDirSmoothInheritance(t *testing.T) {
-	base := t.TempDir()
-	// Fresh install uses magi-dock.
-	if got, want := resolveDefaultDataDir(base), filepath.Join(base, "magi-dock"); got != want {
-		t.Fatalf("fresh: got %q, want %q", got, want)
+func TestInstallMovesAgentWorkbenchData(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+	t.Setenv("LOCALAPPDATA", home)
+	stopped := 0
+	saveStop, saveCan := stopLegacy, canMove
+	t.Cleanup(func() { stopLegacy, canMove = saveStop, saveCan })
+	stopLegacy = func(c config) error {
+		if c.name != "agent-workbench" {
+			t.Fatalf("stopped %q", c.name)
+		}
+		stopped++
+		return nil
 	}
-	// Existing agent-workbench state directory is inherited without data loss.
-	legacy := filepath.Join(base, "agent-workbench")
-	if err := os.MkdirAll(legacy, 0o700); err != nil {
+	// Where the login start cannot be set up, nothing is stopped or moved.
+	canMove = func() error { return errors.New("no systemd") }
+	c := config{name: "magi-dock", dataDir: defaultDataDir()}
+	legacy := filepath.Join(filepath.Dir(c.dataDir), "agent-workbench")
+	write := func(dir, name, text string) {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(legacy, "workbench.db", "data")
+	write(legacy, "instance.json", `{"name":"agent-workbench","listen":"127.0.0.1:17999"}`)
+	if err := settleLegacyData(c, "install"); err == nil || exists(c.dataDir) || stopped != 0 {
+		t.Fatalf("moved without a login start: %v", err)
+	}
+	canMove = func() error { return nil }
+	// Still running from the old folder: nothing moves.
+	info, _ := json.Marshal(workbench.ServerInfo{PID: os.Getpid(), Listen: "127.0.0.1:1"})
+	write(legacy, "server.json", string(info))
+	if err := settleLegacyData(c, "install"); err == nil || exists(c.dataDir) {
+		t.Fatalf("moved while running: %v", err)
+	}
+	_ = os.Remove(filepath.Join(legacy, "server.json"))
+	// Before the move, a start refuses rather than begin an empty one, and
+	// status changes nothing.
+	for _, action := range []string{"start", "serve", "update"} {
+		if err := settleLegacyData(c, action); err == nil || exists(c.dataDir) {
+			t.Fatalf("%s before the move: %v", action, err)
+		}
+	}
+	if err := settleLegacyData(c, "status"); err != nil || exists(c.dataDir) {
+		t.Fatalf("status before the move: %v", err)
+	}
+	// Stopped: the folder moves whole, and the address it had comes along.
+	if err := settleLegacyData(c, "install"); err != nil {
 		t.Fatal(err)
 	}
-	if got := resolveDefaultDataDir(base); got != legacy {
-		t.Fatalf("legacy: got %q, want %q", got, legacy)
+	if b, err := os.ReadFile(filepath.Join(c.dataDir, "workbench.db")); err != nil || string(b) != "data" || exists(legacy) {
+		t.Fatalf("after move: %q %v, old folder left: %v", b, err, exists(legacy))
 	}
-	// Once magi-dock state directory exists, prefer magi-dock.
-	next := filepath.Join(base, "magi-dock")
-	if err := os.MkdirAll(next, 0o700); err != nil {
-		t.Fatal(err)
+	moved := c
+	moved.listen = "0.0.0.0:17880"
+	if err := resolveInstance(&moved, map[string]bool{}, "install"); err != nil || moved.listen != "127.0.0.1:17999" || moved.name != "magi-dock" {
+		t.Fatalf("after move: %+v %v", moved, err)
 	}
-	if got := resolveDefaultDataDir(base); got != next {
-		t.Fatalf("both: got %q, want %q", got, next)
+	// Both there: neither is touched, the old install is stopped, and a
+	// start goes on with the new one.
+	write(legacy, "workbench.db", "old")
+	for _, action := range []string{"install", "start"} {
+		if err := settleLegacyData(c, action); err != nil || !exists(legacy) {
+			t.Fatalf("both, %s: %v", action, err)
+		}
+	}
+	if b, _ := os.ReadFile(filepath.Join(c.dataDir, "workbench.db")); string(b) != "data" {
+		t.Fatal("the new data was replaced")
+	}
+	// Another data folder of the user's own is never moved.
+	if err := settleLegacyData(config{name: "magi-dock-17881", dataDir: filepath.Join(home, "work")}, "install"); err != nil || !exists(legacy) {
+		t.Fatalf("custom folder: %v", err)
+	}
+	if stopped != 3 {
+		t.Fatalf("stopped the old install %d times, want 3", stopped)
 	}
 }
 
-func TestInstallBinaryCreatesCompatLink(t *testing.T) {
+func TestAnInstanceNamedBeforeTheRenameTakesTheNewName(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", filepath.Join(home, "state"))
+	t.Setenv("LOCALAPPDATA", home)
+	dir := filepath.Join(home, "work")
+	os.MkdirAll(dir, 0o700)
+	os.WriteFile(filepath.Join(dir, "instance.json"), []byte(`{"name":"agent-workbench-17881","listen":"127.0.0.1:17881"}`), 0o600)
+	c := config{name: "magi-dock", dataDir: dir}
+	if err := resolveInstance(&c, map[string]bool{}, "install"); err != nil || c.name != "magi-dock-17881" || c.listen != "127.0.0.1:17881" {
+		t.Fatalf("%+v %v", c, err)
+	}
+	// Until then the other commands find its login start by the old name.
+	c = config{name: "magi-dock", dataDir: dir}
+	if err := resolveInstance(&c, map[string]bool{}, "uninstall"); err != nil || c.name != "agent-workbench-17881" {
+		t.Fatalf("uninstall: %+v %v", c, err)
+	}
+	// Agent Workbench's own folder, opened as an extra one, keeps its name:
+	// it is never taken for the default Magi Dock.
+	old := filepath.Join(home, "old")
+	os.MkdirAll(old, 0o700)
+	os.WriteFile(filepath.Join(old, "instance.json"), []byte(`{"name":"agent-workbench","listen":"0.0.0.0:17880"}`), 0o600)
+	c = config{name: "magi-dock", dataDir: old}
+	if err := resolveInstance(&c, map[string]bool{}, "status"); err != nil || c.name != "agent-workbench" {
+		t.Fatalf("old folder: %+v %v", c, err)
+	}
+	// Installed as an extra one, it is named after its port.
+	c = config{name: "magi-dock", dataDir: old}
+	if err := resolveInstance(&c, map[string]bool{}, "install"); err != nil || c.name != "magi-dock-17880" {
+		t.Fatalf("old folder installed: %+v %v", c, err)
+	}
+}
+
+func TestAgentWorkbenchProgramsAreRemoved(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("LOCALAPPDATA", home)
-	srcDir := t.TempDir()
-	src := filepath.Join(srcDir, binaryName)
+	var files []string
+	for _, p := range legacyPrograms() {
+		if filepath.Ext(p) == "" && runtime.GOOS == "windows" && filepath.Base(p) == "agent-workbench" {
+			continue // the old folder itself
+		}
+		files = append(files, p)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("old"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	src := filepath.Join(t.TempDir(), binaryName)
 	if err := os.WriteFile(src, []byte("#!/bin/sh\necho ok\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	target, err := installBinary(src)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || filepath.Base(target) != binaryName || !exists(target) {
+		t.Fatalf("install: %q %v", target, err)
 	}
-	if filepath.Base(target) != binaryName {
-		t.Fatalf("target %q", target)
+	// install removes them once no Agent Workbench login start needs them
+	// (legacyAutostarts).
+	removeLegacyPrograms()
+	if !exists(target) {
+		t.Fatal("removed the new program")
 	}
-	compat := filepath.Join(filepath.Dir(target), legacyBinaryName)
-	if !same(compat, target) {
-		t.Fatalf("compat link %q does not resolve to %q", compat, target)
-	}
-	if runtime.GOOS != "windows" {
-		dest, err := os.Readlink(compat)
-		if err != nil || dest != binaryName {
-			t.Fatalf("readlink %q: %q %v", compat, dest, err)
+	for _, p := range legacyPrograms() {
+		if exists(p) {
+			t.Fatalf("%s left after install", p)
 		}
 	}
-	// Re-installing from the installed binary still repairs a missing compat link.
-	if err := os.Remove(compat); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := installBinary(target); err != nil {
-		t.Fatal(err)
-	}
-	if !same(compat, target) {
-		t.Fatalf("compat link not recreated on in-place reinstall")
+	if len(files) == 0 {
+		t.Fatal("no old programs to check")
 	}
 }

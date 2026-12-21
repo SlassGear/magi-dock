@@ -584,7 +584,7 @@ export function UsageDetails({ ctl, session, hint }: Part & { hint?: string }) {
             onClick={() =>
               void request(`agents/${session.agent}/defaults`, "PUT", options)
                 .then(() =>
-                  setError("Saved as the default for new Workbench sessions."),
+                  setError("Saved as the default for new Magi Dock sessions."),
                 )
                 .catch((e) => setError(String(e)))
             }

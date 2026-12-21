@@ -11,12 +11,12 @@ export const ACCESS_OPTIONS: {
   {
     id: "off",
     label: "Off",
-    hint: "Only this computer can use the workbench.",
+    hint: "Only this computer can use Magi Dock.",
   },
   {
     id: "pairing",
     label: "Pairing code",
-    hint: "Other devices enter the code shown here once; it stays valid until the workbench restarts, up to 12 hours.",
+    hint: "Other devices enter the code shown here once; it stays valid until Magi Dock restarts, up to 12 hours.",
   },
   {
     id: "password",
@@ -25,7 +25,7 @@ export const ACCESS_OPTIONS: {
   },
 ];
 
-export const DEFAULT_USERNAME = "workbench";
+export const DEFAULT_USERNAME = "magi-dock";
 
 // 16 characters without look-alikes (no 0/o, 1/l/i), about 80 bits; easy to
 // type on a phone. Same alphabet as the server's default.
@@ -54,7 +54,7 @@ export function accessWarning(o: {
 }): string {
   if (o.thisComputer && !o.localSignin) return "";
   if (o.draft === "off")
-    return "This device will be disconnected: only the workbench computer can turn access back on.";
+    return "This device will be disconnected: only the Magi Dock computer can turn access back on.";
   const signedInBefore = !(o.thisComputer && !o.savedLocalSignin);
   if (
     o.draft === "password" &&

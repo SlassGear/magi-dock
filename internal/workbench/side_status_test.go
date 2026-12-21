@@ -77,10 +77,10 @@ func TestSideSaysWhatItWaitsOn(t *testing.T) {
 func TestSideStreamPushesChanges(t *testing.T) {
 	m, _, parent := sideFixture(t, "claude")
 	sc, _ := m.OpenSide(parent)
-	s := NewServer(m, fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}, "agent.localhost:17880", "")
+	s := NewServer(m, fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}, "magi.localhost:17880", "")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	r := httptest.NewRequest("GET", "http://agent.localhost:17880/api/side-chats/x/events", nil).WithContext(ctx)
+	r := httptest.NewRequest("GET", "http://magi.localhost:17880/api/side-chats/x/events", nil).WithContext(ctx)
 	r.Host, r.RemoteAddr = s.Host, "127.0.0.1:1234"
 	pr, pw := io.Pipe()
 	w := &pipeWriter{header: http.Header{}, w: pw}

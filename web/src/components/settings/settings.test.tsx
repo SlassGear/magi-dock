@@ -156,7 +156,7 @@ describe("settings tabs", () => {
     expect(html).toContain("Program chosen in Settings.");
     expect(html).toContain("Home: /home/u/.claude-work (chosen in Settings)");
     const report = diagnostics({
-      workbench: { version: "v1", instance: "agent-workbench-17881" },
+      workbench: { version: "v1", instance: "magi-dock-17881" },
       agents: [
         {
           name: "codex",
@@ -169,7 +169,7 @@ describe("settings tabs", () => {
       ],
       data: {},
     });
-    expect(report).toContain("instance: agent-workbench-17881");
+    expect(report).toContain("instance: magi-dock-17881");
     expect(report).toContain(
       "codex: /bin/codex (codex-cli 1) [chosen in Settings]",
     );

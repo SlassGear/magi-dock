@@ -179,7 +179,7 @@ func readSettings(dir string) (AssistantSettings, error) {
 	return s, nil
 }
 
-const settingsHeader = `# Your choices for this assistant, which Agent Workbench and the assistant
+const settingsHeader = `# Your choices for this assistant, which Magi Dock and the assistant
 # write: they take precedence over assistant.toml, which its author keeps.
 # This file is yours, and is never published or replaced by an update.
 
@@ -369,7 +369,7 @@ func definitionFiles(dir string) ([]string, error) {
 const (
 	agentsLocal    = "AGENTS.local.md"
 	agentsOverride = "AGENTS.override.md"
-	overrideHeader = "<!-- Made by Agent Workbench from AGENTS.md and AGENTS.local.md: edit those, not this. -->\n\n"
+	overrideHeader = "<!-- Made by Magi Dock from AGENTS.md and AGENTS.local.md: edit those, not this. -->\n\n"
 	claudePlain    = "@AGENTS.md\n"
 	claudeLocal    = "@AGENTS.md\n@AGENTS.local.md\n"
 )

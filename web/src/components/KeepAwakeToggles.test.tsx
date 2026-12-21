@@ -26,6 +26,6 @@ describe("keep-awake switches", () => {
     expect(html).toContain("Prevent system sleep");
     expect(html).toContain("Prevent screen lock");
     expect(html).toContain("Loading…");
-    expect(html).toContain("Applies to the computer Agent Workbench runs on.");
+    expect(html).toContain("Applies to the computer Magi Dock runs on.");
   });
 });

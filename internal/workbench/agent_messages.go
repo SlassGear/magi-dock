@@ -349,7 +349,7 @@ type messageTarget struct {
 func (m *Manager) messageTarget(to string) (messageTarget, error) {
 	to = strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(to, "%"), "%"))
 	if to == "" {
-		return messageTarget{}, errors.New("to whom? an assistant's folder or a session id (agent-workbench sessions lists them)")
+		return messageTarget{}, errors.New("to whom? an assistant's folder or a session id (magi-dock sessions lists them)")
 	}
 	assistants := m.Assistants()
 	for _, a := range assistants {
@@ -382,7 +382,7 @@ func (m *Manager) messageTarget(to string) (messageTarget, error) {
 	}
 	switch {
 	case len(found) == 0:
-		return messageTarget{}, fmt.Errorf("no assistant or session %q (agent-workbench sessions lists them)", to)
+		return messageTarget{}, fmt.Errorf("no assistant or session %q (magi-dock sessions lists them)", to)
 	case len(found) > 1:
 		return messageTarget{}, fmt.Errorf("%q is the start of %d sessions' ids: give more of it", to, len(found))
 	}
@@ -423,8 +423,8 @@ func (m *Manager) assistantAt(cwd string) (Assistant, bool) {
 func messageHeader(v AgentMessage) string {
 	label := strings.ReplaceAll(strings.ReplaceAll(v.FromLabel, "]", ")"), "\n", " ")
 	head := agentMessagePrefix + label + " · message " + v.ID
-	reply := "agent-workbench reply " + v.ID + " \"…\""
-	note := "(Workbench: the sender is waiting for your reply. This may reach you in the middle of other work: take it into account, reply with " + reply + " (the text of your turn does not reach the sender), and carry on with what you were doing. Reply as often as you need (for example progress first, then the result), and always send the final result when you are done. If you finish without ever replying, your last reply is forwarded to the sender, marked as automatic.)"
+	reply := "magi-dock reply " + v.ID + " \"…\""
+	note := "(Magi Dock: the sender is waiting for your reply. This may reach you in the middle of other work: take it into account, reply with " + reply + " (the text of your turn does not reach the sender), and carry on with what you were doing. Reply as often as you need (for example progress first, then the result), and always send the final result when you are done. If you finish without ever replying, your last reply is forwarded to the sender, marked as automatic.)"
 	return head + "]\n\n" + v.Text + "\n\n" + note
 }
 
@@ -506,7 +506,7 @@ func (m *Manager) endTagged(tag, session, reason string) {
 		if v, err := m.store.message(id); err != nil || v.Status != "queued" {
 			return
 		}
-		m.sendAnswer(id, session, fmt.Sprintf("(Workbench: not delivered: %s. Its session is %s; ask again, or tell the user.)", reason, shortID(session)), "failed", false)
+		m.sendAnswer(id, session, fmt.Sprintf("(Magi Dock: not delivered: %s. Its session is %s; ask again, or tell the user.)", reason, shortID(session)), "failed", false)
 	case strings.HasPrefix(tag, repTag):
 		m.updateMessage(strings.TrimPrefix(tag, repTag), func(x *AgentMessage) { x.ReplyStatus = "undeliverable" })
 	default:
@@ -660,9 +660,9 @@ func (m *Manager) forwardLastWords(v AgentMessage) {
 	if v.LastEnd != "" {
 		ended = " Its last turn: " + v.LastEnd + "."
 	}
-	answer := "(Workbench: " + who + " went idle without replying and said nothing." + ended + " Its session is " + shortID(v.ToSession) + "; ask again, or tell the user.)"
+	answer := "(Magi Dock: " + who + " went idle without replying and said nothing." + ended + " Its session is " + shortID(v.ToSession) + "; ask again, or tell the user.)"
 	if words := strings.TrimSpace(v.LastWords); words != "" {
-		answer = words + "\n\n(Workbench: " + who + " went idle without replying with reply, so this is its last reply, forwarded automatically: it may be incomplete or not written for you." + ended + " Its session is " + shortID(v.ToSession) + "; a reply it sends later still comes here.)"
+		answer = words + "\n\n(Magi Dock: " + who + " went idle without replying with reply, so this is its last reply, forwarded automatically: it may be incomplete or not written for you." + ended + " Its session is " + shortID(v.ToSession) + "; a reply it sends later still comes here.)"
 	}
 	m.sendAnswer(v.ID, v.ToSession, answer, "answered", true)
 }
@@ -800,7 +800,7 @@ func (m *Manager) deliverReply(v AgentMessage, text string) (AgentMessage, error
 			if len(q) > 300 {
 				q = append(q[:300], '…')
 			}
-			replyTo, _, _, deliverErr = m.steerTagged(messageTarget{dir: dir}, text+"\n\n(Workbench: it answers what "+shortID(v.From)+" asked: \""+string(q)+"\")", repTag+v.ID)
+			replyTo, _, _, deliverErr = m.steerTagged(messageTarget{dir: dir}, text+"\n\n(Magi Dock: it answers what "+shortID(v.From)+" asked: \""+string(q)+"\")", repTag+v.ID)
 		default:
 			deliverErr = errors.New("its session is gone")
 		}
@@ -886,12 +886,12 @@ func (m *Manager) recoverMessages() {
 		case v.Status == "queued":
 			t, err := m.messageTarget(v.To)
 			if err != nil {
-				m.sendAnswer(v.ID, v.ToSession, fmt.Sprintf("(Workbench: not delivered after a restart: %v.)", err), "failed", false)
+				m.sendAnswer(v.ID, v.ToSession, fmt.Sprintf("(Magi Dock: not delivered after a restart: %v.)", err), "failed", false)
 				continue
 			}
 			m.deliverMessage(v, t)
 		case v.Status == "working" && v.Kind == "ask":
-			m.updateMessage(v.ID, func(x *AgentMessage) { x.LastEnd = "Agent Workbench restarted while it worked on this" })
+			m.updateMessage(v.ID, func(x *AgentMessage) { x.LastEnd = "Magi Dock restarted while it worked on this" })
 		case v.Status == "working":
 			// An older tell.
 			m.updateMessage(v.ID, func(x *AgentMessage) { x.Status = "told" })
@@ -909,7 +909,7 @@ func shortID(id string) string {
 	return own
 }
 
-// MessageTarget is one an agent can send to (agent-workbench sessions).
+// MessageTarget is one an agent can send to (magi-dock sessions).
 type MessageTarget struct {
 	ID      string `json:"id"`
 	Kind    string `json:"kind"` // assistant | session

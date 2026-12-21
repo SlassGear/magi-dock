@@ -97,7 +97,7 @@ export function CommandMenu({
           {it.badge !== "command" ? (
             // Namespaced: a bare "workbench" class is the app layout.
             <span className={"command-badge command-badge-" + it.badge}>
-              {it.badge}
+              {it.badge === "workbench" ? "magi-dock" : it.badge}
             </span>
           ) : (
             <span />

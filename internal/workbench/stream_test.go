@@ -167,7 +167,7 @@ func TestThumbServesOnlyRasterImages(t *testing.T) {
 	os.WriteFile(outside, png, 0600)
 	os.Symlink(outside, filepath.Join(root, "escape.png"))
 	session, _ := m.Create("claude", root, "thumb")
-	s := pairedServer(m, nil, "agent.localhost:17880", "pair")
+	s := pairedServer(m, nil, "magi.localhost:17880", "pair")
 	cookie := request(t, s, s.Host, "POST", "/api/login", `{"code":"pair"}`, nil).Result().Cookies()[0]
 	get := func(p string) *http.Response {
 		return request(t, s, s.Host, "GET", "/api/thumb?session="+session.ID+"&path="+p, "", cookie).Result()

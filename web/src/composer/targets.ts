@@ -173,7 +173,7 @@ export function routeTargets(
   if (delegate) {
     const notes = list.map(
       (t) =>
-        `(Workbench: ask ${t.name} with agent-workbench ask ${t.kind === "assistant" ? t.id : t.token} "…"; its answer comes back to you here.)`,
+        `(Magi Dock: ask ${t.name} with magi-dock ask ${t.kind === "assistant" ? t.id : t.token} "…"; its answer comes back to you here.)`,
     );
     return {
       kind: "delegate",

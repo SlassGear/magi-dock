@@ -13,11 +13,11 @@ func TestLoginStartsOfOtherInstances(t *testing.T) {
 	dir := "/data/work bench"
 	work := config{name: "magi-dock-17881", dataDir: dir, listen: "127.0.0.1:17881", idle: 5 * time.Minute}
 	legacy := work
-	legacy.name = "agent-workbench"
+	legacy.name = "magi-dock"
 	os.MkdirAll(filepath.Dir(unitPath(work)), 0o755)
 
 	// An older install of this data directory under the legacy default name.
-	os.WriteFile(unitPath(legacy), []byte(unitFile(legacy, "/bin/agent-workbench")), 0o644)
+	os.WriteFile(unitPath(legacy), []byte(unitFile(legacy, "/bin/magi-dock")), 0o644)
 	if !autostartFor(legacy, dir) || autostartFor(legacy, "/data/other") {
 		t.Fatal("legacy login start not recognised by its data directory")
 	}

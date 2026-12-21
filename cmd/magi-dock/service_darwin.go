@@ -9,12 +9,12 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/winkidney/agent-workbench/internal/workbench"
+	"github.com/SlassGear/magi-dock/internal/workbench"
 )
 
 func defaultDataDir() string {
 	home, _ := os.UserHomeDir()
-	return resolveDefaultDataDir(filepath.Join(home, "Library", "Application Support"))
+	return filepath.Join(home, "Library", "Application Support", workbench.DefaultInstance)
 }
 
 func installDir() string {
@@ -163,6 +163,17 @@ func otherAutostarts(c config) bool {
 		}
 	}
 	return false
+}
+
+// legacyAutostarts names the Agent Workbench login starts still installed.
+func legacyAutostarts() []string {
+	dir := filepath.Dir(plistPath(config{name: workbench.DefaultInstance}))
+	files, _ := filepath.Glob(filepath.Join(dir, "local."+workbench.LegacyInstance+"*.plist"))
+	var out []string
+	for _, f := range files {
+		out = append(out, filepath.Base(f))
+	}
+	return out
 }
 
 func autostartState(c config) string {

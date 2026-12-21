@@ -281,7 +281,7 @@ export function drawMermaid(
       } catch (e) {
         if (isLoadError(e))
           return {
-            error: "the workbench was updated since this page loaded",
+            error: "Magi Dock was updated since this page loaded",
             reload: true,
           };
         const text = e instanceof Error ? e.message : String(e);

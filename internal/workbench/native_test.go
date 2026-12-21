@@ -69,7 +69,7 @@ func TestNativeCatalogAndHistory(t *testing.T) {
 func TestNewSessionRequiresFirstMessage(t *testing.T) {
 	posixOnly(t)
 	m, _ := fixture(t)
-	server := pairedServer(m, nil, "agent.localhost:17880", "pair")
+	server := pairedServer(m, nil, "magi.localhost:17880", "pair")
 	login := request(t, server, server.Host, "POST", "/api/login", `{"code":"pair"}`, nil)
 	w := request(t, server, server.Host, "POST", "/api/sessions", `{"agent":"claude","cwd":"/tmp"}`, login.Result().Cookies()[0])
 	if w.Code != 400 {
@@ -93,7 +93,7 @@ func TestClaudeBranchSelection(t *testing.T) {
 func TestNativeCreationRetryUsesSavedIdentity(t *testing.T) {
 	posixOnly(t)
 	m, _ := fixture(t)
-	server := pairedServer(m, nil, "agent.localhost:17880", "pair")
+	server := pairedServer(m, nil, "magi.localhost:17880", "pair")
 	login := request(t, server, server.Host, "POST", "/api/login", `{"code":"pair"}`, nil)
 	input := struct{ Agent, Cwd, Title, InitialMessage, RequestID string }{"claude", "/tmp", "test", "hello", "retry-key"}
 	raw, _ := json.Marshal(input)

@@ -120,8 +120,8 @@ export function RoutinesTab({
       <section className="settings-section">
         <h3>Routines</h3>
         <p className="subtle">
-          Messages and commands this computer runs on a schedule, while the
-          workbench runs. A run it misses is skipped.
+          Messages and commands this computer runs on a schedule, while Magi
+          Dock runs. A run it misses is skipped.
         </p>
         <Button
           variant="outline"

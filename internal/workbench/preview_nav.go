@@ -18,7 +18,7 @@ import (
 // document's own first report, as it is read); the panel
 // keeps the list and moves the frame with location.replace, which adds no
 // history entry.
-const previewNavScript = `<script>/* agent-workbench: tells the preview panel where this frame is */` +
+const previewNavScript = `<script>/* magi-dock: tells the preview panel where this frame is */` +
 	`(function(){if(window.parent===window)return;` +
 	`function s(r,d){try{parent.postMessage({type:"aw-preview-nav",url:location.href,replace:!!r,load:!!d},"*")}catch(e){}}` +
 	`s(0,1);addEventListener("hashchange",function(){s()});addEventListener("popstate",function(){s()});` +

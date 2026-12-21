@@ -30,7 +30,7 @@ func prefixed(t *testing.T, base string) (*Server, *Manager) {
 	if _, err := SaveBasePath(m.store, base); err != nil {
 		t.Fatal(err)
 	}
-	s := NewServer(m, fstest.MapFS{"index.html": {Data: []byte(shell)}, "assets/app-1.js": {Data: []byte("js")}}, "agent.localhost:17880", "")
+	s := NewServer(m, fstest.MapFS{"index.html": {Data: []byte(shell)}, "assets/app-1.js": {Data: []byte("js")}}, "magi.localhost:17880", "")
 	if s.initErr != nil {
 		t.Fatal(s.initErr)
 	}
@@ -102,7 +102,7 @@ func TestSignInBelongsToThePrefix(t *testing.T) {
 	if w := lan(t, s, "GET", "/aw1/api/sessions", "", w.Result().Cookies()[0]); w.Code != 200 {
 		t.Fatalf("signed in under the prefix: %d", w.Code)
 	}
-	if !strings.Contains(s.basicChallenge(), `realm="Agent Workbench (magi-dock /aw1/)"`) {
+	if !strings.Contains(s.basicChallenge(), `realm="Magi Dock (magi-dock /aw1/)"`) {
 		t.Fatalf("realm: %s", s.basicChallenge())
 	}
 }

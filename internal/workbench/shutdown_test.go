@@ -110,7 +110,7 @@ func TestStoppedOnRequest(t *testing.T) {
 }
 
 func TestUnitsCountAStopAnsweredWith143AsSuccess(t *testing.T) {
-	args := strings.Join(unitArgs("agent-workbench-session-x.service", "/tmp"), " ")
+	args := strings.Join(unitArgs("magi-dock-session-x.service", "/tmp"), " ")
 	if !strings.Contains(args, "--property=SuccessExitStatus=143") {
 		t.Fatalf("unit args: %s", args)
 	}

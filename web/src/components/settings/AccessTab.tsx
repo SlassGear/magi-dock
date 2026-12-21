@@ -158,7 +158,7 @@ export function AccessTab({
       await load();
       setStatus(
         draft === "off"
-          ? "Saved. Only this computer can use the workbench."
+          ? "Saved. Only this computer can use Magi Dock."
           : "Saved.",
       );
     } catch (e) {
@@ -232,7 +232,7 @@ export function AccessTab({
             <small>
               {draft === "off"
                 ? "Needs a pairing code or a password."
-                : "Turn on when a tunnel or reverse proxy on this computer (ssh -R, frp, ngrok, nginx…) makes the workbench reachable from elsewhere: its visitors arrive from this computer. If you lose the code or password, they are in the data directory (pairing-code, access-password.json)."}
+                : "Turn on when a tunnel or reverse proxy on this computer (ssh -R, frp, ngrok, nginx…) makes Magi Dock reachable from elsewhere: its visitors arrive from this computer. If you lose the code or password, they are in the data directory (pairing-code, access-password.json)."}
             </small>
           </span>
         </label>
@@ -348,10 +348,10 @@ export function AccessTab({
               onChange={(e) => setOrigins(e.target.value)}
             />
             <p className="subtle">
-              Other addresses you open this workbench from, one per line, for
+              Other addresses you open this Magi Dock from, one per line, for
               example an HTTPS tunnel or reverse proxy. Pages there may make
               changes once signed in; pages on any other site may not. List only
-              addresses that lead to this workbench. This computer, while it
+              addresses that lead to this Magi Dock. This computer, while it
               skips sign-in, never takes changes from them.
             </p>
           </div>

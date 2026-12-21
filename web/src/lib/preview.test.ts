@@ -11,9 +11,8 @@ describe("previewMode", () => {
   it("uses the preview origin on the workbench computer's own address", () => {
     expect(previewMode(file, "magi.localhost:17880")).toBe("origin");
     expect(previewMode(service, "MAGI.localhost:17880")).toBe("origin");
-    // Legacy agent.localhost bookmarks keep preview origins working too.
-    expect(previewMode(file, "agent.localhost:17880")).toBe("origin");
-    expect(previewMode(service, "AGENT.localhost:17880")).toBe("origin");
+    // The address from before the Magi Dock rename is not the canonical one.
+    expect(previewMode(file, "agent.localhost:17880")).toBe("file");
   });
   it("opens files on the workbench's address everywhere else", () => {
     for (const host of [

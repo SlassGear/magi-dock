@@ -26,7 +26,7 @@ const targets: Target[] = [
     token: "a1b2c3d4",
     kind: "session",
     name: "修复登录 bug",
-    detail: "agent-workbench",
+    detail: "magi-dock",
     id: "a1b2c3d4e5f6",
   },
   {
@@ -115,10 +115,10 @@ describe("% targets", () => {
     if (via.kind === "delegate") {
       expect(
         via.text.startsWith(
-          "check with BILIBILI 运营助手 what's due\n\n(Workbench: ask BILIBILI 运营助手 with",
+          "check with BILIBILI 运营助手 what's due\n\n(Magi Dock: ask BILIBILI 运营助手 with",
         ),
       ).toBe(true);
-      expect(via.text).toContain('agent-workbench ask bilibili "…"');
+      expect(via.text).toContain('magi-dock ask bilibili "…"');
     }
     expect(routeTargets("%moss %%main x", targets, "T").kind).toBe("error");
     expect(routeTargets("%moss", targets, "T").kind).toBe("error");

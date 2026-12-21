@@ -16,7 +16,7 @@ import (
 )
 
 // The agents' own commands (docs/architecture.md#routines): an agent in a session runs
-// `agent-workbench routine add …` or `assistant send …`, which call
+// `magi-dock routine add …` or `assistant send …`, which call
 // /api/local/* here. Only this computer may call them, with the token the
 // workbench writes to <data dir>/agent-token at every start; the engines
 // learn where to find it from the variables below.
@@ -35,73 +35,55 @@ const (
 	agentMessagePrefix = "[From another session: "
 )
 
-// legacyEnv names the Agent Workbench variable each one replaces. Engines
-// still get both, so scripts and assistant rules written before the rename
-// keep working; the legacy names are deprecated.
-var legacyEnv = map[string]string{
-	EnvBin:     "AGENT_WORKBENCH_BIN",
-	EnvDataDir: "AGENT_WORKBENCH_DATA_DIR",
-	EnvSession: "AGENT_WORKBENCH_SESSION",
-	EnvMailbox: "AGENT_WORKBENCH_MAILBOX",
-}
-
-// LegacyEnv is the deprecated Agent Workbench name of an Env* variable.
-func LegacyEnv(name string) string { return legacyEnv[name] }
-
-// Getenv reads an Env* variable, falling back to its legacy name: an engine
-// started by a workbench from before the rename carries only that one.
-func Getenv(name string) string {
-	if v := os.Getenv(name); v != "" {
-		return v
-	}
-	if legacy := legacyEnv[name]; legacy != "" {
-		return os.Getenv(legacy)
-	}
-	return ""
-}
-
-// withEngineEnv sets an Env* variable under its name and its legacy one.
-func withEngineEnv(env []string, name, value string) []string {
-	return withEnv(withEnv(env, name, value), legacyEnv[name], value)
-}
-
-// engineEnv adds what the magi-dock / agent-workbench command needs to an
+// engineEnv adds what the magi-dock command needs to an
 // engine's environment.
 func (m *Manager) engineEnv(env []string, session string) []string {
 	if env == nil {
 		env = os.Environ()
 	}
+	// Variables of the name before the Magi Dock rename, inherited from a
+	// session of an older version, would name a stale folder or session.
+	kept := env[:0:0]
+	for _, e := range env {
+		if !strings.HasPrefix(e, "AGENT_WORKBENCH_") {
+			kept = append(kept, e)
+		}
+	}
+	env = kept
 	if bin, err := os.Executable(); err == nil {
-		env = withEngineEnv(env, EnvBin, bin)
+		env = withEnv(env, EnvBin, bin)
 		if dir := m.commandDir(bin); dir != "" {
 			env = prependPath(env, dir)
 		}
 	}
-	env = withEngineEnv(env, EnvDataDir, m.store.dir)
+	env = withEnv(env, EnvDataDir, m.store.dir)
 	if box := mailboxDir(m.store.dir); box != "" {
-		env = withEngineEnv(env, EnvMailbox, box)
+		env = withEnv(env, EnvMailbox, box)
 	}
-	return withEngineEnv(env, EnvSession, session)
+	return withEnv(env, EnvSession, session)
 }
 
 // commandLink guards the links commandDir keeps up to date.
 var commandLink sync.Mutex
 
-// commandDir is a folder holding only magi-dock and its compatibility name
-// agent-workbench, both pointing to the running binary, so that either name
-// in a session is always this workbench (Claude's allow rules name them,
-// claudeMessageRules) without putting the rest of its folder, such as
-// ~/.local/bin, ahead of the user's PATH. Links, or hard links where links
-// need privileges (Windows); failing both, the binary's own folder when it
-// bears one of the names; else nothing.
+// commandDir is a folder holding only magi-dock, pointing to the running
+// binary, so that the name in a session is always this workbench (Claude's
+// allow rules name it, claudeMessageRules) without putting the rest of its
+// folder, such as ~/.local/bin, ahead of the user's PATH. A link, or a hard
+// link where links need privileges (Windows); failing both, the binary's own
+// folder when it bears the name; else nothing. The agent-workbench name an
+// older version kept there is removed.
 func (m *Manager) commandDir(bin string) string {
-	names := []string{DefaultInstance, LegacyInstance}
+	names := []string{DefaultInstance}
+	legacy := LegacyInstance
 	if goruntime.GOOS == "windows" {
-		names = []string{DefaultInstance + ".exe", LegacyInstance + ".exe"}
+		names = []string{DefaultInstance + ".exe"}
+		legacy += ".exe"
 	}
 	dir := filepath.Join(m.store.dir, "bin")
 	commandLink.Lock()
 	defer commandLink.Unlock()
+	_ = os.Remove(filepath.Join(dir, legacy))
 	if os.MkdirAll(dir, 0o755) == nil {
 		ok := true
 		for _, name := range names {
@@ -197,7 +179,7 @@ func (m *Manager) agentTarget(to, caller string) (*RoutineTarget, error) {
 	if to == "" || to == "this" {
 		s, ok := m.callerSession(caller)
 		if !ok {
-			return nil, errors.New(`--to this works only inside a workbench session; name an assistant or a session id`)
+			return nil, errors.New(`--to this works only inside a Magi Dock session; name an assistant or a session id`)
 		}
 		for _, a := range m.Assistants() {
 			if a.Path == s.Cwd && a.Sessions == "continuous" && a.Error == "" {

@@ -32,7 +32,7 @@ const (
 
 const (
 	passwordFile    = "access-password.json"
-	defaultUsername = "workbench"
+	defaultUsername = "magi-dock"
 	// Failed sign-ins allowed per client address and minute.
 	signInLimit = 10
 )
@@ -169,7 +169,7 @@ func (s *Server) originAllowed(r *http.Request, access hostAccess) bool {
 // its normalized form.
 func originRefusal(r *http.Request, access hostAccess) string {
 	if o, ok := normalizeOrigin(r.Header.Get("Origin")); ok && access == hostAuth {
-		return "changes from " + o + " are refused: add it to Allowed origins in Settings on the workbench computer"
+		return "changes from " + o + " are refused: add it to Allowed origins in Settings on the Magi Dock computer"
 	}
 	return "invalid origin"
 }
@@ -358,7 +358,7 @@ func (s *Server) checkPassword(w http.ResponseWriter, r *http.Request) bool {
 	s.mu.Unlock()
 	if !ok {
 		w.Header().Set("WWW-Authenticate", s.basicChallenge())
-		remotePage(w, http.StatusUnauthorized, "sign-in", "Sign in to Magi Dock", "This workbench asks for a username and password. They are in Settings on the computer that runs it, and in access-password.json in its data directory. Reload this page to sign in again.")
+		remotePage(w, http.StatusUnauthorized, "sign-in", "Sign in to Magi Dock", "This Magi Dock asks for a username and password. They are in Settings on the computer that runs it, and in access-password.json in its data directory. Reload this page to sign in again.")
 	}
 	return ok
 }
@@ -379,7 +379,7 @@ func remotePage(w http.ResponseWriter, code int, kind, title, text string) {
 // username and password per realm and host, so workbenches sharing a host
 // name (other instances, other path prefixes) each get their own.
 func (s *Server) basicChallenge() string {
-	realm := "Agent Workbench"
+	realm := "Magi Dock"
 	if instance != DefaultInstance || s.basePath() != "" {
 		realm += " (" + strings.TrimSpace(instance+" "+s.basePath()) + ")"
 	}

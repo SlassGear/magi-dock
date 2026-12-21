@@ -42,7 +42,7 @@ func lan(t *testing.T, s *Server, method, path, body string, cookie *http.Cookie
 func authServer(t *testing.T) (*Server, *Manager) {
 	t.Helper()
 	m, _ := fixture(t)
-	s := NewServer(m, fstest.MapFS{"index.html": {Data: []byte("app")}}, "agent.localhost:17880", "")
+	s := NewServer(m, fstest.MapFS{"index.html": {Data: []byte("app")}}, "magi.localhost:17880", "")
 	if s.initErr != nil {
 		t.Fatal(s.initErr)
 	}
@@ -208,7 +208,7 @@ func TestPasswordForOtherDevices(t *testing.T) {
 	// Every request from another device needs them, pages included.
 	for _, path := range []string{"/", "/api/sessions", "/api/events", "/api/auth/status"} {
 		w := lan(t, s, "GET", path, "", nil)
-		if w.Code != 401 || w.Header().Get("WWW-Authenticate") != `Basic realm="Agent Workbench", charset="UTF-8"` || w.Header().Get("X-Workbench-Access") != "sign-in" {
+		if w.Code != 401 || w.Header().Get("WWW-Authenticate") != `Basic realm="Magi Dock", charset="UTF-8"` || w.Header().Get("X-Workbench-Access") != "sign-in" {
 			t.Fatalf("%s: %d %q", path, w.Code, w.Header().Get("WWW-Authenticate"))
 		}
 	}
@@ -317,7 +317,7 @@ func TestRemoteAccessMigration(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		s := NewServer(m, nil, "agent.localhost:17880", "")
+		s := NewServer(m, nil, "magi.localhost:17880", "")
 		if s.initErr != nil || s.remote != want {
 			t.Fatalf("pairing_required=%q: %v %s", value, s.initErr, s.remote)
 		}

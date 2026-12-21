@@ -58,7 +58,7 @@ const (
 )
 
 // What every background run is told first: nobody is there to answer.
-const backgroundPreamble = `You are running in the background: no one reads this conversation or can answer a question. Do not ask; do what you can and leave the rest in state/loops.md for the user. Only change your own state/, drafts/ and log.md (and the shared wiki, if you keep it): the workbench undoes changes to any other file. It commits your changes when you finish. End your answer with one line, starting "Summary:", that says what you changed.
+const backgroundPreamble = `You are running in the background: no one reads this conversation or can answer a question. Do not ask; do what you can and leave the rest in state/loops.md for the user. Only change your own state/, drafts/ and log.md (and the shared wiki, if you keep it): Magi Dock undoes changes to any other file. It commits your changes when you finish. End your answer with one line, starting "Summary:", that says what you changed.
 
 `
 
@@ -119,7 +119,7 @@ func (m *Manager) endOpenChanges() {
 	list, _ := m.store.changes(changesListed)
 	for _, v := range list {
 		if v.Status == "running" {
-			v.Status, v.Error, v.Finished = "failed", "the workbench stopped during the run", nowStamp()
+			v.Status, v.Error, v.Finished = "failed", "Magi Dock stopped during the run", nowStamp()
 			_ = m.store.saveChange(v)
 		}
 	}
@@ -820,7 +820,7 @@ func gitRunEnv(root string, env []string, args ...string) (string, error) {
 // failed attempt may leave a revert half done, so this is asked first.)
 func gitWithName(root string, args ...string) (string, error) {
 	if out, err := gitRun(root, "config", "user.email"); err != nil || strings.TrimSpace(out) == "" {
-		args = append([]string{"-c", "user.name=Agent Workbench", "-c", "user.email=workbench@localhost"}, args...)
+		args = append([]string{"-c", "user.name=Magi Dock", "-c", "user.email=workbench@localhost"}, args...)
 	}
 	return gitRun(root, args...)
 }
@@ -914,7 +914,7 @@ func gitCommitOnlyOnce(root, message string, paths, drop []string) (string, stri
 	}
 	args := []string{"commit", "-q", "-m", message}
 	if out, err := gitRun(root, "config", "user.email"); err != nil || strings.TrimSpace(out) == "" {
-		args = append([]string{"-c", "user.name=Agent Workbench", "-c", "user.email=workbench@localhost"}, args...)
+		args = append([]string{"-c", "user.name=Magi Dock", "-c", "user.email=workbench@localhost"}, args...)
 	}
 	if _, err := gitRunEnv(root, env, args...); err != nil {
 		return "", "", err

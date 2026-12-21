@@ -19,7 +19,8 @@ const FROM =
   /^\[From another session: (.+?) · message (m-[0-9a-z]+)(?: · reply expected)?( · now)?\]\n\n([\s\S]*)$/;
 const REPLY =
   /^\[Reply from (.+?) · session \S+ · to your message (m-[0-9a-z]+)( · automatic)?\]\n\n([\s\S]*)$/;
-const NOTE = /\n\n\(Workbench: [^\n]*\)\s*$/;
+// "(Workbench: …)" in sessions from before the Magi Dock rename.
+const NOTE = /\n\n\((?:Magi Dock|Workbench): [^\n]*\)\s*$/;
 
 export function agentLabel(text: string): AgentLabel | null {
   const f = FROM.exec(text);

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/winkidney/agent-workbench/internal/workbench"
+	"github.com/SlassGear/magi-dock/internal/workbench"
 )
 
 // Agents asking and telling each other (docs/architecture.md#agent-messages).
@@ -44,11 +44,11 @@ func messageCommand(action string, args []string) error {
 	}
 	flags := flag.NewFlagSet(action, flag.ContinueOnError)
 	flags.Usage = func() { fmt.Fprint(os.Stderr, messageUsage) }
-	dataDir := workbench.Getenv(workbench.EnvDataDir)
+	dataDir := os.Getenv(workbench.EnvDataDir)
 	if dataDir == "" {
 		dataDir = defaultDataDir()
 	}
-	flags.StringVar(&dataDir, "data-dir", dataDir, "the workbench's data directory")
+	flags.StringVar(&dataDir, "data-dir", dataDir, "Magi Dock's data directory")
 	var wait time.Duration
 	var all, fresh bool
 	if action == "ask" {
@@ -214,7 +214,7 @@ func mailboxCall(dir string, req workbench.MailboxRequest, timeout time.Duration
 		time.Sleep(100 * time.Millisecond)
 	}
 	if os.Remove(filepath.Join(dir, id+".req")) == nil {
-		return res, errors.New("the workbench is not running (nothing took the request)")
+		return res, errors.New("Magi Dock is not running (nothing took the request)")
 	}
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
@@ -224,5 +224,5 @@ func mailboxCall(dir string, req workbench.MailboxRequest, timeout time.Duration
 		}
 		time.Sleep(150 * time.Millisecond)
 	}
-	return res, errors.New("the workbench did not answer")
+	return res, errors.New("Magi Dock did not answer")
 }

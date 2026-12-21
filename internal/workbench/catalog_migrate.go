@@ -71,7 +71,7 @@ func (m *Manager) MigrateAssistants(url string, apply bool, useCatalog []string)
 		item := MigrationItem{Dir: a.Dir}
 		switch {
 		case a.Dir == "main":
-			item.Skipped = "Moss comes with Agent Workbench"
+			item.Skipped = "Moss comes with Magi Dock"
 		case lock.Assistants[a.Dir].Catalog != "":
 			item.Skipped = "already from " + lock.Assistants[a.Dir].Catalog
 		case a.Error != "":

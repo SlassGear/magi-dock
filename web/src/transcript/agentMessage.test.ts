@@ -5,7 +5,7 @@ describe("agent messages", () => {
   it("reads who sent a message, without the workbench's note", () => {
     expect(
       agentLabel(
-        '[From another session: Moss: Today · message m-7f3a01]\n\nWhat is due?\n\n(Workbench: the sender is waiting for your reply. Send it with agent-workbench reply m-7f3a01 "…": the text of your turn does not reach the sender.)',
+        '[From another session: Moss: Today · message m-7f3a01]\n\nWhat is due?\n\n(Magi Dock: the sender is waiting for your reply. Send it with magi-dock reply m-7f3a01 "…": the text of your turn does not reach the sender.)',
       ),
     ).toEqual({
       kind: "from",
@@ -47,7 +47,12 @@ describe("agent messages", () => {
       agentLabel(
         "[Reply from Quark · session ab12cd34 · to your message m-9 · automatic]\n\nUpload running.\n\n(Workbench: Quark went idle without replying with reply, so this is its last reply.)",
       ),
-    ).toMatchObject({ kind: "reply", who: "Quark", auto: true, rest: "Upload running." });
+    ).toMatchObject({
+      kind: "reply",
+      who: "Quark",
+      auto: true,
+      rest: "Upload running.",
+    });
   });
   it("leaves other text", () => {
     expect(agentLabel("[From another session: Old style]\n\nhi")).toBeNull();

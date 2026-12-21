@@ -34,7 +34,7 @@ func termServer(t *testing.T) (*Manager, *Server, string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := pairedServer(m, nil, "agent.localhost:17880", "pair")
+	s := pairedServer(m, nil, "magi.localhost:17880", "pair")
 	hs := httptest.NewServer(s)
 	t.Cleanup(func() {
 		m.endTerminals("", "test over")

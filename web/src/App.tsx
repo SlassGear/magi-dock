@@ -1902,9 +1902,9 @@ export default function App() {
                     <span className="menu-path">{current.cwd}</span>
                   </div>
                 )}
-                <div className="menu-group" role="group" aria-label="Workbench">
+                <div className="menu-group" role="group" aria-label="Magi Dock">
                   <div className="menu-group-title">
-                    <span>Workbench</span>
+                    <span>Magi Dock</span>
                   </div>
                   <Button
                     variant="ghost"
@@ -2023,7 +2023,7 @@ export default function App() {
           )}
           {outdated && (
             <div className="update-banner" role="status">
-              Workbench was updated. Reload to use the new version.
+              Magi Dock was updated. Reload to use the new version.
               <Button size="sm" onClick={() => location.reload()}>
                 Reload
               </Button>
@@ -2720,7 +2720,7 @@ export default function App() {
                   onChange={(e) => setTarget(e.target.value)}
                   placeholder="http://127.0.0.1:5173"
                 />
-                <div className="divider">Or start from Workbench</div>
+                <div className="divider">Or start from Magi Dock</div>
                 <label htmlFor="command">Start command</label>
                 <Input
                   id="command"

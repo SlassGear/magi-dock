@@ -7,7 +7,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/winkidney/agent-workbench/internal/workbench"
+	"github.com/SlassGear/magi-dock/internal/workbench"
 )
 
 // Standing approvals (docs/architecture.md#standing-approvals): what was approved, and rules to propose.
@@ -33,11 +33,11 @@ func approvalsCommand(args []string) error {
 	action := args[0]
 	flags := flag.NewFlagSet("approvals "+action, flag.ContinueOnError)
 	flags.Usage = func() { fmt.Fprint(os.Stderr, approvalsUsage) }
-	dataDir := workbench.Getenv(workbench.EnvDataDir)
+	dataDir := os.Getenv(workbench.EnvDataDir)
 	if dataDir == "" {
 		dataDir = defaultDataDir()
 	}
-	flags.StringVar(&dataDir, "data-dir", dataDir, "the workbench's data directory")
+	flags.StringVar(&dataDir, "data-dir", dataDir, "Magi Dock's data directory")
 	days := 7
 	if action == "log" {
 		flags.IntVar(&days, "days", 7, "how many days back")

@@ -1,5 +1,5 @@
 #!/bin/sh
-# agent-workbench secret check (installed by Agent Workbench; docs/architecture.md#moss-and-memory).
+# magi-dock secret check (installed by Magi Dock; docs/architecture.md#moss-and-memory).
 # Refuses a commit that would put credentials in the repository of
 # assistants: they belong in ~/.config/assistant/secrets/ (mode 600), or in
 # an existing tool's own sign-in. Only when the user has explicitly asked to

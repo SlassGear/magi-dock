@@ -18,7 +18,7 @@ import (
 )
 
 // About: what the settings page shows of this workbench and the agents it
-// runs, as `agent-workbench doctor` prints it.
+// runs, as `magi-dock doctor` prints it.
 
 // Autostart describes whether the workbench starts at login; the command,
 // which installs it, sets it.
@@ -282,7 +282,7 @@ func apiLimited(until time.Time) string {
 func releaseFromAPI() (v Release, until time.Time, err error) {
 	req, _ := http.NewRequest("GET", releasesURL, nil)
 	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "agent-workbench")
+	req.Header.Set("User-Agent", "magi-dock")
 	client := http.Client{Timeout: 8 * time.Second}
 	res, err := client.Do(req)
 	if err != nil {
@@ -333,7 +333,7 @@ func limitedUntil(res *http.Response) time.Time {
 // page redirects: .../releases/tag/<tag>.
 func releaseFromPage() (Release, error) {
 	req, _ := http.NewRequest("GET", latestPageURL, nil)
-	req.Header.Set("User-Agent", "agent-workbench")
+	req.Header.Set("User-Agent", "magi-dock")
 	client := http.Client{
 		Timeout:       8 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

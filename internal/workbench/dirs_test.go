@@ -70,7 +70,7 @@ func TestDirsRouteRequiresLogin(t *testing.T) {
 	posixOnly(t)
 	t.Setenv("HOME", t.TempDir())
 	m, _ := fixture(t)
-	s := pairedServer(m, nil, "agent.localhost:17880", "pair")
+	s := pairedServer(m, nil, "magi.localhost:17880", "pair")
 	if w := lan(t, s, "GET", "/api/dirs", "", nil); w.Code != 401 {
 		t.Fatalf("unauthenticated: %d", w.Code)
 	}

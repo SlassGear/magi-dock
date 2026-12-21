@@ -8,12 +8,12 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/winkidney/agent-workbench/internal/workbench"
+	"github.com/SlassGear/magi-dock/internal/workbench"
 	"golang.org/x/sys/windows/registry"
 )
 
 func defaultDataDir() string {
-	return resolveDefaultDataDir(localAppData())
+	return filepath.Join(localAppData(), workbench.DefaultInstance)
 }
 
 func installDir() string {
@@ -109,6 +109,23 @@ func otherAutostarts(c config) bool {
 		}
 	}
 	return false
+}
+
+// legacyAutostarts names the Agent Workbench login starts still installed.
+func legacyAutostarts() []string {
+	key, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return nil
+	}
+	defer key.Close()
+	names, _ := key.ReadValueNames(0)
+	var out []string
+	for _, n := range names {
+		if strings.HasPrefix(n, workbench.LegacyInstance) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func autostartState(c config) string {

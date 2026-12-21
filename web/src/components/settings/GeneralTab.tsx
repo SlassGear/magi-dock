@@ -20,7 +20,7 @@ export function GeneralTab() {
       <section className="settings-section">
         <h3>This computer</h3>
         <p className="subtle">
-          The computer Agent Workbench runs on, while it runs. Off by default.
+          The computer Magi Dock runs on, while it runs. Off by default.
         </p>
         <KeepAwakeToggles />
       </section>

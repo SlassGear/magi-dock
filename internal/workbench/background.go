@@ -862,5 +862,5 @@ func codexAgentsStopped(names []string) string {
 	if len(names) > 1 {
 		which = "subagents " + strings.Join(names, ", ")
 	}
-	return "[The user stopped the " + which + " from the workbench. It will not reply: go on without it.]"
+	return "[The user stopped the " + which + " from Magi Dock. It will not reply: go on without it.]"
 }

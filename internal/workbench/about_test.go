@@ -133,7 +133,7 @@ func TestLatestReleaseIsAskedOnlyWhenNeeded(t *testing.T) {
 	asked := 0
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked++
-		if r.Header.Get("User-Agent") != "agent-workbench" || r.Header.Get("Cookie") != "" {
+		if r.Header.Get("User-Agent") != "magi-dock" || r.Header.Get("Cookie") != "" {
 			t.Errorf("request carries %v", r.Header)
 		}
 		w.Write([]byte(`{"tag_name":"v9.9.9","html_url":"https://example.com/r/v9.9.9","body":"notes"}`))
@@ -165,7 +165,7 @@ func releasePages(t *testing.T, api http.HandlerFunc) (apiAsked, pageAsked *int)
 	t.Helper()
 	var a, p int
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("User-Agent") != "agent-workbench" || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+		if r.Header.Get("User-Agent") != "magi-dock" || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
 			t.Errorf("request carries %v", r.Header)
 		}
 		switch r.URL.Path {
@@ -262,7 +262,7 @@ func TestTheTabIconIsServedAsAnImage(t *testing.T) {
 	s := NewServer(m, fstest.MapFS{
 		"index.html":  {Data: []byte("app")},
 		"favicon.svg": {Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)},
-	}, "agent.localhost:17880", "")
+	}, "magi.localhost:17880", "")
 	w := request(t, s, s.Host, "GET", "/favicon.svg", "", nil)
 	if w.Code != 200 || w.Header().Get("Content-Type") != "image/svg+xml" || !strings.HasPrefix(w.Body.String(), "<svg") {
 		t.Fatalf("favicon: %d %q", w.Code, w.Header().Get("Content-Type"))
@@ -278,7 +278,7 @@ func TestBuiltAssetsAreKeptByTheBrowser(t *testing.T) {
 		"index.html":             {Data: []byte("app")},
 		"assets/elk-AbC123.js":   {Data: []byte("export{}")},
 		"assets/index-XyZ789.js": {Data: []byte("export{}")},
-	}, "agent.localhost:17880", "")
+	}, "magi.localhost:17880", "")
 	for path, want := range map[string]string{
 		"/assets/elk-AbC123.js":  "private, max-age=31536000, immutable",
 		"/":                      "no-cache",
@@ -300,7 +300,7 @@ func TestBuiltAssetsAreKeptByTheBrowser(t *testing.T) {
 // page, as HTML; a missing asset is still not found.
 func TestPageAddressesServeThePage(t *testing.T) {
 	m, _ := fixture(t)
-	s := NewServer(m, fstest.MapFS{"index.html": {Data: []byte("<!doctype html>app")}}, "agent.localhost:17880", "")
+	s := NewServer(m, fstest.MapFS{"index.html": {Data: []byte("<!doctype html>app")}}, "magi.localhost:17880", "")
 	for _, path := range []string{"/session/codex:01a2-ff", "/session/claude%3Ax", "/assistant/main", "/nowhere"} {
 		w := request(t, s, s.Host, "GET", path, "", nil)
 		if w.Code != 200 || w.Body.String() != "<!doctype html>app" || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {

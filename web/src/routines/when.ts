@@ -12,7 +12,12 @@ export type When =
 export type RoutineTarget =
   | { kind: "session"; session: string }
   | { kind: "assistant"; assistant: string; background?: boolean }
-  | { kind: "new"; agent: "claude" | "codex" | "agy"; cwd: string; options?: Options };
+  | {
+      kind: "new";
+      agent: "claude" | "codex" | "agy";
+      cwd: string;
+      options?: Options;
+    };
 
 export type RoutineCommand = {
   run: string;
@@ -311,15 +316,16 @@ export function routineOf(
 
 // A message a routine sent starts with "[Routine: name]" and a blank line
 // (routineText in routine.go); the transcript shows that as a label.
-// Agent Workbench's own messages (a welcome, setting an assistant up) start
-// "[Workbench: name]" (welcome.go).
+// Magi Dock's own messages (a welcome, setting an assistant up) start
+// "[Magi Dock: name]" (welcome.go); in sessions from before the rename,
+// "[Workbench: name]".
 export function routineLabel(
   text: string,
-): { kind: "Routine" | "Workbench"; name: string; rest: string } | undefined {
-  const m = /^\[(Routine|Workbench): ([^\]\n]*)\]\n\n?/.exec(text);
+): { kind: "Routine" | "Magi Dock"; name: string; rest: string } | undefined {
+  const m = /^\[(Routine|Magi Dock|Workbench): ([^\]\n]*)\]\n\n?/.exec(text);
   if (!m) return undefined;
   return {
-    kind: m[1] as "Routine" | "Workbench",
+    kind: m[1] === "Routine" ? "Routine" : "Magi Dock",
     name: m[2],
     rest: text.slice(m[0].length).replace(REPORT_NOTE, ""),
   };
@@ -328,7 +334,7 @@ export function routineLabel(
 // What the workbench adds to a routine's message about the reply being its
 // report (reportNote in routine.go): for the agent, not shown.
 const REPORT_NOTE =
-  /\n\n\(Workbench: your last reply is shown to the user as this routine's report\.[^\n]*\)$/;
+  /\n\n\((?:Magi Dock|Workbench): your last reply is shown to the user as this routine's report\.[^\n]*\)$/;
 
 // What a run did, in a few words.
 export function runSummary(run: RoutineRun): string {

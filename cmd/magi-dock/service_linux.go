@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/winkidney/agent-workbench/internal/workbench"
+	"github.com/SlassGear/magi-dock/internal/workbench"
 )
 
 func defaultDataDir() string {
@@ -16,7 +16,7 @@ func defaultDataDir() string {
 		home, _ := os.UserHomeDir()
 		dir = filepath.Join(home, ".local", "state")
 	}
-	return resolveDefaultDataDir(dir)
+	return filepath.Join(dir, workbench.DefaultInstance)
 }
 
 func installDir() string {
@@ -182,6 +182,17 @@ func otherAutostarts(c config) bool {
 	return false
 }
 
+// legacyAutostarts names the Agent Workbench login starts still installed.
+func legacyAutostarts() []string {
+	dir := filepath.Dir(unitPath(config{name: workbench.DefaultInstance}))
+	files, _ := filepath.Glob(filepath.Join(dir, workbench.LegacyInstance+"*.service"))
+	var out []string
+	for _, f := range files {
+		out = append(out, filepath.Base(f))
+	}
+	return out
+}
+
 func autostartState(c config) string {
 	path := unitPath(c)
 	if !exists(path) {
@@ -201,7 +212,7 @@ func doctorPlatform() error {
 		fmt.Printf("%s: %s\n", name, path)
 	}
 	if !userSystemd() {
-		fmt.Println("systemd user manager: not available (start runs the workbench in the background without it)")
+		fmt.Println("systemd user manager: not available (start runs Magi Dock in the background without it)")
 		return nil
 	}
 	out, _ := exec.Command("systemctl", "--user", "show", "--property=Version", "--value").Output()

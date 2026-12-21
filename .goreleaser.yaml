@@ -53,7 +53,9 @@ archives:
 nfpms:
   - ids: [cli]
     package_name: magi-dock
+    # Takes over from the package before the rename (docs/migration.md).
     replaces: [agent-workbench]
+    conflicts: [agent-workbench]
     file_name_template: "{{ .ConventionalFileName }}"
     formats: [deb, rpm]
     bindir: /usr/bin
@@ -64,9 +66,6 @@ nfpms:
     contents:
       - src: docs/install.md
         dst: /usr/share/doc/magi-dock/install.md
-      - src: /usr/bin/magi-dock
-        dst: /usr/bin/agent-workbench
-        type: symlink
     scripts:
       postinstall: packaging/postinstall.sh
 

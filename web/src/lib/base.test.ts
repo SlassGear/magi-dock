@@ -49,7 +49,7 @@ describe("the path prefix", () => {
 
   it("frames file previews under it", () => {
     const p = {
-      url: "http://p-1.agent.localhost:1",
+      url: "http://p-1.magi.localhost:1",
       fileUrl: "/__files/tok/r/a.html",
     };
     expect(fileFrameSrc(p.fileUrl, 2, "s", B)).toBe(

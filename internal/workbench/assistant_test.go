@@ -364,7 +364,7 @@ func TestOlderRepositoriesGetNewSharedFiles(t *testing.T) {
 		log1, _ := gitRun(root, "log", "--format=%s")
 		m.ensureShared()
 		log2, _ := gitRun(root, "log", "--format=%s")
-		if !strings.HasPrefix(log1, "chore: add shared files from Agent Workbench\n") || log1 != log2 {
+		if !strings.HasPrefix(log1, "chore: add shared files from Magi Dock\n") || log1 != log2 {
 			t.Fatalf("log:\n%s\nthen:\n%s", log1, log2)
 		}
 	}

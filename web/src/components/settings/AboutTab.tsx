@@ -291,16 +291,14 @@ export function AboutTab({ active }: { active: boolean }) {
           <dd>
             {w.platform} · {w.go}
           </dd>
-          {w.instance &&
-            w.instance !== "magi-dock" &&
-            w.instance !== "agent-workbench" && (
-              <>
-                <dt>Instance</dt>
-                <dd>
-                  <code>{w.instance}</code>
-                </dd>
-              </>
-            )}
+          {w.instance && w.instance !== "magi-dock" && (
+            <>
+              <dt>Instance</dt>
+              <dd>
+                <code>{w.instance}</code>
+              </dd>
+            </>
+          )}
           {w.listen && (
             <>
               <dt>Address</dt>
@@ -445,8 +443,8 @@ export function AboutTab({ active }: { active: boolean }) {
           </dd>
         </dl>
         <p className="subtle">
-          Conversations stay in each CLI's own records; the workbench keeps
-          settings and a short buffer of live events.
+          Conversations stay in each CLI's own records; Magi Dock keeps settings
+          and a short buffer of live events.
         </p>
       </section>
       <section className="settings-section">

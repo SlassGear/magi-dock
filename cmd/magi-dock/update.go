@@ -23,10 +23,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/winkidney/agent-workbench/internal/workbench"
+	"github.com/SlassGear/magi-dock/internal/workbench"
 )
 
-// `agent-workbench update` installs the newest release (docs/architecture.md#this-computer): it
+// `magi-dock update` installs the newest release (docs/architecture.md#this-computer): it
 // downloads this platform's archive and checksums.txt from the release,
 // checks the archive's SHA-256, takes the program out, checks it is the
 // version it should be, and runs its install, which stops this workbench
@@ -135,8 +135,8 @@ func extractProgram(archive, dir string) error {
 		found[name] = true
 		return out.Close()
 	}
-	// The top level only: "agent-workbench", not "x/agent-workbench" or
-	// "../agent-workbench".
+	// The top level only: "magi-dock", not "x/magi-dock" or
+	// "../magi-dock".
 	top := func(name string) string {
 		if strings.Contains(name, "/") || strings.Contains(name, `\`) || name == ".." {
 			return ""
@@ -197,7 +197,7 @@ func extractProgram(archive, dir string) error {
 }
 
 // previousPath is where the program in use is kept while a new one is
-// installed: agent-workbench.previous, agent-workbench.previous.exe.
+// installed: magi-dock.previous, magi-dock.previous.exe.
 func previousPath(target string) string {
 	ext := filepath.Ext(target)
 	return strings.TrimSuffix(target, ext) + ".previous" + ext
@@ -279,7 +279,7 @@ func update(c config, to string) error {
 	// install puts the new program where target is: it must be the one
 	// the workbench runs, not another copy.
 	if c.program != "" && !same(c.program, target) {
-		return fail(fmt.Errorf("the workbench runs %s, not the installed %s: run `magi-dock install` with the program you want, then update", c.program, target))
+		return fail(fmt.Errorf("Magi Dock runs %s, not the installed %s: run `magi-dock install` with the program you want, then update", c.program, target))
 	}
 	// --to names the release: the About tab passes the one it has just
 	// found newest, and asking GitHub again would spend its limit

@@ -150,7 +150,7 @@ func TestReloadRestoresDefinitions(t *testing.T) {
 	if got := assistantNames(m); got != "main,quark" {
 		t.Fatalf("without mail's file: %s", got)
 	}
-	s := NewServer(m, nil, "agent.localhost:17880", "")
+	s := NewServer(m, nil, "magi.localhost:17880", "")
 	if err := s.writeAgentToken(); err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestSwitchingBackWhenTheCheckoutFails(t *testing.T) {
 // Only Moss (or the user in a terminal) may bring in a repository.
 func TestCloneOnlyFromMoss(t *testing.T) {
 	m, _, _, _ := installFixture(t)
-	s := NewServer(m, nil, "agent.localhost:17880", "")
+	s := NewServer(m, nil, "magi.localhost:17880", "")
 	if err := s.writeAgentToken(); err != nil {
 		t.Fatal(err)
 	}

@@ -337,7 +337,7 @@ func keepAt(t *testing.T, u *Uploads, data []byte, age time.Duration) string {
 // the agent where they are.
 func TestFilesAreKeptAndNamedInTheMessage(t *testing.T) {
 	m, p, r := claudeReady(t)
-	s := NewServer(m, fstest.MapFS{"index.html": {Data: []byte("app")}}, "agent.localhost:17880", "")
+	s := NewServer(m, fstest.MapFS{"index.html": {Data: []byte("app")}}, "magi.localhost:17880", "")
 	post := func(path, body string) *httptest.ResponseRecorder {
 		return request(t, s, s.Host, "POST", path, body, nil)
 	}

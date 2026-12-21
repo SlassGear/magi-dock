@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"syscall"
@@ -10,31 +9,22 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-const (
-	binaryName       = "magi-dock.exe"
-	legacyBinaryName = "agent-workbench.exe"
-)
+const binaryName = "magi-dock.exe"
 
 // companions are other files install copies next to the binary: the same
 // program built for the GUI subsystem, which runs without a console window.
 var companions = []string{"magi-dockw.exe"}
 
-// installCompatLink keeps an agent-workbench.exe compatibility twin beside
-// magi-dock.exe (hard link where possible, otherwise a copy).
-func installCompatLink(dir, target string) error {
-	compat := filepath.Join(dir, legacyBinaryName)
-	if same(compat, target) {
-		return nil
+// legacyPrograms are what an Agent Workbench install left (docs/migration.md):
+// its folder's programs, and the twin a development build kept beside
+// magi-dock.exe. The old folder goes once it is empty.
+func legacyPrograms() []string {
+	old := filepath.Join(localAppData(), "Programs", "agent-workbench")
+	var out []string
+	for _, name := range []string{"agent-workbench.exe", "agent-workbenchw.exe", "agent-workbench.previous.exe", "agent-workbenchw.previous.exe"} {
+		out = append(out, filepath.Join(old, name))
 	}
-	_ = os.Remove(compat)
-	if os.Link(target, compat) == nil {
-		return nil
-	}
-	return copyFile(target, compat)
-}
-
-func removeCompatLink(dir string) {
-	_ = os.Remove(filepath.Join(dir, legacyBinaryName))
+	return append(out, filepath.Join(installDir(), "agent-workbench.exe"), old)
 }
 
 // backgroundExe is the windowless twin next to exe, when there is one.

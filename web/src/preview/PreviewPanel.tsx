@@ -751,8 +751,7 @@ function TabView({
         {view.kind === "stopped" && (
           <div className="preview-note">
             <p>
-              {tab.command} stopped (the workbench restarted, or it was
-              stopped).
+              {tab.command} stopped (Magi Dock restarted, or it was stopped).
             </p>
             <Button
               size="sm"
@@ -779,7 +778,7 @@ function TabView({
         )}
         {page && page.mode === "unavailable" && !asText && (
           <p className="preview-note">
-            Web services open only in a browser on the workbench computer, at{" "}
+            Web services open only in a browser on the Magi Dock computer, at{" "}
             {canonicalAddress(page.preview)}. Files open anywhere.
           </p>
         )}

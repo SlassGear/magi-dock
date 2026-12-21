@@ -215,7 +215,7 @@ export function TerminalView({
         )}
         {state.kind === "missing" && (
           <div className="preview-note">
-            <p>This terminal ended when the workbench restarted.</p>
+            <p>This terminal ended when Magi Dock restarted.</p>
             <div className="terminal-actions">
               <Button size="sm" onClick={onRestart}>
                 New terminal here

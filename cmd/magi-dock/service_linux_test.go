@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -17,5 +19,20 @@ func TestUnitFileQuotesItsArguments(t *testing.T) {
 		if !strings.Contains(unit, line+"\n") {
 			t.Fatalf("missing %s", line)
 		}
+	}
+}
+
+func TestLegacyAutostartsListsAgentWorkbenchUnits(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if got := legacyAutostarts(); len(got) != 0 {
+		t.Fatalf("none yet: %v", got)
+	}
+	dir := filepath.Dir(unitPath(config{name: "magi-dock"}))
+	os.MkdirAll(dir, 0o755)
+	for _, n := range []string{"magi-dock.service", "agent-workbench-17881.service"} {
+		os.WriteFile(filepath.Join(dir, n), []byte("[Unit]\n"), 0o644)
+	}
+	if got := legacyAutostarts(); len(got) != 1 || got[0] != "agent-workbench-17881.service" {
+		t.Fatalf("got %v", got)
 	}
 }

@@ -21,8 +21,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/winkidney/agent-workbench/internal/workbench"
-	"github.com/winkidney/agent-workbench/web"
+	"github.com/SlassGear/magi-dock/internal/workbench"
+	"github.com/SlassGear/magi-dock/web"
 )
 
 // version is set at release builds with -ldflags "-X main.version=…".
@@ -35,8 +35,8 @@ Commands:
   stop        stop it
   status      show whether it runs, where, and the autostart state
   install     copy this binary to the user's program folder, start Magi Dock
-              at login, and start it now (also upgrades; keeps agent-workbench
-              compatibility link)
+              at login, and start it now (also upgrades, and moves an Agent
+              Workbench install over)
   uninstall   remove the login start (--purge also deletes data)
   update      install the newest release over this one and restart it
               (checked against the release's checksums; --to vX.Y.Z
@@ -131,7 +131,7 @@ func run() error {
 	})
 	flags.BoolVar(&c.purge, "purge", false, "uninstall: also delete the data directory")
 	flags.StringVar(&c.to, "to", "", "update: the release to install (the newest)")
-	flags.StringVar(&c.program, "program", "", "update: the program the workbench runs")
+	flags.StringVar(&c.program, "program", "", "update: the program Magi Dock runs")
 	flags.StringVar(&c.basePath, "base-path", "", "serve, start, install: path prefix of the pages")
 	// The service name; by default the instance's, from --data-dir and
 	// --listen (instance.go).
@@ -147,6 +147,9 @@ func run() error {
 		return err
 	}
 	c.dataDir = dir
+	if err := settleLegacyData(c, action); err != nil {
+		return err
+	}
 	given := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
 	if action != "version" && action != "help" && action != "-h" && action != "--help" {
@@ -327,11 +330,11 @@ func waitRunning(c config, exited <-chan error, limit time.Duration) (workbench.
 		}
 		select {
 		case err := <-exited:
-			return workbench.ServerInfo{}, fmt.Errorf("the workbench exited (%v):\n%s", err, logTail(c.dataDir))
+			return workbench.ServerInfo{}, fmt.Errorf("Magi Dock exited (%v):\n%s", err, logTail(c.dataDir))
 		case <-time.After(200 * time.Millisecond):
 		}
 		if time.Now().After(deadline) {
-			return workbench.ServerInfo{}, fmt.Errorf("the workbench did not answer within %s; see %s", limit, logPath(c.dataDir))
+			return workbench.ServerInfo{}, fmt.Errorf("Magi Dock did not answer within %s; see %s", limit, logPath(c.dataDir))
 		}
 	}
 }
@@ -414,6 +417,12 @@ func install(c config) error {
 	if err := migrateLegacyAutostart(c); err != nil {
 		return err
 	}
+	// The old program goes once no Agent Workbench login start needs it.
+	if left := legacyAutostarts(); len(left) > 0 {
+		fmt.Printf("Kept the Agent Workbench program: %s still start with it. Run magi-dock install --data-dir <its folder> for each.\n", strings.Join(left, ", "))
+	} else {
+		removeLegacyPrograms()
+	}
 	exited, err := installAutostart(c, target)
 	if err != nil {
 		return err
@@ -446,14 +455,13 @@ func uninstall(c config) error {
 		fmt.Printf("Deleted %s\n", c.dataDir)
 		target := filepath.Join(installDir(), binaryName)
 		if exists(target) && otherAutostarts(c) {
-			fmt.Printf("Kept %s: another workbench starts with it at login.\n", target)
+			fmt.Printf("Kept %s: another Magi Dock starts with it at login.\n", target)
 		} else if exists(target) {
 			if err := os.Remove(target); err != nil {
 				fmt.Printf("Delete %s yourself: %v\n", target, err)
 			} else {
 				fmt.Printf("Deleted %s\n", target)
 			}
-			removeCompatLink(installDir())
 		}
 	}
 	return nil
@@ -521,8 +529,7 @@ func executable() (string, error) {
 }
 
 // installBinary copies exe (and on Windows its windowless twin) into the
-// user's program folder, unless a package manager put it in place, and keeps
-// the agent-workbench compatibility link up to date beside it.
+// user's program folder, unless a package manager put it in place.
 func installBinary(exe string) (string, error) {
 	if packaged(exe) {
 		return exe, nil
@@ -544,9 +551,6 @@ func installBinary(exe string) (string, error) {
 				}
 			}
 		}
-	}
-	if err := installCompatLink(dir, target); err != nil {
-		return "", err
 	}
 	return target, nil
 }
@@ -760,7 +764,7 @@ func saveBasePath(c config) error {
 	// Opening the data of a running workbench would reset what it tracks,
 	// and it would not read the prefix until it starts again.
 	if _, ok := running(c); ok {
-		return errors.New("this workbench is running: change its path prefix in Settings → Access, or stop it first")
+		return errors.New("this Magi Dock is running: change its path prefix in Settings → Access, or stop it first")
 	}
 	if err := os.MkdirAll(c.dataDir, 0o700); err != nil {
 		return err
@@ -779,4 +783,18 @@ func saveBasePath(c config) error {
 	}
 	fmt.Printf("Pages are served under %s\n", base)
 	return nil
+}
+
+// removeLegacyPrograms deletes the Agent Workbench program files (and, on
+// Windows, its emptied folder); a file that is not there is fine.
+func removeLegacyPrograms() {
+	for _, path := range legacyPrograms() {
+		if fi, err := os.Lstat(path); err == nil && !fi.IsDir() {
+			if os.Remove(path) == nil {
+				fmt.Printf("Removed %s\n", path)
+			}
+		} else if err == nil {
+			_ = os.Remove(path)
+		}
+	}
 }

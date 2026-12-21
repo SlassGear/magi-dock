@@ -16,8 +16,8 @@ func TestOnlyThisComputerIsLocal(t *testing.T) {
 		{"localhost:17880", loop, hostLocal},
 		{"magi.localhost:17880", loop, hostLocal},
 		{"MAGI.localhost:17880", loop, hostLocal},
+		// Any *.localhost is this computer, the old agent.localhost too.
 		{"agent.localhost:17880", loop, hostLocal},
-		{"AGENT.localhost:17880", loop, hostLocal},
 		{"127.0.0.1:17880", loop, hostLocal},
 		{"127.0.0.2:17880", loop, hostLocal},
 		{"[::1]:17880", "[::1]:5000", hostLocal},
@@ -38,9 +38,10 @@ func TestOnlyThisComputerIsLocal(t *testing.T) {
 		{"192.168.1.5:17880", lan, hostAuth},
 		{"devbox.local:17880", "100.101.102.103:5000", hostAuth},
 		{"192.168.1.5:17880", "[fd00::2]:5000", hostAuth},
-		// From the internet only the canonical host (or legacy agent.localhost), and it signs in.
+		// From the internet only the canonical host, and it signs in; the
+		// old agent.localhost no longer.
 		{"magi.localhost:17880", public, hostAuth},
-		{"agent.localhost:17880", public, hostAuth},
+		{"agent.localhost:17880", public, hostDenied},
 		{"192.168.1.5:17880", public, hostDenied},
 		{"evil.test:17880", public, hostDenied},
 	} {
@@ -53,7 +54,7 @@ func TestOnlyThisComputerIsLocal(t *testing.T) {
 }
 
 func TestRelayedRequestsAreNotThisComputer(t *testing.T) {
-	s := &Server{Host: "agent.localhost:17880"}
+	s := &Server{Host: "magi.localhost:17880"}
 	request := func(header string) *http.Request {
 		r := httptest.NewRequest("GET", "http://localhost:17880/", nil)
 		r.Host, r.RemoteAddr = "localhost:17880", "127.0.0.1:5000"

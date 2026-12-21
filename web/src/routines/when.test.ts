@@ -109,8 +109,14 @@ describe("routines", () => {
       name: "Morning",
       rest: "Check mail",
     });
+    expect(routineLabel("[Magi Dock: Welcome]\n\nGreet them")).toEqual({
+      kind: "Magi Dock",
+      name: "Welcome",
+      rest: "Greet them",
+    });
+    // Sessions from before the Magi Dock rename.
     expect(routineLabel("[Workbench: Welcome]\n\nGreet them")).toEqual({
-      kind: "Workbench",
+      kind: "Magi Dock",
       name: "Welcome",
       rest: "Greet them",
     });
@@ -118,7 +124,7 @@ describe("routines", () => {
   });
   it("leaves out the note about the report (reportNote in routine.go)", () => {
     const note =
-      "\n\n(Workbench: your last reply is shown to the user as this routine's report. If nothing in it needs them to look or act, end it with the line [Nothing for you] and they are not told.)";
+      "\n\n(Magi Dock: your last reply is shown to the user as this routine's report. If nothing in it needs them to look or act, end it with the line [Nothing for you] and they are not told.)";
     expect(
       routineLabel("[Routine: Daily check]\n\nCheck loops" + note),
     ).toEqual({ kind: "Routine", name: "Daily check", rest: "Check loops" });

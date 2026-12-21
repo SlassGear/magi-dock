@@ -23,7 +23,7 @@ func agyInitializeRequest() map[string]any {
 			// With form elicitation, agy asks its questions (ask_question,
 			// teamwork interviews) as elicitation/create instead of as text.
 			"clientCapabilities": map[string]any{"elicitation": map[string]any{"form": map[string]any{}}},
-			"clientInfo":         map[string]any{"name": "agent_workbench", "version": Version},
+			"clientInfo":         map[string]any{"name": "magi_dock", "version": Version},
 		},
 	}
 }
@@ -521,7 +521,7 @@ func (m *Manager) agyReceive(r *runtime, v map[string]any) {
 		_ = r.proc.Input(map[string]any{
 			"jsonrpc": "2.0",
 			"id":      v["id"],
-			"error":   map[string]any{"code": -32601, "message": "Method not supported by Agent Workbench: " + method},
+			"error":   map[string]any{"code": -32601, "message": "Method not supported by Magi Dock: " + method},
 		})
 		return
 	}

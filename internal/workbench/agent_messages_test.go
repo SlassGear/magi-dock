@@ -329,7 +329,7 @@ func TestMessagesAfterARestart(t *testing.T) {
 	}
 	fallbackAfterIdle(m)
 	msgWait(t, "told", func() bool { return len(sent("na")) == 1 })
-	if got := sent("na")[0]; !strings.Contains(got, "Halfway.") || !strings.Contains(got, "Agent Workbench restarted while it worked on this") {
+	if got := sent("na")[0]; !strings.Contains(got, "Halfway.") || !strings.Contains(got, "Magi Dock restarted while it worked on this") {
 		t.Fatalf("sender told %q", got)
 	}
 }

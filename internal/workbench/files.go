@@ -10,7 +10,7 @@ import (
 
 // File previews on the workbench's own address.
 //
-// A preview normally runs on its own origin (p-<id>.agent.localhost), which
+// A preview normally runs on its own origin (p-<id>.magi.localhost), which
 // only a browser on this computer reaches. Other devices and tunnels open a
 // file preview at /__files/<grant>/<path> instead, sandboxed into an opaque
 // origin of its own (Preview.serveFile).
