@@ -165,6 +165,17 @@ func otherAutostarts(c config) bool {
 	return false
 }
 
+// legacyAutostarts names the Agent Workbench login starts still installed.
+func legacyAutostarts() []string {
+	dir := filepath.Dir(plistPath(config{name: workbench.DefaultInstance}))
+	files, _ := filepath.Glob(filepath.Join(dir, "local."+workbench.LegacyInstance+"*.plist"))
+	var out []string
+	for _, f := range files {
+		out = append(out, filepath.Base(f))
+	}
+	return out
+}
+
 func autostartState(c config) string {
 	path := plistPath(c)
 	if !exists(path) {

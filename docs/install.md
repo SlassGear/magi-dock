@@ -1,6 +1,6 @@
 # Installing SG-00 Magi Dock
 
-Magi Dock (formerly Magi Dock) is a single executable (`magi-dock`) with the web interface built in. Releases are published for macOS (Apple silicon and Intel in one universal binary), Windows (x64 and ARM64) and Linux (x64 and ARM64).
+Magi Dock (formerly Agent Workbench) is a single executable (`magi-dock`) with the web interface built in. Releases are published for macOS (Apple silicon and Intel in one universal binary), Windows (x64 and ARM64) and Linux (x64 and ARM64).
 
 ## Before you start
 
@@ -113,7 +113,7 @@ magi-dock stop --data-dir ~/.local/state/magi-dock-work
 A workbench can be served under a path prefix, such as `https://example.com/aw1/`, so a reverse proxy can put it beside other services, or several workbenches under one host name. Set the prefix in **Settings → Access → Path prefix**, which applies at once, or with `--base-path /aw1/` on `serve`, `start` or `install` (kept in the data directory; `--base-path /` goes back to the root).
 
 - The proxy forwards the path as it is: `/aw1/…` reaches the workbench as `/aw1/…`, not stripped. It must pass WebSocket upgrades (terminals) and not buffer responses (the live event stream).
-- A page address at the root (`http://magi.localhost:17880/`, or a tunnel that still points at the root) moves to the prefix, so these keep working with nothing changed. The API also answers at the root, for the `magi-dock` / `magi-dock` commands and pages opened there. After a change in Settings, the previous prefix keeps working until the workbench restarts, so pages open there keep going and their addresses move to the new one. `--base-path` is refused while the workbench runs; change it in Settings then. Previews of dev servers stay on their own address (`p-….magi.localhost`) and, as through any proxy, open only on this computer.
+- A page address at the root (`http://magi.localhost:17880/`, or a tunnel that still points at the root) moves to the prefix, so these keep working with nothing changed. The API also answers at the root, for the `magi-dock` command and pages opened there. After a change in Settings, the previous prefix keeps working until the workbench restarts, so pages open there keep going and their addresses move to the new one. `--base-path` is refused while the workbench runs; change it in Settings then. Previews of dev servers stay on their own address (`p-….magi.localhost`) and, as through any proxy, open only on this computer.
 - The sign-in cookie, the password prompt and the browser's own settings (theme, panel widths, choices of the new-session page) belong to the prefix, so workbenches under one host name keep them apart. Moving to another prefix starts those browser settings afresh; a device signed in with the pairing code stays signed in when it follows the move, and under the password the browser asks for it again.
 - Add the proxy's address (`https://example.com`) to **Allowed origins** of each workbench behind it, as for a tunnel.
 

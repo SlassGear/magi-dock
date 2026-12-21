@@ -111,6 +111,23 @@ func otherAutostarts(c config) bool {
 	return false
 }
 
+// legacyAutostarts names the Agent Workbench login starts still installed.
+func legacyAutostarts() []string {
+	key, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
+	if err != nil {
+		return nil
+	}
+	defer key.Close()
+	names, _ := key.ReadValueNames(0)
+	var out []string
+	for _, n := range names {
+		if strings.HasPrefix(n, workbench.LegacyInstance) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 func autostartState(c config) string {
 	key, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.QUERY_VALUE)
 	if err != nil {

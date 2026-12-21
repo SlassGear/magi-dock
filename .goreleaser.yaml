@@ -55,6 +55,7 @@ nfpms:
     package_name: magi-dock
     # Takes over from the package before the rename (docs/migration.md).
     replaces: [agent-workbench]
+    conflicts: [agent-workbench]
     file_name_template: "{{ .ConventionalFileName }}"
     formats: [deb, rpm]
     bindir: /usr/bin

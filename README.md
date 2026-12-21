@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>Local-first Web Dock for Claude Code, Codex &amp; Antigravity CLIs</strong><br />
-  <sub>Part of the <a href="https://slassgear.com">SlassGear</a> toolkit · formerly <strong>Magi Dock</strong></sub>
+  <sub>Part of the <a href="https://slassgear.com">SlassGear</a> toolkit · formerly <strong>Agent Workbench</strong></sub>
 </p>
 
 <p align="center">
@@ -84,7 +84,7 @@ Follow https://github.com/SlassGear/magi-dock/blob/main/docs/migration.md to mov
 ## Command line
 
 ```text
-magi-dock install     start at login and now (also upgrades; keeps magi-dock link)
+magi-dock install     start at login and now (also upgrades, and moves Agent Workbench over)
 magi-dock start|stop|status
 magi-dock uninstall   remove the login start (--purge also deletes data)
 magi-dock doctor      check claude, codex, agy, data directory and the platform

@@ -18,15 +18,17 @@ Agent Workbench (`<= v0.7.91`) cannot update itself across the rename: its updat
    | macOS | `~/Library/Application Support/agent-workbench` | `~/Library/Application Support/magi-dock` |
    | Windows | `%LOCALAPPDATA%\agent-workbench` | `%LOCALAPPDATA%\magi-dock` |
 
-   It moves only when the new folder does not exist yet. If a workbench still runs from the old folder, install stops without changing anything and says so: stop it, then run install again.
-3. **Removes the old program:** `~/.local/bin/agent-workbench` and `agent-workbench.previous` on Linux and macOS; `%LOCALAPPDATA%\Programs\agent-workbench` on Windows. The `.deb` and `.rpm` packages of `magi-dock` replace the `agent-workbench` package.
+   A `magi-dock` folder without data (one a `magi-dock start` made before the move) is first renamed to `magi-dock.before-move-<time>`. When both folders hold data, install keeps both, moves nothing and says so. If a process still runs from either folder once Agent Workbench is stopped, install stops there and says so: stop it, then run install again. If the move itself fails (on Windows, a file another program holds open), Agent Workbench stays stopped and nothing is deleted: run install again.
+
+   Until the move, `magi-dock start`, `serve` and `update` refuse to run, so they never begin an empty Magi Dock beside your data.
+3. **Removes the old program:** `~/.local/bin/agent-workbench` and `agent-workbench.previous` on Linux and macOS; `%LOCALAPPDATA%\Programs\agent-workbench` on Windows. While an extra instance still starts with it (below), it stays and install says which. The `.deb` and `.rpm` packages of `magi-dock` replace the `agent-workbench` package.
 4. **Installs and starts Magi Dock** under its own name: `magi-dock.service`, `local.magi-dock.plist`, the `magi-dock` Run value.
 
 At its first start Magi Dock also rewrites what Agent Workbench marked as its own in your files: the block in the repository of assistants' `shared/agents/AGENTS.md` (and its copy in `~/.agents/AGENTS.md`), the secret-check `pre-commit` hook, and its lines in `.git/info/exclude`.
 
 ### Extra instances
 
-An instance with its own `--data-dir` keeps that folder: it is yours and install does not move it. Run `magi-dock install --data-dir <folder>` once for each; its `agent-workbench-<port>` login start becomes `magi-dock-<port>`. To rename the folder too, stop the instance, rename it, then run install with the new `--data-dir`.
+An instance with its own `--data-dir` keeps that folder: it is yours and install does not move it. Run `magi-dock install --data-dir <folder>` once for each; its `agent-workbench-<port>` login start becomes `magi-dock-<port>`, with the address it had. When the last one has moved, install removes the old program. To rename the folder too, stop the instance, rename it, then run install with the new `--data-dir`.
 
 ## What you update yourself
 
@@ -34,7 +36,8 @@ Nothing answers to the old names any more:
 
 - **The command:** `agent-workbench` is gone; use `magi-dock`.
 - **Session variables:** sessions get `MAGI_DOCK_BIN`, `MAGI_DOCK_DATA_DIR`, `MAGI_DOCK_SESSION` and `MAGI_DOCK_MAILBOX` only, not the `AGENT_WORKBENCH_*` names.
-- **The address:** open `http://magi.localhost:17880`; `http://agent.localhost:17880` and previews on `p-*.agent.localhost` no longer open. Browser-only settings (theme, panel widths) belong to the address, so pick them once more at the new one. Sessions, routines, assistants and pairings are on the server and stay.
+- **The address:** open `http://magi.localhost:17880`. `agent.localhost` is no longer Magi Dock's own: previews on `p-*.agent.localhost` and tunnels or proxies that send that name stop working (on this computer it still opens, as any `*.localhost` name does). Browser-only settings (theme, panel widths) belong to the address, so pick them once more at the new one. Sessions, routines, assistants and pairings are on the server and stay.
+- **The password prompt:** it now says Magi Dock, so a browser that saved the password asks for it once more. Devices paired with the code stay signed in.
 - **What names the old ones:** scripts, assistant rules, shell profiles, Claude Code or Codex settings, and bookmarks that name `agent-workbench`, `AGENT_WORKBENCH_`, `agent.localhost` or the old data folder. To find them:
 
   ```sh

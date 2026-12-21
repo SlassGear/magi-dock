@@ -147,6 +147,9 @@ func run() error {
 		return err
 	}
 	c.dataDir = dir
+	if err := settleLegacyData(c, action); err != nil {
+		return err
+	}
 	given := map[string]bool{}
 	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
 	if action != "version" && action != "help" && action != "-h" && action != "--help" {
@@ -400,9 +403,6 @@ func install(c config) error {
 	if err := stop(c, false); err != nil {
 		return err
 	}
-	if err := moveLegacyData(c); err != nil {
-		return err
-	}
 	target, err := installBinary(exe)
 	if err != nil {
 		return err
@@ -416,6 +416,12 @@ func install(c config) error {
 	writeInstance(c)
 	if err := migrateLegacyAutostart(c); err != nil {
 		return err
+	}
+	// The old program goes once no Agent Workbench login start needs it.
+	if left := legacyAutostarts(); len(left) > 0 {
+		fmt.Printf("Kept the Agent Workbench program: %s still start with it. Run magi-dock install --data-dir <its folder> for each.\n", strings.Join(left, ", "))
+	} else {
+		removeLegacyPrograms()
 	}
 	exited, err := installAutostart(c, target)
 	if err != nil {
@@ -523,8 +529,7 @@ func executable() (string, error) {
 }
 
 // installBinary copies exe (and on Windows its windowless twin) into the
-// user's program folder, unless a package manager put it in place, and
-// removes what an Agent Workbench install left there.
+// user's program folder, unless a package manager put it in place.
 func installBinary(exe string) (string, error) {
 	if packaged(exe) {
 		return exe, nil
@@ -547,7 +552,6 @@ func installBinary(exe string) (string, error) {
 			}
 		}
 	}
-	removeLegacyPrograms()
 	return target, nil
 }
 

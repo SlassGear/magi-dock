@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/SlassGear/magi-dock/internal/workbench"
 )
@@ -17,32 +18,71 @@ import (
 // address are recorded in the data directory, so stop, status and uninstall
 // find the instance from --data-dir alone.
 
+// legacyData is the data directory an Agent Workbench install kept beside
+// the default one (docs/migration.md), when c uses the default place and
+// that directory is still there; else "".
+func legacyData(c config) string {
+	if !sameDir(c.dataDir, defaultDataDir()) {
+		return ""
+	}
+	legacy := filepath.Join(filepath.Dir(c.dataDir), workbench.LegacyInstance)
+	if !exists(legacy) {
+		return ""
+	}
+	return legacy
+}
+
+// hasData is whether dir holds a workbench's store, not only what a start
+// makes before it opens one.
+func hasData(dir string) bool { return exists(filepath.Join(dir, "workbench.db")) }
+
+// settleLegacyData runs before anything reads or makes the default data
+// directory: install moves Agent Workbench's there; start, serve and update
+// refuse while it has not moved, so they never begin an empty one.
+func settleLegacyData(c config, action string) error {
+	legacy := legacyData(c)
+	if legacy == "" || hasData(c.dataDir) {
+		if legacy != "" && action == "install" {
+			fmt.Printf("Kept %s: %s already has Magi Dock's data; move what you need from it yourself (docs/migration.md).\n", legacy, c.dataDir)
+		}
+		return nil
+	}
+	switch action {
+	case "install":
+		return moveLegacyData(c, legacy)
+	case "start", "serve", "update":
+		return fmt.Errorf("Agent Workbench's data is still in %s: run `magi-dock install` once to move it (docs/migration.md)", legacy)
+	}
+	return nil
+}
+
 // stopLegacy stops the Agent Workbench install before its data moves; tests
 // replace it so they never stop a real service.
 var stopLegacy = stop
 
-// moveLegacyData moves the data directory an Agent Workbench install kept
-// beside the default one (docs/migration.md) to the default place, when c
-// uses the default place and it does not exist yet.
-func moveLegacyData(c config) error {
-	if !sameDir(c.dataDir, defaultDataDir()) || exists(c.dataDir) {
-		return nil
-	}
-	legacy := filepath.Join(filepath.Dir(c.dataDir), workbench.LegacyInstance)
-	if !exists(legacy) {
-		return nil
-	}
+// moveLegacyData moves legacy to c's data directory. A directory a start
+// made there before, without data, is moved aside first; nothing is deleted.
+func moveLegacyData(c config, legacy string) error {
 	// Stop it under its old name first: its login start may still run it.
 	old := c
 	old.dataDir, old.name = legacy, workbench.LegacyInstance
 	if err := stopLegacy(old, false); err != nil {
 		return err
 	}
-	if info, err := workbench.ReadServerInfo(legacy); err == nil && workbench.ProcessAlive(info.PID) {
-		return fmt.Errorf("a workbench still runs from %s (process %d): stop it, then run install again", legacy, info.PID)
+	for _, dir := range []string{legacy, c.dataDir} {
+		if info, err := workbench.ReadServerInfo(dir); err == nil && workbench.ProcessAlive(info.PID) {
+			return fmt.Errorf("a workbench still runs from %s (process %d): stop it, then run install again", dir, info.PID)
+		}
+	}
+	if exists(c.dataDir) {
+		aside := c.dataDir + ".before-move-" + time.Now().Format("20060102-150405")
+		if err := os.Rename(c.dataDir, aside); err != nil {
+			return fmt.Errorf("move the empty %s aside: %w", c.dataDir, err)
+		}
+		fmt.Printf("Moved %s, which had no data yet, to %s\n", c.dataDir, aside)
 	}
 	if err := os.Rename(legacy, c.dataDir); err != nil {
-		return fmt.Errorf("move %s to %s: %w", legacy, c.dataDir, err)
+		return fmt.Errorf("move %s to %s (Agent Workbench is stopped; nothing was deleted; run install again): %w", legacy, c.dataDir, err)
 	}
 	fmt.Printf("Moved %s to %s\n", legacy, c.dataDir)
 	return nil
@@ -105,6 +145,11 @@ func resolveInstance(c *config, given map[string]bool, action string) error {
 	}
 	if saved.Name != "" && !given["listen"] {
 		c.name = saved.Name
+		// Named before the rename: it takes the new name, and install moves
+		// its login start over (migrateLegacyAutostart).
+		if rest, ok := cutPrefix(c.name, workbench.LegacyInstance); ok {
+			c.name = workbench.DefaultInstance + rest
+		}
 		return nil
 	}
 	_, port, err := net.SplitHostPort(c.listen)
