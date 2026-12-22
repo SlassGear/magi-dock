@@ -279,7 +279,14 @@ button.wiki-group span {
   padding-left: 20px;
   color: var(--muted-foreground);
 }
+/* Stays in reach while the page is read. */
 .wiki-peek-actions {
+  position: sticky;
+  top: -10px;
+  z-index: 1;
+  padding: 10px 0 6px;
+  margin-top: -10px;
+  background: var(--background);
   display: flex;
   gap: 6px;
   margin-bottom: 8px;
@@ -317,6 +324,8 @@ button.wiki-group span {
 }
 .wiki-graph.compact {
   height: 220px;
+  /* A finger moving up or down scrolls the page past it. */
+  touch-action: pan-y;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--card);
@@ -353,6 +362,33 @@ button.wiki-group span {
   position: relative;
   min-height: 0;
   overflow: hidden;
+}
+.wiki-graph-zoom {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+.wiki-graph-zoom button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--foreground);
+}
+.wiki-graph-zoom button:hover {
+  background: var(--accent);
+}
+@media (pointer: coarse) {
+  .wiki-graph-zoom button {
+    width: 40px;
+    height: 40px;
+  }
 }
 .wiki-graph-options,
 .wiki-graph-legend {
@@ -470,7 +506,7 @@ button.wiki-group span {
   }
   .wiki-body.graph .wiki-rail {
     flex: none;
-    max-height: 40%;
+    height: 40%;
     overflow: auto;
   }
   .wiki-graph-options {

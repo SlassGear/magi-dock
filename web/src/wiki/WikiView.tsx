@@ -695,6 +695,8 @@ function GraphMode({
     [model],
   );
 
+  const [touch] = useState(() => matchMedia("(pointer: coarse)").matches);
+
   return (
     <div className="wiki-body graph">
       <div
@@ -814,8 +816,9 @@ function GraphMode({
               ))}
             </section>
             <p className="wiki-note">
-              Click a page to read it here, double-click to open it. Drag to
-              move, scroll to zoom.
+              {touch
+                ? "Tap a page to read it here. Drag to move, pinch to zoom."
+                : "Click a page to read it here, double-click to open it. Drag to move, scroll to zoom."}
             </p>
           </>
         )}
