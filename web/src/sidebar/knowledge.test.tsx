@@ -32,21 +32,21 @@ const render = (over: Partial<ComponentProps<typeof Sidebar>>) =>
       {...over}
     />,
   );
-const soul = (html: string) =>
-  html.match(/<section[^>]*aria-label="Soul".*?<\/section>/s)?.[0] ?? "";
+const knowledge = (html: string) =>
+  html.match(/<section[^>]*aria-label="Knowledge".*?<\/section>/s)?.[0] ?? "";
 const moss = { dir: "main", name: "Moss", path: "/a/main" } as Assistant;
 
-describe("the sidebar's Soul section", () => {
+describe("the sidebar's Knowledge section", () => {
   it("offers to set up Moss until it is", () => {
-    expect(soul(render({}))).toContain("Set up Moss");
+    expect(knowledge(render({}))).toContain("Set up Moss");
   });
   it("lists the wiki, outside Assistants, once Moss is there", () => {
     const html = render({ assistants: [moss], assistantRoot: "/a" });
-    expect(soul(html)).toContain("Wiki");
-    expect(soul(html)).not.toContain("Set up");
+    expect(knowledge(html)).toContain("Wiki");
+    expect(knowledge(html)).not.toContain("Set up");
     expect(html.match(/>Wiki</g)).toHaveLength(1);
   });
   it("waits until it is known whether Moss is set up", () => {
-    expect(soul(render({ assistantsReady: false }))).toBe("");
+    expect(knowledge(render({ assistantsReady: false }))).toBe("");
   });
 });

@@ -1645,7 +1645,7 @@ export function Sidebar({
         {/* What Moss keeps for the user; without Moss there is none, and the
             row sets it up. */}
         {assistantsReady && !model.searching && (
-          <Section id="soul" title="Soul" forceOpen={false}>
+          <Section id="knowledge" title="Knowledge" forceOpen={false}>
             <div
               className={
                 "session-row assistant-row" + (wikiOpen ? " selected" : "")
