@@ -48,6 +48,13 @@ import { PlanPrompt } from "./PlanPrompt";
 import { pendingPlan } from "./plans";
 import { agyPendingPlan } from "./agy";
 import { attentionSource, rowOf } from "./locate";
+import {
+  itemOf,
+  progress,
+  withoutDetails,
+  type Item,
+  type Work,
+} from "./details";
 import { ATTENTION_SHORT } from "../attention";
 import type { Agent } from "./model";
 import {
@@ -66,6 +73,7 @@ const ESTIMATE: Record<string, number> = {
   notice: 28,
   error: 40,
   turn: 34,
+  work: 34,
 };
 
 export { formatDuration };
@@ -720,6 +728,91 @@ function RowBody(props: RowProps) {
   }
 }
 
+// The work behind a reply, folded (details.ts): how far it is while it
+// runs, what it took afterwards.
+export function WorkRow({
+  work,
+  open,
+  waiting,
+  startedAt,
+  onToggle,
+}: {
+  work: Work;
+  open: boolean;
+  // It waits for the user (an approval, a question).
+  waiting?: boolean;
+  startedAt?: number | null;
+  onToggle: (work: Work, open: boolean) => void;
+}) {
+  const env = useEnv();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!work.live || !startedAt) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [work.live, startedAt]);
+  const ms = work.live
+    ? startedAt
+      ? now - startedAt
+      : undefined
+    : work.durationMs;
+  const time = ms !== undefined && ms >= 1000 ? formatDuration(ms) : "";
+  const steps = work.steps
+    ? `${work.steps} step${work.steps === 1 ? "" : "s"}`
+    : "";
+  const head = work.live
+    ? [waiting ? "Waiting for you" : "Working", time, steps]
+    : work.interrupted
+      ? ["Interrupted", time, steps]
+      : [
+          time
+            ? `Worked for ${time}`
+            : work.steps
+              ? "Worked"
+              : work.members.some((b) => b.kind === "thinking")
+                ? "Thought"
+                : "Details",
+          steps,
+        ];
+  const { said, step } = work.live
+    ? progress(work, env.cwd)
+    : { said: "", step: "" };
+  return (
+    <div className={"row work" + (work.live ? " live" : "")}>
+      <span className="mark">
+        {work.live && !waiting ? <PixelChase size={8} /> : "✻"}
+      </span>
+      <div className="body">
+        <button
+          type="button"
+          className="work-head"
+          aria-expanded={open}
+          title={open ? "Hide the details" : "Show the details"}
+          onClick={() => onToggle(work, !open)}
+        >
+          <span className="work-line">
+            {head.filter(Boolean).join(" · ")}
+            <ChevronRight
+              size={12}
+              className={open ? "fold-chevron open" : "fold-chevron"}
+            />
+          </span>
+          {!open && (said || step) && (
+            <span className="work-now">
+              {said && <span className="work-said">{said}</span>}
+              {step && <span className="work-step">{step}</span>}
+            </span>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// Pages loaded unasked while the folded conversation does not fill the view.
+const MAX_FILL = 5;
+
 // How many earlier pages to load looking for a question asked before them.
 const MAX_HUNT = 20;
 
@@ -728,6 +821,10 @@ export function Timeline({
   agent,
   attention,
   verbose,
+  details = true,
+  running = false,
+  waiting,
+  startedAt,
   hasMore,
   loadingEarlier,
   onLoadEarlier,
@@ -738,6 +835,12 @@ export function Timeline({
   // pending in the cards under the timeline is left out by the caller.
   attention?: string;
   verbose: boolean;
+  // Off: the work behind each reply is folded (details.ts).
+  details?: boolean;
+  // The session's turn goes on, waits for the user, and since when.
+  running?: boolean;
+  waiting?: boolean;
+  startedAt?: number | null;
   hasMore: boolean;
   loadingEarlier: boolean;
   onLoadEarlier: () => void;
@@ -747,7 +850,7 @@ export function Timeline({
   // by session).
   const diagrams = useRef<DiagramCache | null>(null);
   diagrams.current ??= new DiagramCache();
-  const { rows, kids } = useMemo(() => layout(state), [state]);
+  const { rows: blocks, kids } = useMemo(() => layout(state), [state]);
   const asks = useMemo(
     () => askStates(state.keys.map((k) => state.blocks.get(k)!)),
     [state],
@@ -780,6 +883,31 @@ export function Timeline({
       }),
     [],
   );
+  const stick = useRef(true);
+  // Folded work the user opened, by the blocks it had then: it stays open as
+  // it grows at either end.
+  const [openWork, setOpenWork] = useState<Set<string>>(() => new Set());
+  const isOpen = useCallback(
+    (w: Work) => verbose || w.members.some((b) => openWork.has(b.key)),
+    [verbose, openWork],
+  );
+  const rows = useMemo<Item[]>(
+    () =>
+      details
+        ? blocks.map((b) => ({ key: b.key, kind: b.kind, block: b }))
+        : withoutDetails(blocks, { running, asks, planKey, isOpen }),
+    [details, blocks, running, asks, planKey, isOpen],
+  );
+  const toggleWork = useCallback((w: Work, on: boolean) => {
+    // Opened to be read from its start; work still going on is followed.
+    if (on && !w.live) stick.current = false;
+    setOpenWork((s) => {
+      const next = new Set(s);
+      for (const b of w.members) next.delete(b.key);
+      if (on) next.add(w.members[0].key);
+      return next;
+    });
+  }, []);
   const virtual = useVirtualizer({
     count: rows.length,
     getScrollElement: () => ref.current,
@@ -787,14 +915,13 @@ export function Timeline({
     overscan: 8,
     getItemKey: (i) => rows[i].key,
   });
-  const stick = useRef(true);
   const [behind, setBehind] = useState(false);
   const [nearTop, setNearTop] = useState(true);
   const earlier = useRef({ hasMore, loadingEarlier, onLoadEarlier });
   earlier.current = { hasMore, loadingEarlier, onLoadEarlier };
   const total = virtual.getTotalSize();
-  const last = rows[rows.length - 1];
-  const first = rows[0]?.key;
+  const last = blocks[blocks.length - 1];
+  const first = blocks[0]?.key;
 
   // The row of what the session waits for, and where it is from the view.
   const sourceRow = source ? rowOf(source, state.blocks, rows) : -1;
@@ -900,10 +1027,22 @@ export function Timeline({
     previousFirst.current = first;
     const el = ref.current;
     if (!el || !before || before === first) return;
-    const index = rows.findIndex((r) => r.key === before);
+    const index = itemOf(rows, before);
     if (index > 0)
       el.scrollTop += virtual.getOffsetForIndex(index, "start")?.[0] ?? 0;
   }, [first]);
+
+  // Folded, a page of history may be a few lines: load until the view is
+  // full (there is nothing to scroll up for more otherwise).
+  const filled = useRef(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (details || !el || !hasMore || loadingEarlier) return;
+    if (!el.clientHeight || total >= el.clientHeight) return;
+    if (filled.current >= MAX_FILL) return;
+    filled.current++;
+    onLoadEarlier();
+  }, [details, total, first, hasMore, loadingEarlier]);
 
   // Follow new output only while the reader is at the bottom.
   useLayoutEffect(() => {
@@ -943,28 +1082,40 @@ export function Timeline({
           )}
           <div className="timeline-inner" style={{ height: total }}>
             {virtual.getVirtualItems().map((v) => {
-              const b = rows[v.index];
+              const item = rows[v.index];
+              const b = item.block;
               return (
                 <div
                   key={v.key}
                   data-index={v.index}
-                  data-key={b.key}
+                  data-key={item.key}
                   ref={virtual.measureElement}
                   className={
                     "vrow after-" +
                     (rows[v.index - 1]?.kind ?? "none") +
-                    (b.key === located ? " located" : "")
+                    (item.key === located ? " located" : "")
                   }
                   style={{ transform: `translateY(${v.start}px)` }}
                 >
-                  <Row
-                    block={b}
-                    kids={kids.get(b.key)}
-                    open={verbose || open.has(b.key)}
-                    onToggle={toggle}
-                    ask={asks.get(b.key)}
-                    planPrompt={b.key === planKey}
-                  />
+                  {item.work && (
+                    <WorkRow
+                      work={item.work}
+                      open={isOpen(item.work)}
+                      waiting={waiting}
+                      startedAt={startedAt}
+                      onToggle={toggleWork}
+                    />
+                  )}
+                  {b && (
+                    <Row
+                      block={b}
+                      kids={kids.get(b.key)}
+                      open={verbose || open.has(b.key)}
+                      onToggle={toggle}
+                      ask={asks.get(b.key)}
+                      planPrompt={b.key === planKey}
+                    />
+                  )}
                 </div>
               );
             })}

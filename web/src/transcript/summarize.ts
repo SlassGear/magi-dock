@@ -50,6 +50,8 @@ export function relative(path: string, cwd?: string): string {
   return path;
 }
 
+export const firstLine = (s: string, max = 120) => oneLine(s, max);
+
 const oneLine = (s: string, max = 120) => {
   const first = s.split("\n").find((l) => l.trim()) ?? "";
   const more = s.trim().includes("\n") ? " …" : "";

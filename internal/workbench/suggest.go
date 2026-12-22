@@ -27,6 +27,11 @@ type Preferences struct {
 	// idle (keepawake.go; off unless turned on).
 	PreventSleep bool `json:"preventSleep"`
 	PreventLock  bool `json:"preventLock"`
+	// AssistantDetails and SessionDetails: conversations show the work
+	// behind each reply (thinking, tools), in the assistants' sessions (off
+	// unless turned on) and in the others (on unless turned off).
+	AssistantDetails bool `json:"assistantDetails"`
+	SessionDetails   bool `json:"sessionDetails"`
 }
 
 // PreferencesView is what the page gets: the preferences and how the
@@ -48,7 +53,7 @@ func (m *Manager) ApplyKeepAwake() {
 }
 
 func (m *Manager) Preferences() Preferences {
-	p := Preferences{Suggestions: true}
+	p := Preferences{Suggestions: true, SessionDetails: true}
 	m.store.readSetting("preferences", &p)
 	return p
 }

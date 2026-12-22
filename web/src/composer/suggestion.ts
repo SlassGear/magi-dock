@@ -27,27 +27,48 @@ export type Preferences = {
   suggestions: boolean;
   preventSleep?: boolean;
   preventLock?: boolean;
+  // Show the work behind each reply (thinking, tools), in the assistants'
+  // sessions and in the others.
+  assistantDetails?: boolean;
+  sessionDetails?: boolean;
   // Read only: the server's answer, never sent.
   awake?: { sleep: AwakeItem; lock: AwakeItem };
 };
 
-// The workbench's own settings, for every session and page.
-export function usePreferences() {
+// What one place read or changed is every place's on the page.
+const CHANGED = "workbench:preferences";
+
+// The workbench's own settings, for every session and page: read again when
+// the page comes back into view, for a change made on another device.
+export function usePreferences(enabled = true) {
   const [prefs, setPrefs] = useState<Preferences | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
+    if (!enabled) return;
     let live = true;
-    api<Preferences>("preferences")
-      .then((v) => live && setPrefs(v))
-      .catch((e) => live && setError(e.message));
+    const load = () =>
+      api<Preferences>("preferences")
+        .then((v) => live && setPrefs(v))
+        .catch((e) => live && setError(e.message));
+    const changed = ((e: CustomEvent<Preferences>) =>
+      setPrefs(e.detail)) as EventListener;
+    const visible = () =>
+      void (document.visibilityState === "visible" && load());
+    void load();
+    window.addEventListener(CHANGED, changed);
+    document.addEventListener("visibilitychange", visible);
     return () => {
       live = false;
+      window.removeEventListener(CHANGED, changed);
+      document.removeEventListener("visibilitychange", visible);
     };
-  }, []);
+  }, [enabled]);
   const update = async (next: Partial<Preferences>) => {
     setError("");
     try {
-      setPrefs(await api<Preferences>("preferences", "PATCH", next));
+      const detail = await api<Preferences>("preferences", "PATCH", next);
+      setPrefs(detail);
+      window.dispatchEvent(new CustomEvent(CHANGED, { detail }));
     } catch (e) {
       setError((e as Error).message);
     }

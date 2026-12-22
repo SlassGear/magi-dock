@@ -100,6 +100,8 @@ export class Draft {
   liveStart: number;
   // The record being applied ran here; blocks it produces inherit it.
   cwd?: string;
+  // When it was written: a block keeps the time of its first record.
+  time?: string;
   // Rows that gained subagent lines in this batch (see capChildren).
   private grew = new Set<string>();
   constructor(s: State) {
@@ -114,6 +116,8 @@ export class Draft {
     if (this.cwd && block.cwd === undefined)
       block = { ...block, cwd: this.cwd };
     const old = this.blocks.get(block.key);
+    if (this.time && !block.time)
+      block = { ...block, time: old?.time ?? this.time };
     const parent = block.parent ?? old?.parent;
     if (parent && block.tool) block = { ...block, tool: slimChild(block.tool) };
     if (old) {
@@ -149,6 +153,8 @@ export class Draft {
     const at = this.keys.indexOf(oldKey);
     if (at < 0) return this.upsert(block);
     const old = this.blocks.get(oldKey)!;
+    if (this.time && !block.time)
+      block = { ...block, time: old.time ?? this.time };
     this.blocks.delete(oldKey);
     const dup = this.keys.indexOf(block.key);
     if (dup >= 0 && dup !== at) {
@@ -352,10 +358,12 @@ export function applyEvent(d: Draft, e: WorkbenchEvent, ctx: Context) {
         text(data.cwd) ||
         text(record(record(data.params).item).cwd) ||
         undefined;
+      d.time = e.time || undefined;
       if (ctx.agent === "claude") applyClaude(d, data, ctx);
       else if (ctx.agent === "codex") applyCodex(d, data, ctx);
       else applyAgy(d, data, ctx);
       d.cwd = undefined;
+      d.time = undefined;
       return;
   }
 }

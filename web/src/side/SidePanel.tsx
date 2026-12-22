@@ -67,12 +67,15 @@ export function SidePanel({
   parent,
   open,
   focus,
+  details,
   onHide,
   onLive,
 }: {
   parent: string;
   open: boolean;
   focus?: string;
+  // Whether the session shows the work behind its replies.
+  details: boolean;
   onHide: () => void;
   // The live side chat's status, or null when there is none.
   onLive: (status: string | null) => void;
@@ -214,6 +217,7 @@ export function SidePanel({
           id={selected}
           ask={ask}
           setAsk={setAsk}
+          details={details}
           onStatus={(x) =>
             setList((xs) => xs.map((v) => (v.id === x.id ? x : v)))
           }
@@ -236,11 +240,13 @@ function SideView({
   id,
   ask,
   setAsk,
+  details,
   onStatus,
 }: {
   id: string;
   ask: boolean;
   setAsk: (v: boolean) => void;
+  details: boolean;
   onStatus: (v: SideChat) => void;
 }) {
   const [side, setSide] = useState<SideChat>();
@@ -408,6 +414,11 @@ function SideView({
       <Timeline
         state={shown}
         verbose={false}
+        details={details}
+        running={
+          !!side && ["starting", "running", "waiting"].includes(side.status)
+        }
+        waiting={side?.status === "waiting"}
         hasMore={before > 0}
         loadingEarlier={false}
         onLoadEarlier={() => {

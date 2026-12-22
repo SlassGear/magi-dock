@@ -839,9 +839,11 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, m.PreferencesView())
 	case path == "preferences" && r.Method == "PATCH":
 		var v struct {
-			Suggestions  *bool `json:"suggestions"`
-			PreventSleep *bool `json:"preventSleep"`
-			PreventLock  *bool `json:"preventLock"`
+			Suggestions      *bool `json:"suggestions"`
+			PreventSleep     *bool `json:"preventSleep"`
+			PreventLock      *bool `json:"preventLock"`
+			AssistantDetails *bool `json:"assistantDetails"`
+			SessionDetails   *bool `json:"sessionDetails"`
 		}
 		if err := decode(w, r, &v); err != nil {
 			bad(w, err)
@@ -856,6 +858,12 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		}
 		if v.PreventLock != nil {
 			p.PreventLock = *v.PreventLock
+		}
+		if v.AssistantDetails != nil {
+			p.AssistantDetails = *v.AssistantDetails
+		}
+		if v.SessionDetails != nil {
+			p.SessionDetails = *v.SessionDetails
 		}
 		if err := m.SetPreferences(p); err != nil {
 			bad(w, err)

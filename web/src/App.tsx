@@ -48,6 +48,8 @@ import {
 } from "./lib/connection";
 import { Appearance } from "./components/Appearance";
 import { NotifyToggle } from "./components/NotifyToggle";
+import { usePreferences } from "./composer/suggestion";
+import { showsDetails } from "./components/DetailToggles";
 import { SuggestToggle } from "./components/SuggestToggle";
 import { notifyChange, notifyRun, useAttention } from "./attention";
 import { newDraft, type Draft, type RoutineRun } from "./routines/when";
@@ -1064,6 +1066,8 @@ export default function App() {
   const topicOf = current
     ? assistantOf(assistantList.assistants, current.cwd)
     : undefined;
+  const { prefs: preferences } = usePreferences(paired);
+  const details = showsDetails(preferences, !!topicOf);
   const ongoing =
     topicOf?.sessions === "continuous" && topicOf.current === current?.id
       ? topicOf
@@ -1514,6 +1518,14 @@ export default function App() {
   );
   const starting =
     !!pendingSend && !["running", "waiting"].includes(current?.status ?? "");
+  const turnSince = !current
+    ? null
+    : starting
+      ? pendingSend!.at
+      : turnClock(
+          transcript.turnStarted,
+          lastSent.current?.session === current.id ? lastSent.current.at : null,
+        );
   const interruptRef = useRef<() => void>(() => {});
   interruptRef.current = () => {
     if (current && running && !current.readOnly)
@@ -2145,6 +2157,14 @@ export default function App() {
                       transcript.approvals.size ? undefined : current.attention
                     }
                     verbose={verbose}
+                    details={details}
+                    running={
+                      starting ||
+                      running ||
+                      ["stopping", "external_running"].includes(current.status)
+                    }
+                    waiting={current.status === "waiting"}
+                    startedAt={turnSince}
                     hasMore={transcript.hasMore}
                     loadingEarlier={transcript.loadingEarlier}
                     onLoadEarlier={transcript.loadEarlier}
@@ -2248,16 +2268,7 @@ export default function App() {
                 <StatusLine
                   sessionId={current.id}
                   status={starting ? "starting" : current.status}
-                  startedAt={
-                    starting
-                      ? pendingSend!.at
-                      : turnClock(
-                          transcript.turnStarted,
-                          lastSent.current?.session === current.id
-                            ? lastSent.current.at
-                            : null,
-                        )
-                  }
+                  startedAt={turnSince}
                   verb={
                     starting
                       ? current.status === "idle"
@@ -2664,6 +2675,7 @@ export default function App() {
               parent={current.id}
               open={!wiki && !!sideOpen[current.id]}
               focus={sideFocus[current.id]}
+              details={details}
               onHide={() => setSide(current.id, false)}
               onLive={(status) => {
                 const id = current.id;

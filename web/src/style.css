@@ -656,6 +656,44 @@ p {
 .step.in_progress span:last-child {
   font-weight: 600;
 }
+/* The work behind a reply, folded (transcript/details.ts). */
+.work-head {
+  display: block;
+  max-width: 100%;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  line-height: 1.9;
+  text-align: left;
+}
+.work-line,
+.work-step {
+  font-family: var(--mono);
+}
+.work-head:hover .work-line {
+  color: var(--foreground);
+}
+.work-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.work-now {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+}
+.work-now > span {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.work-said {
+  color: var(--foreground);
+}
 .turn-divider {
   max-width: 880px;
   margin: 10px auto 4px;
@@ -4489,6 +4527,7 @@ textarea {
 }
 .vrow.after-user > .row.assistant,
 .vrow.after-user > .row.thinking,
+.vrow.after-user > .row.work,
 .vrow.after-user > .row.tool {
   padding-top: 14px;
 }
@@ -5055,7 +5094,8 @@ textarea {
   display: block;
   flex-shrink: 0;
 }
-.row.tool .mark .pixel {
+.row.tool .mark .pixel,
+.row.work .mark .pixel {
   display: inline-block;
   vertical-align: -1px;
 }

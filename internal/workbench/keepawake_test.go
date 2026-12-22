@@ -142,6 +142,25 @@ func TestPreferencesKeepTheComputerAwake(t *testing.T) {
 	if v := read(w.Body.String()); !v.PreventSleep || v.PreventLock || !v.Awake.Sleep.On || v.Awake.Lock.On {
 		t.Fatalf("swap: %s", w.Body)
 	}
+	// Another preference changes alone.
+	if v.SessionDetails != true || v.AssistantDetails {
+		t.Fatalf("details' defaults: %+v", v)
+	}
+	w = request(t, s, s.Host, "PATCH", "/api/preferences", `{"assistantDetails":true}`, nil)
+	if v := read(w.Body.String()); !v.AssistantDetails || !v.SessionDetails || !v.PreventSleep || !v.Suggestions {
+		t.Fatalf("assistant details: %s", w.Body)
+	}
+	w = request(t, s, s.Host, "PATCH", "/api/preferences", `{"sessionDetails":false}`, nil)
+	if v := read(w.Body.String()); !v.AssistantDetails || v.SessionDetails {
+		t.Fatalf("session details: %s", w.Body)
+	}
+	// Saved before there were such preferences: the defaults.
+	if err := m.store.setting("preferences", map[string]bool{"suggestions": false, "preventSleep": true}); err != nil {
+		t.Fatal(err)
+	}
+	if p := m.Preferences(); p.Suggestions || !p.SessionDetails || p.AssistantDetails {
+		t.Fatalf("older settings: %+v", p)
+	}
 	m.Shutdown()
 	if m.awake.Status().Sleep.On || !f.held[awakeSleep].released {
 		t.Fatal("held after shutdown")
