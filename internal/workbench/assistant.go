@@ -996,7 +996,7 @@ func assistantName(name string) (string, error) {
 }
 
 // SetUpAssistants makes the repository of assistants with its shared files
-// and, the first time, the personal assistant; it starts the git repository
+// and the personal assistant when it is missing; it starts the git repository
 // when git is there. Empty values take the defaults: ~/assistants, the
 // installed agent, and the name Moss.
 func (m *Manager) SetUpAssistants(root, agent, name string) error {
@@ -1061,7 +1061,9 @@ func (m *Manager) setUp(root, agent, name, lang string) (bool, error) {
 		return false, err
 	}
 	created := false
-	if len(assistantFiles(abs)) == 0 {
+	// Moss comes first: a repository with other assistants and no Moss (one
+	// from elsewhere) gets it too, and theirs stay as they are.
+	if _, err := os.Stat(filepath.Join(abs, "main", "assistant.toml")); errors.Is(err, os.ErrNotExist) {
 		meta := mossMeta(lang)
 		if err := scaffoldAssistant(abs, "main", scaffoldData{Name: name, Agent: agent, Sessions: "continuous", Memory: "wiki", Main: true, Description: meta.Description, CapabilitiesTOML: tomlStrings(meta.Capabilities), ExamplesTOML: tomlStrings(meta.Examples)}); err != nil {
 			return false, err

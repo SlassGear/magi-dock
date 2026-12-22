@@ -59,11 +59,14 @@ import {
   ASSISTANT_SETTINGS_EVENT,
   latestFor,
   BROWSE_CATALOG_EVENT,
+  MAIN_NAME,
   mainStarters,
+  mossIn,
   newRoutine,
   NEW_ROUTINE_EVENT,
   OPEN_SESSION_EVENT,
   SET_UP_EVENT,
+  setUpAssistants,
   useAssistants,
   useChanges,
   type Assistant,
@@ -1543,6 +1546,9 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // The wiki is Moss's work: it loads once Moss is known to be there, and
+  // without Moss its address offers to set it up.
+  const hasMoss = mossIn(assistantList.assistants);
   // The wiki browser has its own side: the panels stay as they were, hidden.
   const rightView: "side" | "outputs" | null = wiki
     ? null
@@ -1760,7 +1766,26 @@ export default function App() {
           />
         )}
         {/* Replies are styled like the agent's own terminal UI. */}
-        {wiki && (
+        {wiki && !hasMoss && (
+          <main className="conversation" aria-label="Wiki">
+            <header className="conversation-heading">
+              {sessionsToggle}
+              <div className="conversation-title">
+                <h2>Wiki</h2>
+              </div>
+            </header>
+            {assistantList.loaded && (
+              <div className="wiki-setup">
+                <p>
+                  {MAIN_NAME} keeps the wiki from your conversations. Set up{" "}
+                  {MAIN_NAME} to use it.
+                </p>
+                <Button onClick={setUpAssistants}>Set up {MAIN_NAME}</Button>
+              </div>
+            )}
+          </main>
+        )}
+        {wiki && hasMoss && (
           <WikiView
             route={wiki}
             onRoute={openWiki}

@@ -209,3 +209,29 @@ func TestCredentialsAreRefusedAtCommit(t *testing.T) {
 		t.Fatal("the hook from before the rename was not replaced with this one")
 	}
 }
+
+// A repository with other assistants and no Moss gets Moss, and the others
+// stay as they are.
+func TestSetUpAddsMossToARepositoryWithoutIt(t *testing.T) {
+	m, _ := fixture(t)
+	root := filepath.Join(t.TempDir(), "assistants")
+	other := filepath.Join(root, "reviews", "assistant.toml")
+	if err := os.MkdirAll(filepath.Dir(other), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	before := "name = \"Reviews\"\nagent = \"codex\"\n"
+	if err := os.WriteFile(other, []byte(before), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	created, err := m.setUp(root, "claude", "", "en")
+	if err != nil || !created {
+		t.Fatalf("set up: %v %v", created, err)
+	}
+	if after, _ := os.ReadFile(other); string(after) != before {
+		t.Fatalf("the other assistant changed:\n%s", after)
+	}
+	list := m.Assistants()
+	if len(list) != 2 || list[0].Dir != "main" || list[0].Error != "" || list[1].Dir != "reviews" {
+		t.Fatalf("assistants: %+v", list)
+	}
+}

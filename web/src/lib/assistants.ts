@@ -302,6 +302,11 @@ export const setUpAssistants = () =>
 // What the personal assistant is called before the user names it.
 export const MAIN_NAME = "Moss";
 
+// Whether the personal assistant is set up: the memories are its work, so
+// they need it.
+export const mossIn = (list: Pick<Assistant, "dir">[]) =>
+  list.some((a) => a.dir === "main");
+
 // The assistant a session belongs to: the one whose folder it started in.
 export function assistantOf(
   list: Assistant[],

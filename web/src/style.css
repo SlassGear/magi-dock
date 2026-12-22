@@ -7495,6 +7495,14 @@ span.heartbeat.compact {
 .assistant-settings-hint {
   font-size: 11.5px;
 }
+/* The wiki's address before Moss is set up. */
+.wiki-setup {
+  padding: 32px;
+  color: var(--muted-foreground);
+}
+.wiki-setup p {
+  margin: 0 0 16px;
+}
 .assistant-setup-hint {
   color: var(--primary);
 }
