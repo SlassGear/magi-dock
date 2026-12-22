@@ -29,7 +29,8 @@
 - **Your CLIs, not a replacement.** Every Claude Code, Codex and Antigravity session on the machine, grouped by project. Continue any of them here or in a terminal.
 - **Many agents at a glance.** See which session is working, which one waits for you, and what each changed. Approvals and questions arrive as cards, with desktop notifications.
 - **Full control of a turn.** Steer it while it runs, queue follow-ups, interrupt; choose model, effort, plan mode and permissions per session; `/goal`, side chats, background tasks in a tray.
-- **Moss and your assistants.** Moss is a personal assistant that carries on day to day and keeps a wiki from your conversations, which you can browse with its backlinks and a graph. Ask it to set up assistants for recurring jobs; each is a folder in a git repository, and every change it makes in the background is a commit you can undo.
+- **Moss and your assistants.** Moss is a personal assistant that carries on day to day and keeps a wiki from your conversations. Ask it to set up assistants for recurring jobs; each is a folder in a git repository, and every change it makes in the background is a commit you can undo.
+- **Knowledge you can browse.** The wiki Moss keeps opens at the top of the sidebar: read its pages, follow links and backlinks, search titles and text, or see it all as a graph. It is read-only; ask Moss to change a page.
 - **Routines.** Send a session a message, run a command, or hand a command's output to an agent: once, daily, every so often, or on a cron schedule. Agents can schedule their own follow-ups.
 - **Files, previews and a terminal.** Paths in replies open as images, HTML, PDF, Markdown or text; mark up screenshots; preview dev servers; open a shell in the session's folder.
 - **SlassGear VI &amp; themes.** Includes pure-SVG stepped pixel cartridge marks, a 3-beat cartridge dock connecting animation, an optional **SlassGear** charcoal-and-amber theme alongside 10 built-in themes, and a mobile layout light enough for cellular data (~0.6 MB/hr on a quiet session). Behind a reverse proxy or tunnel it can sit under a path such as `/aw1/`.
@@ -42,6 +43,10 @@
 | Moss, your personal assistant | Routines and their heartbeat | SlassGear pairing dock |
 | --- | --- | --- |
 | ![Moss's welcome in its ongoing conversation, with the assistants in the sidebar and quick starts above the composer](docs/screenshots/assistant.png) | ![Settings → Routines: messages and commands on a schedule, each with a bar per recent run](docs/screenshots/routines.png) | ![SG-00 Magi Dock pairing screen in the SlassGear theme](docs/screenshots/slassgear-pair.png) |
+
+| Your wiki, with backlinks and an outline | The wiki as a graph |
+| --- | --- |
+| ![A wiki page with the page list, the pages that link to it, its outline and its neighbours](docs/screenshots/wiki.png) | ![Every page of the wiki and its links, colored by group](docs/screenshots/wiki-graph.png) |
 
 It is a single-user tool for your own machine, not a hosted service for a team.
 
@@ -67,7 +72,7 @@ xattr -dr com.apple.quarantine magi-dock
 .\magi-dock.exe install
 ```
 
-Open **http://magi.localhost:17880**. `install` starts Magi Dock now and at every login, moves an Agent Workbench install over ([docs/migration.md](docs/migration.md)), and records your `PATH` so it can find `claude`, `codex` and `agy`. Run it again with a newer release to upgrade. See [docs/install.md](docs/install.md) for service details, upgrades and uninstalling.
+Open **http://magi.localhost:17880**. `install` starts Magi Dock now and at every login, moves an Agent Workbench install over ([docs/migration.md](docs/migration.md)), and records your `PATH` so it can find `claude`, `codex` and `agy`. To upgrade later, run `magi-dock update`; it restarts Magi Dock and ends running sessions. See [docs/install.md](docs/install.md) for service details, upgrades and uninstalling.
 
 **From source** (Go 1.24+, Node.js 22+): `make build`, then `./bin/magi-dock install`.
 
@@ -79,12 +84,13 @@ Agent Workbench (`agent-workbench`, `<= v0.7.91`) cannot update itself across th
 Follow https://github.com/SlassGear/magi-dock/blob/main/docs/migration.md to move my Agent Workbench install to Magi Dock: detect my OS and architecture, download the latest release archive from https://github.com/SlassGear/magi-dock/releases and check its SHA-256 against checksums.txt, run `magi-dock install` (on Linux inside an Agent Workbench session, detached with `systemd-run --user`, passing PATH and HOME), check the result as the guide's "Check the move" says, then list what still names agent-workbench, AGENT_WORKBENCH_ or agent.localhost and update it with me.
 ```
 
-**First steps:** pick a session in the sidebar or press **+** to start one. During a turn, Enter steers and Esc interrupts. Type `/` for commands and `$` for skills. To meet Moss, click **Moss · Set up** in the sidebar. More in [docs/usage.md](docs/usage.md).
+**First steps:** pick a session in the sidebar or press **+** to start one. During a turn, Enter steers and Esc interrupts. Type `/` for commands and `$` for skills. To meet Moss, click **Moss · Set up** in the sidebar; the wiki under **Knowledge** needs it. More in [docs/usage.md](docs/usage.md).
 
 ## Command line
 
 ```text
 magi-dock install     start at login and now (also upgrades, and moves Agent Workbench over)
+magi-dock update      install the newest release and restart (--to vX.Y.Z for another)
 magi-dock start|stop|status
 magi-dock uninstall   remove the login start (--purge also deletes data)
 magi-dock doctor      check claude, codex, agy, data directory and the platform
