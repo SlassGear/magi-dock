@@ -302,8 +302,8 @@ export const setUpAssistants = () =>
 // What the personal assistant is called before the user names it.
 export const MAIN_NAME = "Moss";
 
-// Whether the personal assistant is set up: the memories are its work, so
-// they need it.
+// Whether the personal assistant is set up: the memory is its work, so
+// it needs it.
 export const mossIn = (list: Pick<Assistant, "dir">[]) =>
   list.some((a) => a.dir === "main");
 

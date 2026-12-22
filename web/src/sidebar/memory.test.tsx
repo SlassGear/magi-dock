@@ -32,21 +32,21 @@ const render = (over: Partial<ComponentProps<typeof Sidebar>>) =>
       {...over}
     />,
   );
-const memories = (html: string) =>
-  html.match(/<section[^>]*aria-label="Memories".*?<\/section>/s)?.[0] ?? "";
+const memory = (html: string) =>
+  html.match(/<section[^>]*aria-label="Memory".*?<\/section>/s)?.[0] ?? "";
 const moss = { dir: "main", name: "Moss", path: "/a/main" } as Assistant;
 
-describe("the sidebar's Memories section", () => {
+describe("the sidebar's Memory section", () => {
   it("offers to set up Moss until it is", () => {
-    expect(memories(render({}))).toContain("Set up Moss");
+    expect(memory(render({}))).toContain("Set up Moss");
   });
   it("lists the wiki, outside Assistants, once Moss is there", () => {
     const html = render({ assistants: [moss], assistantRoot: "/a" });
-    expect(memories(html)).toContain("Wiki");
-    expect(memories(html)).not.toContain("Set up");
+    expect(memory(html)).toContain("Wiki");
+    expect(memory(html)).not.toContain("Set up");
     expect(html.match(/>Wiki</g)).toHaveLength(1);
   });
   it("waits until it is known whether Moss is set up", () => {
-    expect(memories(render({ assistantsReady: false }))).toBe("");
+    expect(memory(render({ assistantsReady: false }))).toBe("");
   });
 });
