@@ -37,6 +37,14 @@ An engine stays running between turns and is put to sleep after the idle timeout
 - **Codex:** the new engine starts with `thread/fork` (`excludeTurns`, `deferGoalContinuation`) in place of `thread/start`; the page opens the fork once Codex names it. A goal comes along and starts only with the first message there.
 - **Claude:** the fork waits for its first message, sent by an engine started with `--resume <source> --fork-session --session-id <chosen>`; until then the source is kept in the `fork:<id>` setting, across restarts. Its history starts at its first message.
 
+### Warm start
+
+Antigravity signs in and reads its models on the first session request of each process (about 3 s), and Codex starts its MCP servers with the thread (often 1 to 5 s, `mcpWait` at most). While a message is written, the page says so once a minute (`lib/warm.ts`) and the engine starts then (`warm.go`). Claude is ready in under half a second and is left alone.
+
+- **A session asleep:** `POST /api/sessions/{id}/warm` starts its engine as a message would, without showing it as starting. Not when it has an active Codex goal, which Codex would go on with as soon as it wakes. It sleeps again after the usual idle time; writing counts as use.
+- **A new session:** `POST /api/engines/warm` (`{agent, cwd, options}`) starts a spare engine under the id its session will have. It is in no list and leaves no record when unused: Codex writes a thread's record with its first turn, and Antigravity is only asked for its session list. The message's session takes it over when agent, folder, program and (Codex) permission match, and hears what it said so far, so its start runs the usual code. One spare at most; it ends after 2 minutes without writing. Routines never take it.
+- **While it starts,** the status line and the new-session box name the MCP servers still waited for (`mcpWaiting` in the telemetry; `GET /api/engines/starting?agent=&cwd=` before the session has an id).
+
 ### Processes
 
 - When the workbench runs as its systemd service (Linux, `start` or `install`), each engine is a transient unit (`<service>-session-<id>.service`) with `KillMode=control-group`, `SuccessExitStatus=143` (Claude Code answers SIGTERM by exiting 143; that stop is a success, as a death by SIGTERM already is) and `BindsTo=<service>.service`. The service is `magi-dock` for the default data directory and `magi-dock-<port>` for another (`instance.go`, migrating legacy `magi-dock` units automatically); `serve --name` carries it, and previews follow the same naming. When the workbench's unit stops, systemd stops the engines first; an engine that ends because it was asked to (SIGTERM/SIGINT, or exit 143/130 after catching them, as Claude Code does) or while the workbench closes is put to sleep, not marked as failed, and its pending approvals and questions are released (they stay answerable later). "Busy" means the unit's cgroup has processes the engine did not have when it became ready.

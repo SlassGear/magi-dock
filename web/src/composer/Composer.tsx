@@ -1,3 +1,4 @@
+import { warm } from "../lib/warm";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ArrowUp, ListPlus, Square } from "lucide-react";
@@ -518,6 +519,11 @@ export function Composer({
           value={prompt}
           onChange={(e) => {
             setPrompt(e.target.value);
+            if (e.target.value.trim() && !running && !readOnly)
+              warm(
+                session.agent,
+                `sessions/${encodeURIComponent(session.id)}/warm`,
+              );
             syncCaret(e.target);
             setDismissed(false);
             // Cleared by typing only: a failed send puts the text back.

@@ -42,6 +42,8 @@ type runtime struct {
 	average               float64
 	session               Session
 	proc                  Process
+	spare                 *spare // an engine to start with (warm.go)
+	spared                bool   // the engine was a spare
 	pending               map[string]any
 	ready                 bool
 	turn                  bool
@@ -140,8 +142,10 @@ type Manager struct {
 	forwarded forwardedQuestions
 	// closing: the workbench is shutting down (Shutdown); engines it stops
 	// then are asleep, not failed.
-	sides    map[string]*sideRuntime
-	closing  bool
+	sides   map[string]*sideRuntime
+	closing bool
+	// An engine started for the new session being written (warm.go).
+	spare    *spare
 	resetMu  sync.Mutex
 	metaMu   sync.Mutex
 	metadata map[string]metadata
@@ -259,20 +263,18 @@ func (m *Manager) Create(agent, cwd, title string) (Session, error) {
 // native name; otherwise the display title comes from the first message and
 // the CLI keeps its own automatic title.
 func (m *Manager) CreateSession(agent, cwd, title, first string) (Session, error) {
+	return m.createSession(agent, cwd, title, first, nil)
+}
+
+// createSession is CreateSession, on the engine already started for it if
+// there is one (warm.go).
+func (m *Manager) createSession(agent, cwd, title, first string, sp *spare) (Session, error) {
 	if !validAgent(agent) {
 		return Session{}, errors.New("agent must be codex, claude or agy")
 	}
-	abs, err := filepath.Abs(expandHome(cwd))
+	abs, err := sessionFolder(cwd)
 	if err != nil {
 		return Session{}, err
-	}
-	abs, err = filepath.EvalSymlinks(abs)
-	if err != nil {
-		return Session{}, err
-	}
-	info, err := os.Stat(abs)
-	if err != nil || !info.IsDir() {
-		return Session{}, errors.New("working directory does not exist")
 	}
 	explicit := strings.TrimSpace(title) != ""
 	if !explicit {
@@ -281,15 +283,37 @@ func (m *Manager) CreateSession(agent, cwd, title, first string) (Session, error
 	if title == "" {
 		title = filepath.Base(abs)
 	}
-	s := Session{ID: token()[:24], Agent: agent, Cwd: abs, Workspace: workspaceNamespace(abs), Title: title, Status: "sleeping", ExplicitName: explicit}
+	id := token()[:24]
+	if sp != nil {
+		id = sp.id
+	}
+	s := Session{ID: id, Agent: agent, Cwd: abs, Workspace: workspaceNamespace(abs), Title: title, Status: "sleeping", ExplicitName: explicit}
 	s.Origin = pathOrigin(s.Workspace)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.store.Save(s); err != nil {
 		return s, err
 	}
-	m.sessions[s.ID] = &runtime{session: s, pending: map[string]any{}, previews: map[string]*Preview{}, last: time.Now()}
+	m.sessions[s.ID] = &runtime{session: s, pending: map[string]any{}, previews: map[string]*Preview{}, last: time.Now(), spare: sp}
 	m.emit(s.ID, "status", s)
+	return s, nil
+}
+
+// newSession creates a session with its settings, on the engine started while
+// its message was written if spared allows and there is one (warm.go).
+func (m *Manager) newSession(agent, cwd, title, named string, options Options, spared bool) (Session, error) {
+	var sp *spare
+	if spared {
+		sp = m.takeSpare(agent, cwd, options.Permissions)
+	}
+	s, err := m.createSession(agent, cwd, title, named, sp)
+	if err != nil {
+		if sp != nil {
+			go sp.proc.Stop()
+		}
+		return s, err
+	}
+	m.store.setting("options:"+s.ID, options)
 	return s, nil
 }
 
@@ -298,15 +322,16 @@ func (m *Manager) CreateSession(agent, cwd, title, first string) (Session, error
 // is empty; options default to the agent's new-session defaults. routine is
 // the routine run that sent the message, if any.
 func (m *Manager) createWithMessage(agent, cwd, title, named, text string, images []string, chosen *Options, routine string) (Session, error) {
-	session, err := m.CreateSession(agent, cwd, title, named)
-	if err != nil {
-		return session, err
-	}
 	options := m.newSessionDefaults(agent)
 	if chosen != nil {
 		options = *chosen
 	}
-	m.store.setting("options:"+session.ID, options)
+	// The spare engine is for what the user writes, not for a routine.
+	session, err := m.newSession(agent, cwd, title, named, options, routine == "")
+	if err != nil {
+		return session, err
+	}
+	defer m.releaseSpare(session.ID)
 	if err := m.send(session.ID, text, images, routine); err != nil {
 		return session, err
 	}
@@ -321,15 +346,15 @@ func (m *Manager) createWithCommand(agent, cwd, title, named, command, args stri
 	if strings.TrimSpace(title) == "" {
 		title = sessionTitle(named)
 	}
-	session, err := m.CreateSession(agent, cwd, title, named)
-	if err != nil {
-		return session, err
-	}
 	options := m.newSessionDefaults(agent)
 	if chosen != nil {
 		options = *chosen
 	}
-	m.store.setting("options:"+session.ID, options)
+	session, err := m.newSession(agent, cwd, title, named, options, true)
+	if err != nil {
+		return session, err
+	}
+	defer m.releaseSpare(session.ID)
 	if _, err := m.RunCommand(session.ID, command, args); err != nil {
 		return session, err
 	}
@@ -362,7 +387,11 @@ func (m *Manager) created(session Session, options Options) (Session, error) {
 	return created, nil
 }
 
-func (m *Manager) Start(id string) error {
+func (m *Manager) Start(id string) error { return m.start(id, false) }
+
+// start starts a session's engine; quietly, the session does not show that
+// it is starting (Warm).
+func (m *Manager) start(id string, quiet bool) error {
 	if m.findUnlocked(id) == nil {
 		if err := m.Attach(id); err != nil {
 			return err
@@ -375,6 +404,10 @@ func (m *Manager) Start(id string) error {
 		return errors.New("session not found")
 	}
 	if r.proc != nil {
+		if !quiet && !r.ready && r.session.Status == "sleeping" {
+			// Being warmed: now a message waits for it.
+			m.status(r, "starting")
+		}
 		return nil
 	}
 	// An assistant's session reads the owner's additions as they are now.
@@ -415,17 +448,34 @@ func (m *Manager) Start(id string) error {
 	}
 	// The magi-dock command finds this workbench and session.
 	launched.run.Env = m.engineEnv(launched.run.Env, r.session.ID)
-	proc, err := m.launch(launched, func(v map[string]any) { m.receive(id, generation, v) }, func(err error) { m.exited(id, generation, err) })
+	onMessage := func(v map[string]any) { m.receive(id, generation, v) }
+	onExit := func(err error) { m.exited(id, generation, err) }
+	if sp := r.spare; sp != nil {
+		// Its engine is up already: hear what it said, from the start.
+		r.spare, r.spared = nil, true
+		r.proc = sp.proc
+		m.status(r, "starting")
+		go sp.attach(onMessage, onExit)
+		return nil
+	}
+	r.spared = false
+	proc, err := m.launch(launched, onMessage, onExit)
 	if err != nil {
+		if quiet {
+			return err
+		}
 		m.emit(r.session.ID, "error", map[string]any{"message": err.Error()})
 		m.status(r, "error")
 		return err
 	}
 	r.proc = proc
-	m.status(r, "starting")
+	r.last = time.Now()
+	if !quiet {
+		m.status(r, "starting")
+	}
 	switch r.session.Agent {
 	case "codex":
-		return proc.Input(map[string]any{"id": "init", "method": "initialize", "params": map[string]any{"clientInfo": map[string]any{"name": "magi_dock", "title": "Magi Dock", "version": "0.1.0"}, "capabilities": map[string]any{"experimentalApi": true}}})
+		return proc.Input(codexInitializeRequest())
 	case "agy":
 		return proc.Input(agyInitializeRequest())
 	default:
@@ -839,16 +889,13 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 		}
 		switch str(v["id"]) {
 		case "init":
+			if r.spared {
+				// Asked for its thread when it was started (warm.go).
+				break
+			}
 			_ = r.proc.Input(map[string]any{"method": "initialized"})
 			method := "thread/start"
-			params := map[string]any{"cwd": r.session.Cwd, "approvalPolicy": "on-request", "sandbox": "workspace-write"}
-			// The reviewer from the start, so turns Codex starts itself (a goal)
-			// already have it.
-			if p := m.options(r.session.ID).Permissions; p == codexAutoReview {
-				params["approvalsReviewer"] = "auto_review"
-			} else if p != "" {
-				params["approvalsReviewer"] = "user"
-			}
+			params := codexThreadParams(r.session.Cwd, m.options(r.session.ID).Permissions)
 			if r.session.NativeID != "" {
 				method = "thread/resume"
 				params["threadId"] = r.session.NativeID
@@ -1692,6 +1739,8 @@ func (m *Manager) Shutdown() {
 	m.awake.Release()
 	m.mu.Lock()
 	m.closing = true
+	sp := m.spare
+	m.spare = nil
 	for _, sc := range m.sides {
 		if sc.cancel != nil {
 			sc.cancel()
@@ -1707,6 +1756,10 @@ func (m *Manager) Shutdown() {
 		}
 	}
 	m.mu.Unlock()
+	if sp != nil {
+		sp.expiry.Stop()
+		_ = sp.proc.Stop()
+	}
 	for _, id := range ids {
 		_ = m.Stop(id, false)
 	}

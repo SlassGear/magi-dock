@@ -827,6 +827,7 @@ export function Timeline({
   startedAt,
   hasMore,
   loadingEarlier,
+  empty,
   onLoadEarlier,
 }: {
   state: State;
@@ -843,6 +844,8 @@ export function Timeline({
   startedAt?: number | null;
   hasMore: boolean;
   loadingEarlier: boolean;
+  // Over the timeline while it has nothing to show yet.
+  empty?: React.ReactNode;
   onLoadEarlier: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -1066,6 +1069,7 @@ export function Timeline({
   return (
     <DiagramCacheContext.Provider value={diagrams.current}>
       <div className="timeline-wrap">
+        {empty}
         <div ref={ref} className="timeline" onScroll={onScroll}>
           {((hasMore && nearTop) || loadingEarlier) && (
             <div className="load-earlier">

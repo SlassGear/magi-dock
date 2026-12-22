@@ -41,12 +41,14 @@ type Telemetry struct {
 	// tried at once by steering.
 	RetrySince string `json:"retrySince,omitempty"`
 	// While a message waits for MCP servers (phase "mcp"): how many are up.
-	McpDone   int     `json:"mcpDone,omitempty"`
-	McpTotal  int     `json:"mcpTotal,omitempty"`
-	Average   float64 `json:"average,omitempty"`
-	Estimated bool    `json:"estimated"`
-	Updated   string  `json:"updated"`
-	Scope     string  `json:"scope"`
+	McpDone  int `json:"mcpDone,omitempty"`
+	McpTotal int `json:"mcpTotal,omitempty"`
+	// Which are not up yet.
+	McpWaiting []string `json:"mcpWaiting,omitempty"`
+	Average    float64  `json:"average,omitempty"`
+	Estimated  bool     `json:"estimated"`
+	Updated    string   `json:"updated"`
+	Scope      string   `json:"scope"`
 	// The usage is being read from a compressed record; it follows.
 	Reading bool `json:"reading,omitempty"`
 	// The session's /goal, if any (goal.go).
@@ -622,6 +624,7 @@ func (m *Manager) telemetry(id string) Telemetry {
 		} else if r.phase == "mcp" {
 			t.Phase = r.phase
 			t.McpDone, t.McpTotal = mcpProgress(r)
+			t.McpWaiting = mcpWaiting(r)
 		}
 		now := time.Now()
 		for _, sample := range r.samples {

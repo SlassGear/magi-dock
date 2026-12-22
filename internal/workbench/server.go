@@ -1016,6 +1016,23 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		writeJSON(w, created)
+	case path == "engines/warm" && r.Method == "POST":
+		// The first message of a new session is being written.
+		var v struct {
+			Agent, Cwd string
+			Options    *Options `json:",omitempty"`
+		}
+		if err := decode(w, r, &v); err != nil {
+			bad(w, err)
+			return
+		}
+		if err := m.WarmNew(v.Agent, v.Cwd, v.Options); err != nil {
+			bad(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
+	case path == "engines/starting" && r.Method == "GET":
+		writeJSON(w, m.EngineStarting(r.URL.Query().Get("agent"), r.URL.Query().Get("cwd")))
 	case path == "events" && r.Method == "GET":
 		s.events(w, r)
 	case path == "uploads" && r.Method == "POST":
@@ -1359,6 +1376,9 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			err = m.Stop(id, false)
 		case "resume":
 			err = m.Start(id)
+		case "warm":
+			// A message is being written.
+			m.Warm(id)
 		case "reply":
 			var v struct {
 				ID, Decision, Message string

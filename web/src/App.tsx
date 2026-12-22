@@ -46,6 +46,7 @@ import {
   shouldRenew,
   type Live,
 } from "./lib/connection";
+import { Loading } from "./components/Loading";
 import { Appearance } from "./components/Appearance";
 import { NotifyToggle } from "./components/NotifyToggle";
 import { usePreferences } from "./composer/suggestion";
@@ -133,7 +134,12 @@ import { MediaViewer } from "./media/MediaViewer";
 import { withSending } from "./transcript/reducer";
 import { splitFiles } from "./transcript/files";
 import { ApprovalCard, type Decision } from "./approval/ApprovalCard";
-import { StatusLine, activity, turnClock } from "./composer/StatusLine";
+import {
+  StatusLine,
+  activity,
+  startingVerb,
+  turnClock,
+} from "./composer/StatusLine";
 import { GoalBar } from "./composer/GoalBar";
 import { goalChanged, useGoal } from "./composer/goal";
 import { BackgroundTray } from "./composer/BackgroundTray";
@@ -2167,6 +2173,22 @@ export default function App() {
                     startedAt={turnSince}
                     hasMore={transcript.hasMore}
                     loadingEarlier={transcript.loadingEarlier}
+                    empty={
+                      transcript.loading &&
+                      !shownState.keys.length && (
+                        <Loading
+                          detail={
+                            current.agent === "agy"
+                              ? "Antigravity signs in and replays it the first time it is opened."
+                              : undefined
+                          }
+                        >
+                          {current.agent === "agy"
+                            ? "Reading this conversation from Antigravity…"
+                            : "Reading this conversation…"}
+                        </Loading>
+                      )
+                    }
                     onLoadEarlier={transcript.loadEarlier}
                   />
                 </EnvContext.Provider>
@@ -2273,7 +2295,7 @@ export default function App() {
                     starting
                       ? current.status === "idle"
                         ? "Sending"
-                        : `Starting ${current.agent === "codex" ? "Codex" : current.agent === "agy" ? "Antigravity" : "Claude"}`
+                        : startingVerb(current.agent)
                       : activity(transcript.state, current.status)
                   }
                   onBackground={moveToBackground}

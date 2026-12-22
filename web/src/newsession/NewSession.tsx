@@ -1,3 +1,7 @@
+import { PixelChase } from "../components/pixel";
+import { startingMcp, startingVerb } from "../composer/StatusLine";
+import { warm } from "../lib/warm";
+import { useEngineStart } from "./engineStart";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { ArrowUp, Loader2 } from "lucide-react";
@@ -365,6 +369,15 @@ export function NewSession({
       setBusy(false);
     }
   };
+  // While it is written, its engine starts; another agent, folder or
+  // permission makes it another engine.
+  const warmNew = () =>
+    cwd && warm(agent, "engines/warm", { agent, cwd, options });
+  const writing = !!text.trim() && !busy;
+  useEffect(() => {
+    if (writing) warmNew();
+  }, [writing, agent, cwd, options.permissions]);
+  const start = useEngineStart(busy, agent, cwd);
   const agentName =
     agent === "claude"
       ? "Claude Code"
@@ -449,6 +462,7 @@ export function NewSession({
           disabled={busy}
           onChange={(e) => {
             setText(e.target.value);
+            if (e.target.value.trim()) warmNew();
             setCaret(e.target.selectionStart);
             setDismissed(false);
           }}
@@ -600,7 +614,21 @@ export function NewSession({
           />
         )}
         <span className="new-hint">
-          {busy ? `Starting ${agentName}…` : "↵ start · ⇧↵ / Alt↵ new line"}
+          {busy ? (
+            <span className="starting-note" role="status">
+              <PixelChase size={8} />
+              {start.phase === "mcp" && start.mcpTotal
+                ? startingMcp({
+                    done: start.mcpDone ?? 0,
+                    total: start.mcpTotal,
+                    waiting: start.mcpWaiting,
+                  })
+                : startingVerb(agent)}
+              …
+            </span>
+          ) : (
+            "↵ start · ⇧↵ / Alt↵ new line"
+          )}
         </span>
       </div>
       {error && (

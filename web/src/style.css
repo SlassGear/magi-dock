@@ -1356,6 +1356,44 @@ p {
     opacity: 0.35;
   }
 }
+.status-glyph .pixel,
+.starting-note .pixel {
+  display: inline-block;
+  vertical-align: 0;
+}
+.status-line.starting .status-glyph {
+  animation: none;
+}
+.starting-note {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+/* Reading a conversation (components/Loading.tsx), over the empty timeline. */
+.loading-note {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.loading-note .pixel {
+  color: var(--warning);
+}
+.loading-note p {
+  margin: 14px 0 4px;
+  color: var(--foreground);
+}
+.loading-note small {
+  min-height: 1.5em;
+  font-size: 12px;
+}
 .status-verb {
   color: var(--foreground);
   overflow: hidden;
