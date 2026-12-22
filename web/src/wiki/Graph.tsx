@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fit, groupColor, layout, radius, type Node, type View } from "./graph";
+import {
+  fit,
+  groupColor,
+  layout,
+  radius,
+  type Node,
+  type View,
+} from "./layout";
 import type { Model } from "./model";
 
 // A graph of wiki pages drawn in SVG. The layout is computed once per set of
-// pages (graph.ts); panning, zooming and dragging only move what is drawn.
+// pages (layout.ts); panning, zooming and dragging only move what is drawn.
 // Listeners and the size observer go with the component.
 export function Graph({
   model,

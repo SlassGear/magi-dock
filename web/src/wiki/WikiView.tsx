@@ -41,7 +41,7 @@ import {
   type Model,
   type Wiki,
 } from "./model";
-import { groupColor } from "./graph";
+import { groupColor } from "./layout";
 import "./wiki.css";
 
 export const WIKI_DIR = "shared/wiki";
