@@ -10,15 +10,19 @@ export function ResizeHandle({
   onCommit,
   label,
   reset,
+  limits,
 }: {
   side: Side;
   width: number;
   onResize: (width: number) => void;
-  onCommit: (width: number) => void;
+  // reset: a double-click asked for the default.
+  onCommit: (width: number, reset?: boolean) => void;
   // What it resizes, and the width a double-click goes back to, when not
   // the panel's own.
   label?: string;
   reset?: number;
+  // The widths it goes between, when not the panel's own.
+  limits?: [number, number];
 }) {
   const drag = useRef<{
     x: number;
@@ -26,7 +30,7 @@ export function ResizeHandle({
     frame: number;
     last: number;
   } | null>(null);
-  const [min, max] = LIMITS[side];
+  const [min, max] = limits ?? LIMITS[side];
   // The left panel grows to the right, the right panel grows to the left.
   const sign = side === "left" ? 1 : -1;
   const finish = () => {
@@ -35,7 +39,8 @@ export function ResizeHandle({
     cancelAnimationFrame(d.frame);
     drag.current = null;
     document.body.classList.remove("resizing");
-    onCommit(d.last);
+    // A click is no resize: the width shown may be less than the one kept.
+    if (d.last !== d.width) onCommit(d.last);
   };
   return (
     <div
@@ -71,7 +76,7 @@ export function ResizeHandle({
       onPointerUp={finish}
       onPointerCancel={finish}
       onLostPointerCapture={finish}
-      onDoubleClick={() => onCommit(reset ?? DEFAULT_WIDTHS[side])}
+      onDoubleClick={() => onCommit(reset ?? DEFAULT_WIDTHS[side], true)}
       onKeyDown={(e) => {
         const step = e.shiftKey ? 64 : 16;
         const keys: Record<string, number> = {

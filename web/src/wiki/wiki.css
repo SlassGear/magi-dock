@@ -69,12 +69,24 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) 300px;
+  grid-template-columns: var(--wiki-tree-w) minmax(0, 1fr) var(--wiki-rail-w);
   overflow: hidden;
   position: relative;
 }
 .wiki-body.graph {
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) var(--wiki-graph-w);
+}
+.wiki-body.rail-over {
+  grid-template-columns: var(--wiki-tree-w) minmax(0, 1fr);
+}
+.wiki-body > .resize-handle.left {
+  left: calc(var(--wiki-tree-w) - 4px);
+}
+.wiki-body > .resize-handle.right {
+  right: calc(var(--wiki-rail-w) - 4px);
+}
+.wiki-body.graph > .resize-handle.right {
+  right: calc(var(--wiki-graph-w) - 4px);
 }
 .wiki-tree,
 .wiki-page,
@@ -441,6 +453,42 @@ button.wiki-group span {
   display: none;
 }
 
+/* No room for a third column: what is about the page opens over it. */
+.wiki-body.rail-over .wiki-scrim {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  background: rgb(0 0 0 / 0.3);
+}
+.wiki-body.rail-over .wiki-rail {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 8;
+  width: min(var(--wiki-rail-w), 85%);
+  background: var(--background);
+  box-shadow: var(--shadow-md);
+}
+
+/* The graph over the page picked in it: on a phone, and wherever the two do
+   not fit side by side. The page's height is fixed, so picking one does not
+   move the graph. */
+.wiki-body.graph.stacked {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.wiki-body.graph.stacked .wiki-graph-stage {
+  flex: 1;
+}
+.wiki-body.graph.stacked .wiki-rail {
+  flex: none;
+  height: 40%;
+  overflow: auto;
+  border-left: 0;
+  border-top: 1px solid var(--border);
+}
+
 @media (max-width: 850px) {
   .wiki-drawer-toggle {
     display: inline-flex;
@@ -494,20 +542,6 @@ button.wiki-group span {
     inset: 48px 0 0 0;
     z-index: 4;
     background: rgb(0 0 0 / 0.3);
-  }
-  /* The graph keeps the screen; the picked page is read below it. */
-  .wiki-body.graph {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .wiki-body.graph .wiki-graph-stage {
-    flex: 1;
-  }
-  .wiki-body.graph .wiki-rail {
-    flex: none;
-    height: 40%;
-    overflow: auto;
   }
   .wiki-graph-options {
     top: 6px;

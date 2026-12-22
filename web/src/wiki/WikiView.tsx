@@ -13,6 +13,7 @@ import {
   Menu,
   MessageSquare,
   Network,
+  PanelRight,
   Search,
   X,
 } from "lucide-react";
@@ -31,6 +32,17 @@ import { checkAccess } from "../lib/api";
 import { copyText } from "../lib/copy";
 import { readStored, writeStored } from "../lib/stored";
 import { LIST_SHOWN, ShowMoreLess, limited } from "../sidebar/limit";
+import { ResizeHandle } from "../layout/ResizeHandle";
+import {
+  chooseColumn,
+  DEFAULTS,
+  fitColumns,
+  LIMITS,
+  loadColumns,
+  saveColumns,
+  type Column,
+  type Fitted,
+} from "./columns";
 import { Graph } from "./Graph";
 import {
   backlinkLine,
@@ -53,6 +65,78 @@ export const WIKI_DIR = "shared/wiki";
 const GROUPS_KEY = "workbench-wiki-groups";
 
 export type WikiRoute = { path?: string; graph?: boolean };
+
+// The phone layout (wiki.css): the page list is a drawer, the rest follows
+// the page.
+const PHONE = "(max-width: 850px)";
+
+type Columns = {
+  fitted: Fitted;
+  phone: boolean;
+  handle: (column: Column, label: string) => React.ReactNode;
+};
+
+const columnVars = (f: Fitted) => ({
+  "--wiki-tree-w": f.tree + "px",
+  "--wiki-rail-w": f.rail + "px",
+  "--wiki-graph-w": f.graph + "px",
+});
+
+// The side columns' widths in the room `main` has. While a handle is dragged
+// only the CSS variables change; the page is drawn again when it is let go.
+function useColumns(main: React.RefObject<HTMLElement | null>): Columns {
+  const [chosen, setChosen] = useState(loadColumns);
+  const [room, setRoom] = useState({ width: 1200, phone: false });
+  const widths = useRef(chosen);
+  widths.current = chosen;
+  const width = useRef(room.width);
+  useLayoutEffect(() => {
+    const el = main.current;
+    if (!el) return;
+    const measure = () => {
+      width.current = el.clientWidth;
+      const phone = matchMedia(PHONE).matches;
+      setRoom((was) => {
+        const same =
+          was.phone === phone &&
+          JSON.stringify(fitColumns(widths.current, was.width)) ===
+            JSON.stringify(fitColumns(widths.current, width.current));
+        return same ? was : { width: width.current, phone };
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [main]);
+  const fitted = useMemo(
+    () => fitColumns(chosen, room.width),
+    [chosen, room.width],
+  );
+  const handle = (column: Column, label: string) => (
+    <ResizeHandle
+      side={column === "tree" ? "left" : "right"}
+      width={fitted[column]}
+      limits={LIMITS[column]}
+      reset={DEFAULTS[column]}
+      label={label}
+      onResize={(v) => {
+        const f = fitColumns({ ...chosen, [column]: v }, width.current);
+        for (const [name, value] of Object.entries(columnVars(f)))
+          main.current?.style.setProperty(name, value);
+      }}
+      onCommit={(v, reset) => {
+        const next = reset
+          ? { ...chosen, [column]: v }
+          : chooseColumn(chosen, column, v, width.current);
+        setChosen(next);
+        setRoom((was) => ({ ...was, width: width.current }));
+        saveColumns(next);
+      }}
+    />
+  );
+  return { fitted, phone: room.phone, handle };
+}
 
 type Load =
   | { state: "loading" }
@@ -145,6 +229,28 @@ export function WikiView({
   const path = route.path ?? INDEX;
   const [query, setQuery] = useState("");
   const [drawer, setDrawer] = useState(false);
+  const main = useRef<HTMLElement>(null);
+  const columns = useColumns(main);
+  // What is about the page has no column: a button shows it over the page.
+  const railOver = columns.fitted.over && !columns.phone && !route.graph;
+  const [railOpen, setRailOpen] = useState(false);
+  // Neither outlasts its layout, nor the page it was opened on, however that
+  // page was left.
+  useEffect(() => setDrawer(false), [columns.phone]);
+  useEffect(() => setRailOpen(false), [railOver, path]);
+  useEffect(() => {
+    if (!railOpen) return;
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key !== "Escape" || t?.closest("input, [role=dialog], [role=menu]"))
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      setRailOpen(false);
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [railOpen]);
   const searchRef = useRef<HTMLInputElement>(null);
 
   // "/" searches the wiki here, not the sidebar's sessions: taken before
@@ -166,6 +272,7 @@ export function WikiView({
   const open = useCallback(
     (p: string) => {
       setDrawer(false);
+      setRailOpen(false);
       go({ path: p === INDEX ? undefined : p }, true);
     },
     [go],
@@ -175,7 +282,12 @@ export function WikiView({
   const title = route.graph ? "Graph" : (page?.title ?? path);
 
   return (
-    <main className="conversation wiki" aria-label="Wiki">
+    <main
+      ref={main}
+      className="conversation wiki"
+      aria-label="Wiki"
+      style={columnVars(columns.fitted) as React.CSSProperties}
+    >
       <header className="conversation-heading">
         {heading}
         {!route.graph && (
@@ -229,6 +341,18 @@ export function WikiView({
             <span>Ask Moss</span>
           </Button>
         )}
+        {railOver && page && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="About this page"
+            title="About this page: links, outline and neighbours"
+            aria-expanded={railOpen}
+            onClick={() => setRailOpen(!railOpen)}
+          >
+            <PanelRight size={16} />
+          </Button>
+        )}
         <Button
           variant="ghost"
           size="sm"
@@ -266,6 +390,7 @@ export function WikiView({
           model={load.model}
           query={query}
           selected={route.path}
+          columns={columns}
           onRoute={go}
           view={show}
         />
@@ -275,7 +400,13 @@ export function WikiView({
           path={path}
           query={query}
           drawer={drawer}
-          onCloseDrawer={() => setDrawer(false)}
+          columns={columns}
+          railOver={railOver}
+          railOpen={railOpen}
+          onClose={() => {
+            setDrawer(false);
+            setRailOpen(false);
+          }}
           onOpen={open}
           onClearQuery={() => setQuery("")}
           view={show}
@@ -398,7 +529,10 @@ function Reader({
   path,
   query,
   drawer,
-  onCloseDrawer,
+  columns,
+  railOver,
+  railOpen,
+  onClose,
   onOpen,
   onClearQuery,
   view,
@@ -407,7 +541,12 @@ function Reader({
   path: string;
   query: string;
   drawer: boolean;
-  onCloseDrawer: () => void;
+  columns: Columns;
+  // What is about the page has no column of its own, and is shown over it.
+  railOver: boolean;
+  railOpen: boolean;
+  // Closes the drawer and what is shown over the page.
+  onClose: () => void;
   onOpen: (path: string) => void;
   onClearQuery: () => void;
   view: Env["view"];
@@ -520,7 +659,7 @@ function Reader({
     </nav>
   );
 
-  const rail = page && (
+  const rail = page && (!railOver || railOpen) && (
     <aside className="wiki-rail" aria-label="About this page">
       <section>
         <h3>Linked from ({page.backlinks.length})</h3>
@@ -548,7 +687,10 @@ function Reader({
               key={i}
               type="button"
               className={"wiki-link-row level-" + h.level}
-              onClick={() => scrollTo(h.text)}
+              onClick={() => {
+                onClose();
+                scrollTo(h.text);
+              }}
             >
               <span>{h.text}</span>
             </button>
@@ -588,9 +730,9 @@ function Reader({
 
   // On a narrow screen the body scrolls, the rail under the page.
   return (
-    <div className="wiki-body" ref={body}>
-      {drawer && (
-        <div className="wiki-scrim" onClick={onCloseDrawer} aria-hidden />
+    <div className={"wiki-body" + (railOver ? " rail-over" : "")} ref={body}>
+      {(railOver ? railOpen : drawer) && (
+        <div className="wiki-scrim" onClick={onClose} aria-hidden />
       )}
       {tree}
       <article className="wiki-page" ref={article}>
@@ -640,6 +782,11 @@ function Reader({
         )}
       </article>
       {rail}
+      {!columns.phone && columns.handle("tree", "Resize the page list")}
+      {!columns.phone &&
+        !railOver &&
+        page &&
+        columns.handle("rail", "Resize what is about the page")}
     </div>
   );
 }
@@ -648,12 +795,14 @@ function GraphMode({
   model,
   query,
   selected,
+  columns,
   onRoute,
   view,
 }: {
   model: Model;
   query: string;
   selected?: string;
+  columns: Columns;
   onRoute: (to: WikiRoute, push?: boolean) => void;
   view: Env["view"];
 }) {
@@ -695,10 +844,11 @@ function GraphMode({
     [model],
   );
 
+  const stacked = columns.phone || columns.fitted.stacked;
   const [touch] = useState(() => matchMedia("(pointer: coarse)").matches);
 
   return (
-    <div className="wiki-body graph">
+    <div className={"wiki-body graph" + (stacked ? " stacked" : "")}>
       <div
         className="wiki-graph-stage"
         onClick={(e) => e.target === e.currentTarget && select(undefined)}
@@ -823,6 +973,7 @@ function GraphMode({
           </>
         )}
       </aside>
+      {!stacked && columns.handle("graph", "Resize the page beside the graph")}
     </div>
   );
 }
