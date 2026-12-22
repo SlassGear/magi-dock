@@ -71,6 +71,16 @@ type ComposerSession = {
 const drafts = new Map<string, string>();
 const imageDrafts = new Map<string, Attachment[]>();
 
+// Starts a message in a session's composer without sending it: kept as its
+// draft, which a composer shown later starts from, and put in the box of
+// one shown now.
+export function prefillDraft(session: string, text: string) {
+  drafts.set(session, text);
+  window.dispatchEvent(
+    new CustomEvent("workbench:compose", { detail: { session, text } }),
+  );
+}
+
 // A session's commands and skills (commands.ts keeps them a minute).
 const catalogFor = (id: string) =>
   loadCatalog(apiUrl(`sessions/${encodeURIComponent(id)}/commands`));

@@ -16,11 +16,32 @@ describe("page addresses", () => {
       { kind: "session", id: "会话-1" },
       { kind: "assistant", dir: "main" },
       { kind: "assistant", dir: "pr review" },
+      { kind: "wiki" },
+      { kind: "wiki", path: "games.md" },
+      { kind: "wiki", path: "example.org/pull requests#1.md" },
+      { kind: "wiki", graph: true },
+      { kind: "wiki", path: "work/notes.md", graph: true },
     ];
     for (const r of routes) expect(parseRoute(routePath(r))).toEqual(r);
     expect(routePath({ kind: "session", id: "codex:01a2" })).toBe(
       "/session/codex:01a2",
     );
+  });
+  it("keep a wiki page's folders readable", () => {
+    expect(routePath({ kind: "wiki", path: "example.org/a b.md" })).toBe(
+      "/wiki/example.org/a%20b.md",
+    );
+    expect(parseRoute("/wiki/")).toEqual({ kind: "wiki" });
+    expect(parseRoute("/wiki-graph/x.md")).toEqual({
+      kind: "wiki",
+      path: "x.md",
+      graph: true,
+    });
+    for (const p of ["/wiki/a//b.md", "/wiki/../x.md", "/wiki/%zz"])
+      expect(parseRoute(p)).toEqual({ kind: "unknown" });
+    expect(
+      screenRoute({ active: "s", composing: null, wiki: { path: "a.md" } }),
+    ).toEqual({ kind: "wiki", path: "a.md" });
   });
   it("know the home page and nothing else", () => {
     expect(parseRoute("/")).toEqual({ kind: "home" });

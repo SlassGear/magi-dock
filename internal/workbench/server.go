@@ -1098,6 +1098,8 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		s.textFile(w, r)
 	case path == "snippets" && (r.Method == "GET" || r.Method == "PUT"):
 		s.snippetsAPI(w, r)
+	case path == "wiki" || path == "wiki/media":
+		s.wikiAPI(w, r, path)
 	case path == "resolve" && r.Method == "GET":
 		// Where a path a session wrote is, relative to its directory, so the
 		// page can show it in its file list.
@@ -1539,7 +1541,15 @@ func mediaHeaders(w http.ResponseWriter, mime string) {
 // its sniffed type; when it cannot, it has answered the request.
 func (s *Server) openMedia(w http.ResponseWriter, r *http.Request) (*os.File, os.FileInfo, string, bool) {
 	q := r.URL.Query()
-	path := q.Get("path")
+	return openMediaAt(w, r, q.Get("path"), func(path string) (string, error) {
+		full, _, err := s.Manager.ResolvePath(q.Get("session"), q.Get("base"), path)
+		return full, err
+	})
+}
+
+// openMediaAt is openMedia for a path that resolve turns into the file to
+// serve: a session's, or the wiki's (docs/architecture.md#wiki-browser).
+func openMediaAt(w http.ResponseWriter, r *http.Request, path string, resolve func(string) (string, error)) (*os.File, os.FileInfo, string, bool) {
 	ext := strings.ToLower(filepath.Ext(path))
 	var video bool
 	var limit int64
@@ -1552,7 +1562,7 @@ func (s *Server) openMedia(w http.ResponseWriter, r *http.Request) (*os.File, os
 		http.Error(w, "unsupported media type", http.StatusUnsupportedMediaType)
 		return nil, nil, "", false
 	}
-	full, _, err := s.Manager.ResolvePath(q.Get("session"), q.Get("base"), path)
+	full, err := resolve(path)
 	if err == nil {
 		// Stat first: opening a FIFO would wait for a writer.
 		if info, statErr := os.Stat(full); statErr == nil && !info.Mode().IsRegular() {

@@ -73,6 +73,7 @@ export function NewSession({
   initialCwd,
   assistant,
   continues,
+  initialText,
   onCreated,
   onView,
   onEditSnippets,
@@ -87,6 +88,8 @@ export function NewSession({
   assistant?: Assistant;
   // The title of the session this new topic continues from.
   continues?: string;
+  // A message started for it (Ask Moss in the wiki), not sent.
+  initialText?: string;
   onCreated: (s: Session) => void;
   // Opens added images in the viewer.
   onView?: (items: ViewItem[], index: number) => void;
@@ -160,7 +163,7 @@ export function NewSession({
       setError(e instanceof Error ? e.message : String(e));
     }
   };
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialText ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);

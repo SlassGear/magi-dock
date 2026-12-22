@@ -13,7 +13,8 @@ import {
   type Side,
   type Widths,
 } from "./layout/widths";
-import { Composer, type Attached } from "./composer/Composer";
+import { Composer, prefillDraft, type Attached } from "./composer/Composer";
+import { WikiView } from "./wiki/lazy";
 import { sessionToken, type Target } from "./composer/targets";
 import { apiUrl, stripBase, withBase, storageKey } from "./lib/base";
 
@@ -239,7 +240,11 @@ export default function App() {
       cwd?: string;
       assistant?: Assistant;
       continues?: string;
+      // A message started for it (Ask Moss in the wiki).
+      text?: string;
     } | null>(null),
+    // The wiki browser, in place of the conversation (docs/architecture.md#wiki-browser).
+    [wiki, setWiki] = useState<{ path?: string; graph?: boolean } | null>(null),
     // "/snippets": the snippets file open in its dialog (docs/architecture.md#snippets).
     [editingSnippets, setEditingSnippets] = useState(false),
     [entries, setEntries] = useState<Entry[]>([]),
@@ -745,10 +750,11 @@ export default function App() {
     routeSeq.current++;
     // Pushed only for a change of screen: a flag left set would make the
     // next change nobody asked for an entry of its own.
-    if (id !== selected.current || composing || notFound)
+    if (id !== selected.current || composing || notFound || wiki)
       navigating.current = "push";
     setNotFound(null);
     setComposing(null);
+    setWiki(null);
     setActive(id);
     // On narrow screens the sidebar overlays the conversation.
     if (innerWidth <= 850) setLeft(false);
@@ -930,6 +936,8 @@ export default function App() {
     dir: string,
     how: "push" | "replace" = "push",
     list = sessions,
+    // A message to start in its composer, not sent.
+    text?: string,
   ) => {
     const seq = ++routeSeq.current;
     return api<Opened>(
@@ -938,15 +946,18 @@ export default function App() {
     ).then((o) => {
       if (seq !== routeSeq.current) return;
       if (o.session) {
+        if (text) prefillDraft(o.session, text);
         selectSession(o.session);
         if (how === "replace") navigating.current = "replace";
       } else {
         navigating.current = how;
         setNotFound(null);
+        setWiki(null);
         const prev = o.previous && list.find((x) => x.id === o.previous);
         setComposing({
           assistant: o.assistant,
           continues: prev ? displayTitle(prev, sidebarPrefs.prefs) : undefined,
+          text,
         });
       }
       if (innerWidth <= 850) setLeft(false);
@@ -960,6 +971,7 @@ export default function App() {
   const showRoute = async (r: Route, list: Session[], loading: boolean) => {
     if (r.kind !== "assistant") routeSeq.current++;
     navigating.current = "replace";
+    if (r.kind !== "wiki") setWiki(null);
     // Nothing else stays open behind it (the header, the files panel).
     const missing = (reason?: string) => {
       setActive("");
@@ -980,6 +992,10 @@ export default function App() {
         setComposing(null);
         setActive(r.id);
       } else missing();
+    } else if (r.kind === "wiki") {
+      setNotFound(null);
+      setComposing(null);
+      setWiki({ path: r.path, graph: r.graph });
     } else if (r.kind === "assistant") {
       const seq = routeSeq.current + 1;
       await openAssistantNow(r.dir, "replace", list).catch((e) => {
@@ -1022,11 +1038,23 @@ export default function App() {
     setComposing(null);
     setActive(r.id);
   }, [sessions, notFound]);
+  // The wiki browser (docs/architecture.md#wiki-browser); push: a page of its own in the
+  // history, as following a link is.
+  const openWiki = (to: { path?: string; graph?: boolean }, push = true) => {
+    if (!wiki && !mayLeave()) return;
+    routeSeq.current++;
+    navigating.current = push ? "push" : "replace";
+    setNotFound(null);
+    setComposing(null);
+    if (!wiki && narrow()) setLeft(false);
+    setWiki(to);
+  };
   const goHome = () => {
     routeSeq.current++;
     navigating.current = "push";
     setNotFound(null);
     setComposing(null);
+    setWiki(null);
     setActive(homeSession(sessions));
   };
   // The continuous assistant whose ongoing topic is the open session.
@@ -1045,7 +1073,9 @@ export default function App() {
       return;
     }
     const path = withBase(
-      routePath(screenRoute({ active, composing, ongoingDir: ongoing?.dir })),
+      routePath(
+        screenRoute({ active, composing, ongoingDir: ongoing?.dir, wiki }),
+      ),
     );
     const how = navigating.current;
     navigating.current = "replace";
@@ -1055,7 +1085,7 @@ export default function App() {
     const state = composing?.cwd ? { cwd: composing.cwd } : null;
     if (how === "push") history.pushState(state, "", path);
     else history.replaceState(state, "", path);
-  }, [routed, notFound, active, composing, ongoing?.dir]);
+  }, [routed, notFound, active, composing, ongoing?.dir, wiki]);
   // A continuous assistant's conversation that is getting long: offer a
   // fresh one (a new topic; docs/architecture.md#assistants), which also happens on its own each
   // morning and at 60% of the context.
@@ -1115,6 +1145,7 @@ export default function App() {
     routeSeq.current++;
     navigating.current = "push";
     setNotFound(null);
+    setWiki(null);
     setComposing({ cwd: dir });
     if (innerWidth <= 850) setLeft(false);
   };
@@ -1512,8 +1543,14 @@ export default function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const rightView: "side" | "outputs" | null =
-    current && sideOpen[current.id] ? "side" : panel ? "outputs" : null;
+  // The wiki browser has its own side: the panels stay as they were, hidden.
+  const rightView: "side" | "outputs" | null = wiki
+    ? null
+    : current && sideOpen[current.id]
+      ? "side"
+      : panel
+        ? "outputs"
+        : null;
   const openPanels = { left, right: !!rightView };
   // A preview gets the right panel's other width: half the window until
   // dragged; the side chat has its own too.
@@ -1620,6 +1657,37 @@ export default function App() {
         </div>
       </main>
     );
+  // The sessions toggle, at the start of the conversation's heading and the
+  // wiki's.
+  const sessionsToggle = (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label="Toggle sessions"
+      title={left ? "Hide sessions" : "Show sessions"}
+      onClick={() => {
+        // A drawer on a narrow screen: the right one makes way.
+        if (!left && narrow()) {
+          if (panel && !mayLeave()) return;
+          setPanel(false);
+          if (current) setSide(current.id, false);
+        }
+        setLeft(!left);
+      }}
+    >
+      <PanelLeft size={17} />
+      {!left && (waitingElsewhere || runsWaiting > 0) && (
+        <span
+          className="toggle-dot"
+          aria-label={
+            waitingElsewhere
+              ? "A session needs you"
+              : "Runs wait for your approval"
+          }
+        />
+      )}
+    </Button>
+  );
   return (
     <>
       <div
@@ -1661,7 +1729,7 @@ export default function App() {
             sessions={sessions}
             workspaces={workspaces}
             prefs={sidebarPrefs.prefs}
-            activeId={active}
+            activeId={wiki ? "" : active}
             onSelect={selectSession}
             onNew={openNewSession}
             onPrefs={sidebarPrefs.update}
@@ -1673,10 +1741,14 @@ export default function App() {
             assistants={assistantList.assistants}
             waitingRuns={waitingRuns}
             installedAgents={assistantList.installed}
-            openAssistantDir={composing?.assistant?.dir ?? topicOf?.dir ?? ""}
+            openAssistantDir={
+              wiki ? "" : (composing?.assistant?.dir ?? topicOf?.dir ?? "")
+            }
             assistantRoot={assistantList.root}
             assistantsReady={!!assistantList.loaded}
             onOpenAssistant={openAssistant}
+            wikiOpen={!!wiki}
+            onOpenWiki={() => openWiki({})}
             connection={footerConnection({
               here,
               open: signin.open,
@@ -1688,35 +1760,27 @@ export default function App() {
           />
         )}
         {/* Replies are styled like the agent's own terminal UI. */}
-        <main className="conversation" data-agent={current?.agent}>
+        {wiki && (
+          <WikiView
+            route={wiki}
+            onRoute={openWiki}
+            onAsk={(text) =>
+              void openAssistantNow("main", "push", sessions, text).catch(
+                catchError,
+              )
+            }
+            view={view}
+            heading={sessionsToggle}
+          />
+        )}
+        <main
+          className="conversation"
+          data-agent={current?.agent}
+          // Kept, hidden, while the wiki shows in its place: its draft and panels stay.
+          style={wiki ? { display: "none" } : undefined}
+        >
           <header className="conversation-heading">
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Toggle sessions"
-              title={left ? "Hide sessions" : "Show sessions"}
-              onClick={() => {
-                // A drawer on a narrow screen: the right one makes way.
-                if (!left && narrow()) {
-                  if (panel && !mayLeave()) return;
-                  setPanel(false);
-                  if (current) setSide(current.id, false);
-                }
-                setLeft(!left);
-              }}
-            >
-              <PanelLeft size={17} />
-              {!left && (waitingElsewhere || runsWaiting > 0) && (
-                <span
-                  className="toggle-dot"
-                  aria-label={
-                    waitingElsewhere
-                      ? "A session needs you"
-                      : "Runs wait for your approval"
-                  }
-                />
-              )}
-            </Button>
+            {sessionsToggle}
             <div className="conversation-title" title={current?.cwd}>
               <h2>
                 {notFound
@@ -2292,6 +2356,7 @@ export default function App() {
               workspaces={workspaces}
               prefs={sidebarPrefs.prefs}
               initialCwd={composing?.cwd}
+              initialText={composing?.text}
               // The live entry, so its card follows changes to its file.
               assistant={
                 composing?.assistant &&
@@ -2572,7 +2637,7 @@ export default function App() {
             <SidePanel
               key={current.id}
               parent={current.id}
-              open={!!sideOpen[current.id]}
+              open={!wiki && !!sideOpen[current.id]}
               focus={sideFocus[current.id]}
               onHide={() => setSide(current.id, false)}
               onLive={(status) => {

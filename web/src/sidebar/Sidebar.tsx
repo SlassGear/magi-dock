@@ -10,6 +10,7 @@ import { createPortal } from "react-dom";
 import {
   AlarmClock,
   Archive,
+  BookOpen,
   ArrowDown,
   ArrowUp,
   MessageSquarePlus,
@@ -1380,6 +1381,8 @@ export function Sidebar({
   installedAgents,
   openAssistantDir,
   onOpenAssistant,
+  wikiOpen = false,
+  onOpenWiki,
   connection,
   onReconnect,
 }: {
@@ -1407,6 +1410,9 @@ export function Sidebar({
   // The assistant open now (its new request, or a session in its folder).
   openAssistantDir: string;
   onOpenAssistant: (dir: string) => void;
+  // The wiki browser: shown, and opening it (docs/architecture.md#wiki-browser).
+  wikiOpen?: boolean;
+  onOpenWiki?: () => void;
   // Where this page is and whether live updates arrive.
   connection: FooterConnection;
   onReconnect: () => void;
@@ -1631,6 +1637,26 @@ export function Sidebar({
               >
                 {showOff ? "Show less" : `Show ${rows.folded} more (off)`}
               </button>
+            )}
+            {onOpenWiki && (
+              <div
+                className={
+                  "session-row assistant-row" + (wikiOpen ? " selected" : "")
+                }
+                style={{ paddingLeft: 6 }}
+              >
+                <span className="tree-spacer" />
+                <button
+                  type="button"
+                  className="session-main"
+                  title="Browse the wiki your assistants keep"
+                  aria-current={wikiOpen ? "page" : undefined}
+                  onClick={onOpenWiki}
+                >
+                  <BookOpen size={15} aria-hidden />
+                  <span className="session-name">Wiki</span>
+                </button>
+              </div>
             )}
           </Section>
         )}
