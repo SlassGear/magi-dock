@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   BookOpen,
+  ChevronRight,
   Copy,
   Menu,
   MessageSquare,
@@ -28,6 +29,8 @@ import {
 import { apiUrl } from "../lib/base";
 import { checkAccess } from "../lib/api";
 import { copyText } from "../lib/copy";
+import { readStored, writeStored } from "../lib/stored";
+import { LIST_SHOWN, ShowMoreLess, limited } from "../sidebar/limit";
 import { Graph } from "./Graph";
 import {
   backlinkLine,
@@ -39,12 +42,15 @@ import {
   search,
   slug,
   type Model,
+  type Page,
   type Wiki,
 } from "./model";
 import { groupColor } from "./layout";
 import "./wiki.css";
 
 export const WIKI_DIR = "shared/wiki";
+// The page list's groups the user closed.
+const GROUPS_KEY = "workbench-wiki-groups";
 
 export type WikiRoute = { path?: string; graph?: boolean };
 
@@ -320,6 +326,73 @@ function useWikiEnv(
   }, [model, from, onPage, onOutside, view]);
 }
 
+// One group of the page list: its first pages, the rest under Show more as
+// in the sidebar (the open page stays listed), and closed or open as the
+// user left it.
+export function PageGroup({
+  name,
+  color,
+  pages,
+  path,
+  onOpen,
+}: {
+  name: string;
+  color: string;
+  pages: Page[];
+  path: string;
+  onOpen: (path: string) => void;
+}) {
+  const [open, setOpen] = useState(() => readStored(GROUPS_KEY)[name] ?? true);
+  const [limit, setLimit] = useState(LIST_SHOWN);
+  const shown = limited(pages, limit, (p) => p.path === path);
+  return (
+    <div className="wiki-tree-group">
+      <button
+        type="button"
+        className="wiki-group"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen(!open);
+          writeStored(GROUPS_KEY, name, !open);
+        }}
+      >
+        <i style={{ background: color }} aria-hidden />
+        <span>{name}</span>
+        {!open && <small>{pages.length}</small>}
+        <ChevronRight size={12} className={open ? "chev open" : "chev"} />
+      </button>
+      {open && (
+        <>
+          {shown.map((p) => (
+            <button
+              key={p.path}
+              type="button"
+              className={"wiki-tree-item" + (p.path === path ? " current" : "")}
+              aria-current={p.path === path ? "page" : undefined}
+              title={p.path}
+              onClick={() => onOpen(p.path)}
+            >
+              <span>{p.title}</span>
+              {p.backlinks.length > 0 && (
+                <small title={`${p.backlinks.length} pages link here`}>
+                  {p.backlinks.length}
+                </small>
+              )}
+            </button>
+          ))}
+          <ShowMoreLess
+            total={pages.length}
+            shown={shown.length}
+            limit={limit}
+            setLimit={setLimit}
+            depth={0}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 function Reader({
   model,
   path,
@@ -431,36 +504,14 @@ function Reader({
         </>
       ) : (
         model.groups.map((g) => (
-          <div key={g} className="wiki-tree-group">
-            <div className="wiki-group">
-              <i
-                style={{ background: groupColor(groupIndex(g)) }}
-                aria-hidden
-              />
-              {g}
-            </div>
-            {model.pages
-              .filter((p) => p.group === g)
-              .map((p) => (
-                <button
-                  key={p.path}
-                  type="button"
-                  className={
-                    "wiki-tree-item" + (p.path === path ? " current" : "")
-                  }
-                  aria-current={p.path === path ? "page" : undefined}
-                  title={p.path}
-                  onClick={() => onOpen(p.path)}
-                >
-                  <span>{p.title}</span>
-                  {p.backlinks.length > 0 && (
-                    <small title={`${p.backlinks.length} pages link here`}>
-                      {p.backlinks.length}
-                    </small>
-                  )}
-                </button>
-              ))}
-          </div>
+          <PageGroup
+            key={g}
+            name={g}
+            color={groupColor(groupIndex(g))}
+            pages={model.pages.filter((p) => p.group === g)}
+            path={path}
+            onOpen={onOpen}
+          />
         ))
       )}
       {model.truncated && (

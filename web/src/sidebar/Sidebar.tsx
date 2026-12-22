@@ -64,6 +64,7 @@ import type { RunningRun, WaitingRuns } from "../routines/waiting";
 import { since, whereRuns } from "../routines/when";
 import { PixelPulse } from "../components/pixel";
 import { api } from "../lib/api";
+import { readStored, writeStored } from "../lib/stored";
 import { LIST_SHOWN, ShowMoreLess, limited } from "./limit";
 import { assistantRows, waitingFor } from "./waitingFor";
 import {
@@ -78,7 +79,6 @@ import {
   type Session,
   needsYou,
 } from "./tree";
-import { storageKey } from "../lib/base";
 
 export const statusLabels: Record<string, string> = {
   external: "Active elsewhere · Read only",
@@ -91,21 +91,6 @@ export const statusLabels: Record<string, string> = {
   stopping: "Stopping",
   stopped: "Stopped",
   error: "Error",
-};
-
-const readStored = (key: string): Record<string, boolean> => {
-  try {
-    return JSON.parse(localStorage.getItem(storageKey(key)) || "{}");
-  } catch {
-    return {};
-  }
-};
-const writeStored = (key: string, k: string, v: boolean) => {
-  try {
-    const stored = readStored(key);
-    stored[k] = v;
-    localStorage.setItem(storageKey(key), JSON.stringify(stored));
-  } catch {}
 };
 
 export type FolderOp = "archive" | "delete";
