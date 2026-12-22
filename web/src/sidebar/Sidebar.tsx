@@ -1585,6 +1585,37 @@ export function Sidebar({
         )}
       </div>
       <nav className="sidebar-scroll" aria-label="Sessions">
+        {/* What Moss keeps for the user; without Moss there is none, and the
+            row sets it up. */}
+        {assistantsReady && !model.searching && (
+          <Section id="knowledge" title="Knowledge" forceOpen={false}>
+            <div
+              className={
+                "session-row assistant-row" + (wikiOpen ? " selected" : "")
+              }
+              style={{ paddingLeft: 6 }}
+            >
+              <span className="tree-spacer" />
+              <button
+                type="button"
+                className="session-main"
+                title={
+                  hasMoss
+                    ? "Browse the wiki Moss keeps"
+                    : `Set up ${MAIN_NAME} first: it keeps the wiki`
+                }
+                aria-current={wikiOpen ? "page" : undefined}
+                onClick={hasMoss ? onOpenWiki : setUpAssistants}
+              >
+                <BookOpen size={15} aria-hidden />
+                <span className="session-name">Wiki</span>
+                {!hasMoss && (
+                  <span className="session-time">Set up {MAIN_NAME}</span>
+                )}
+              </button>
+            </div>
+          </Section>
+        )}
         {/* Not set up: the personal assistant is offered, and set up on
             first use (assistants/SetUpDialog.tsx). */}
         {assistantsReady && !assistantRoot && !model.searching && (
@@ -1640,37 +1671,6 @@ export function Sidebar({
                 {showOff ? "Show less" : `Show ${rows.folded} more (off)`}
               </button>
             )}
-          </Section>
-        )}
-        {/* What Moss keeps for the user; without Moss there is none, and the
-            row sets it up. */}
-        {assistantsReady && !model.searching && (
-          <Section id="knowledge" title="Knowledge" forceOpen={false}>
-            <div
-              className={
-                "session-row assistant-row" + (wikiOpen ? " selected" : "")
-              }
-              style={{ paddingLeft: 6 }}
-            >
-              <span className="tree-spacer" />
-              <button
-                type="button"
-                className="session-main"
-                title={
-                  hasMoss
-                    ? "Browse the wiki Moss keeps"
-                    : `Set up ${MAIN_NAME} first: it keeps the wiki`
-                }
-                aria-current={wikiOpen ? "page" : undefined}
-                onClick={hasMoss ? onOpenWiki : setUpAssistants}
-              >
-                <BookOpen size={15} aria-hidden />
-                <span className="session-name">Wiki</span>
-                {!hasMoss && (
-                  <span className="session-time">Set up {MAIN_NAME}</span>
-                )}
-              </button>
-            </div>
           </Section>
         )}
         {model.pinned.length > 0 && (

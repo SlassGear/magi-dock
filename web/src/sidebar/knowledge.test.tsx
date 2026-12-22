@@ -46,6 +46,14 @@ describe("the sidebar's Knowledge section", () => {
     expect(knowledge(html)).not.toContain("Set up");
     expect(html.match(/>Wiki</g)).toHaveLength(1);
   });
+  it("comes first, with Moss or without", () => {
+    const first = (html: string) =>
+      html.match(/<section[^>]*aria-label="([^"]*)"/)?.[1];
+    expect(first(render({}))).toBe("Knowledge");
+    expect(first(render({ assistants: [moss], assistantRoot: "/a" }))).toBe(
+      "Knowledge",
+    );
+  });
   it("waits until it is known whether Moss is set up", () => {
     expect(knowledge(render({ assistantsReady: false }))).toBe("");
   });
