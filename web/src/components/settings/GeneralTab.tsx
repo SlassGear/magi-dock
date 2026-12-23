@@ -16,8 +16,8 @@ export function GeneralTab() {
       <section className="settings-section">
         <h3>Conversation</h3>
         <p className="subtle">
-          Off: only your messages and the replies, with the work behind them
-          folded. The same on every device.
+          How much shows of what an agent does; click a folded row to open it.
+          The same on every device.
         </p>
         <DetailToggles />
       </section>

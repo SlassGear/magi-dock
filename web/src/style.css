@@ -5624,6 +5624,17 @@ textarea {
 .notify-toggle:disabled {
   opacity: 0.6;
 }
+.detail-level {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.detail-level .notify-text {
+  flex: 1 1 200px;
+}
 .notify-text {
   display: flex;
   flex-direction: column;

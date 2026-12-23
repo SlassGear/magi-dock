@@ -50,7 +50,7 @@ import { Loading } from "./components/Loading";
 import { Appearance } from "./components/Appearance";
 import { NotifyToggle } from "./components/NotifyToggle";
 import { usePreferences } from "./composer/suggestion";
-import { showsDetails } from "./components/DetailToggles";
+import { detailOf } from "./components/DetailToggles";
 import { SuggestToggle } from "./components/SuggestToggle";
 import { notifyChange, notifyRun, useAttention } from "./attention";
 import { newDraft, type Draft, type RoutineRun } from "./routines/when";
@@ -1073,7 +1073,7 @@ export default function App() {
     ? assistantOf(assistantList.assistants, current.cwd)
     : undefined;
   const { prefs: preferences } = usePreferences(paired);
-  const details = showsDetails(preferences, !!topicOf);
+  const details = detailOf(preferences, !!topicOf);
   const ongoing =
     topicOf?.sessions === "continuous" && topicOf.current === current?.id
       ? topicOf

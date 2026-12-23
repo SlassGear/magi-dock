@@ -1,52 +1,54 @@
-import { ListCollapse, ListTree } from "lucide-react";
 import { usePreferences, type Preferences } from "../composer/suggestion";
+import type { Detail } from "../transcript/details";
+import { Choice } from "./Choice";
 
-// Whether a conversation shows the work behind each reply, for the
-// assistants' sessions and for the others (transcript/details.ts). Until the
-// server says, what it starts with.
-export const showsDetails = (prefs: Preferences | null, assistant: boolean) =>
-  assistant
-    ? (prefs?.assistantDetails ?? false)
-    : (prefs?.sessionDetails ?? true);
+// How much a conversation shows, for the assistants' sessions and for the
+// others (transcript/details.ts). Until the server says, what it starts with.
+export const detailOf = (
+  prefs: Preferences | null,
+  assistant: boolean,
+): Detail =>
+  (assistant ? prefs?.assistantDetail : prefs?.sessionDetail) ?? "messages";
+
+const LEVELS: [Detail, string][] = [
+  ["replies", "Replies"],
+  ["messages", "Messages"],
+  ["everything", "Everything"],
+];
+const SHOWS: Record<Detail, string> = {
+  replies: "Only the last reply; the work before it folded",
+  messages: "All the agent says; thinking and tools folded",
+  everything: "Thinking and tools too",
+};
 
 export function DetailToggles() {
   const { prefs, error, update } = usePreferences();
   const row = (label: string, assistant: boolean) => {
-    const on = showsDetails(prefs, assistant);
+    const level = detailOf(prefs, assistant);
     return (
-      <button
-        type="button"
-        className="notify-toggle"
-        role="switch"
-        aria-checked={on}
-        disabled={!prefs}
-        title="Thinking, tool calls and what is said on the way. Off, they fold into one row that shows the progress; click it to open them."
-        onClick={() =>
-          void update(
-            assistant ? { assistantDetails: !on } : { sessionDetails: !on },
-          )
-        }
-      >
-        {on ? <ListTree size={14} /> : <ListCollapse size={14} />}
+      <div className="detail-level">
         <span className="notify-text">
           <span>{label}</span>
-          <small>
-            {error ||
-              (!prefs
-                ? "Loading…"
-                : on
-                  ? "Thinking and tools shown"
-                  : "Folded behind each reply")}
-          </small>
+          <small>{error || (prefs ? SHOWS[level] : "Loading…")}</small>
         </span>
-        <span className="notify-state">{on ? "On" : "Off"}</span>
-      </button>
+        <Choice
+          label={`Details in ${label.toLowerCase()}`}
+          value={level}
+          options={LEVELS}
+          disabled={!prefs}
+          onChange={(v) =>
+            void update(
+              assistant ? { assistantDetail: v } : { sessionDetail: v },
+            )
+          }
+        />
+      </div>
     );
   };
   return (
     <>
-      {row("Assistant details", true)}
-      {row("Session details", false)}
+      {row("Assistants", true)}
+      {row("Other sessions", false)}
     </>
   );
 }

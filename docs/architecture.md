@@ -92,12 +92,13 @@ On start the server writes `server.json` (pid, address, version, mode, and a one
 
 ### Conversation details
 
-With `assistantDetails` (default false) or `sessionDetails` (default true) off, `transcript/details.ts` folds the rows the timeline would draw; the records, the reducer and the API are the same either way. Which of the two applies follows from the session's folder (`assistantOf`), so an assistant's routine runs count as its own.
+`assistantDetail` and `sessionDetail` are `replies`, `messages` (the default; also for a stored value the server does not know) or `everything`. Below `everything`, `transcript/details.ts` folds the rows the timeline would draw; the records, the reducer and the API are the same either way. Which of the two applies follows from the session's folder (`assistantOf`), so an assistant's routine runs count as its own.
 
 - **Turns** begin at a user message, after the end Codex records, and where a background task's end or another session's message wakes an agent that had replied; the earlier reply then stays.
-- **The reply** of a finished turn is its last run of text, even when tools follow it. While a turn runs, only text that nothing follows yet counts, since Claude does not mark its last message.
+- **With `messages`** every text of the agent and every plan stays, so a turn can have several folded rows. Each is about its own stretch: its time runs from the row before it (after a question, from its own first record: the user's time to answer is not work) to the row after it, and only the last can be at work or interrupted. Codex's time for the turn is on the turn's own "Worked for" row. Codex's and Antigravity's histories have no times, so there a row shows none except what the page saw live.
+- **With `replies`** one row holds the whole turn's work. **The reply** of a finished turn is its last run of text, even when tools follow it. While a turn runs, only text that nothing follows yet counts, since Claude does not mark its last message.
 - **Never folded:** user messages, errors, warnings, questions, the pending plan, a command's output, other sessions' messages.
-- **Steps** are tool calls. The time is Codex's own, else from the turn's first record to its last.
+- **Steps** are tool calls. A turn's time is Codex's own, else from the turn's first record to its last.
 - Opened, the folded rows follow the header as ordinary rows of the virtual list, so a turn of hundreds of steps draws only what is in view. What is open is kept by block, in the page only.
 
 ## Previews
@@ -169,7 +170,7 @@ Main endpoints:
 | `GET/PUT /api/settings`, `GET /api/settings/secrets` | Access from other devices, storage, signed-in devices (`signedIn`); the pairing code and password |
 | `POST /api/settings/signout-others` | End every pairing sign-in except the caller's (pairing mode only) |
 | `GET /api/about`, `GET /api/updates`, `POST /api/update` | Versions, paths, run mode, data, the last update (`update.json`), and each CLI's `--version` (asked once per binary until it changes); the latest GitHub release, asked on request and kept 10 minutes; install a release (`{to}`, [This computer](#this-computer)) |
-| `GET/PATCH /api/preferences` | The workbench's own settings: `{suggestions, preventSleep, preventLock, assistantDetails, sessionDetails}` (a PATCH changes only what it names), with how the computer holds each switch now |
+| `GET/PATCH /api/preferences` | The workbench's own settings: `{suggestions, preventSleep, preventLock, assistantDetail, sessionDetail}` (a PATCH changes only what it names), with how the computer holds each switch now |
 | `GET /api/terminal-audit` | Terminal opens and ends of the last 7 days ([Terminals](#terminals)) |
 | `GET/POST /api/routines`, `PUT/PATCH/DELETE /api/routines/{id}` | Routines: list (with `next` and `last`), create, replace, turn on or off (`{enabled}`), delete |
 | `GET /api/routines/{id}/runs`, `POST /api/routines/{id}/run` | A routine's recent runs with their output; run it now |

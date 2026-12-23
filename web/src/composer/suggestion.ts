@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
+import type { Detail } from "../transcript/details";
 
 // After a turn, the composer offers what the user would likely type next
 // (the server's telemetry "suggestion"; Claude Code makes it, Codex has none
@@ -27,10 +28,10 @@ export type Preferences = {
   suggestions: boolean;
   preventSleep?: boolean;
   preventLock?: boolean;
-  // Show the work behind each reply (thinking, tools), in the assistants'
+  // How much of the work behind each reply shows, in the assistants'
   // sessions and in the others.
-  assistantDetails?: boolean;
-  sessionDetails?: boolean;
+  assistantDetail?: Detail;
+  sessionDetail?: Detail;
   // Read only: the server's answer, never sent.
   awake?: { sleep: AwakeItem; lock: AwakeItem };
 };

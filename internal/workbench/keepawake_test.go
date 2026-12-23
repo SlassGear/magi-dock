@@ -143,22 +143,27 @@ func TestPreferencesKeepTheComputerAwake(t *testing.T) {
 		t.Fatalf("swap: %s", w.Body)
 	}
 	// Another preference changes alone.
-	if v.SessionDetails != true || v.AssistantDetails {
+	if v.SessionDetail != DetailMessages || v.AssistantDetail != DetailMessages {
 		t.Fatalf("details' defaults: %+v", v)
 	}
-	w = request(t, s, s.Host, "PATCH", "/api/preferences", `{"assistantDetails":true}`, nil)
-	if v := read(w.Body.String()); !v.AssistantDetails || !v.SessionDetails || !v.PreventSleep || !v.Suggestions {
+	w = request(t, s, s.Host, "PATCH", "/api/preferences", `{"assistantDetail":"replies"}`, nil)
+	if v := read(w.Body.String()); v.AssistantDetail != DetailReplies || v.SessionDetail != DetailMessages || !v.PreventSleep || !v.Suggestions {
 		t.Fatalf("assistant details: %s", w.Body)
 	}
-	w = request(t, s, s.Host, "PATCH", "/api/preferences", `{"sessionDetails":false}`, nil)
-	if v := read(w.Body.String()); !v.AssistantDetails || v.SessionDetails {
+	w = request(t, s, s.Host, "PATCH", "/api/preferences", `{"sessionDetail":"everything"}`, nil)
+	if v := read(w.Body.String()); v.AssistantDetail != DetailReplies || v.SessionDetail != DetailEverything {
 		t.Fatalf("session details: %s", w.Body)
 	}
-	// Saved before there were such preferences: the defaults.
-	if err := m.store.setting("preferences", map[string]bool{"suggestions": false, "preventSleep": true}); err != nil {
+	w = request(t, s, s.Host, "PATCH", "/api/preferences", `{"suggestions":false,"sessionDetail":"some"}`, nil)
+	if p := m.Preferences(); w.Code != 400 || !p.Suggestions || p.SessionDetail != DetailEverything {
+		t.Fatalf("unknown level: %d %+v", w.Code, p)
+	}
+	// Saved before there were levels, or by a version with others: the
+	// defaults.
+	if err := m.store.setting("preferences", map[string]any{"suggestions": false, "preventSleep": true, "assistantDetails": false, "sessionDetails": true, "sessionDetail": "other"}); err != nil {
 		t.Fatal(err)
 	}
-	if p := m.Preferences(); p.Suggestions || !p.SessionDetails || p.AssistantDetails {
+	if p := m.Preferences(); p.Suggestions || p.SessionDetail != DetailMessages || p.AssistantDetail != DetailMessages {
 		t.Fatalf("older settings: %+v", p)
 	}
 	m.Shutdown()
