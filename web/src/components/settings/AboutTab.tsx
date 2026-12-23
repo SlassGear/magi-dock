@@ -19,13 +19,8 @@ import {
   updateUnderWay,
 } from "../../lib/update";
 import { Button } from "../ui/button";
-import sg00Unit from "../../assets/sg-00-unit-64.png";
-
-const SLASSGEAR_UNITS = [
-  { id: "SG-01", name: "Rift Frame", href: "https://slassgear.com/#sg-01" },
-  { id: "SG-02", name: "Null Matte", href: "https://slassgear.com/#sg-02" },
-  { id: "SG-03", name: "Tape Deck", href: "https://slassgear.com/#sg-03" },
-] as const;
+import { UnitPlate } from "../../slassgear-vi";
+import { OTHER_UNITS, SeriesMark } from "../Logo";
 
 // Restrained industrial nameplate card for SG-00 Magi Dock (About tab).
 export function UnitNameplate({
@@ -38,16 +33,7 @@ export function UnitNameplate({
   return (
     <div className="about-nameplate">
       <div className="about-nameplate-main">
-        <div className="about-nameplate-art">
-          <span className="about-unit-tag">[SG-00]</span>
-          <img
-            src={sg00Unit}
-            width={128}
-            height={128}
-            alt="SG-00 Magi Dock unit"
-            className="about-unit-sprite"
-          />
-        </div>
+        <UnitPlate lang="en" />
         <div className="about-nameplate-info">
           <div className="about-nameplate-title">
             <strong>SG-00 Magi Dock</strong>
@@ -69,9 +55,14 @@ export function UnitNameplate({
           </a>
         </span>
         <span className="about-nameplate-series">
-          {SLASSGEAR_UNITS.map((u) => (
-            <a key={u.id} href={u.href} target="_blank" rel="noreferrer">
-              {u.id} {u.name}
+          {OTHER_UNITS.map((u) => (
+            <a
+              key={u.id}
+              href={`https://slassgear.com/#sg-${u.id}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <SeriesMark id={u.id} /> SG-{u.id} {u.name}
             </a>
           ))}
         </span>

@@ -2998,40 +2998,12 @@ textarea {
   overflow: hidden;
 }
 .about-nameplate-main {
-  display: flex;
-  gap: 16px;
-  padding: 14px;
-  align-items: center;
-}
-.about-nameplate-art {
-  position: relative;
-  flex-shrink: 0;
-  width: 144px;
-  height: 144px;
   display: grid;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--cart-glass);
-}
-.about-unit-tag {
-  position: absolute;
-  top: 5px;
-  left: 6px;
-  font: 10px/1 var(--mono);
-  letter-spacing: 0.6px;
-  color: var(--cart-amber);
-}
-.about-unit-sprite {
-  display: block;
-  width: 128px;
-  height: 128px;
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
+  gap: 12px;
+  padding: 14px;
 }
 .about-nameplate-info {
   min-width: 0;
-  flex: 1;
 }
 .about-nameplate-title {
   display: flex;
@@ -3075,7 +3047,7 @@ textarea {
 .about-nameplate-foot a {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   color: var(--muted-foreground);
   text-decoration: none;
 }
@@ -3086,12 +3058,6 @@ textarea {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 4px 10px;
-}
-@media (max-width: 560px) {
-  .about-nameplate-main {
-    flex-direction: column;
-    align-items: flex-start;
-  }
 }
 .about-list dt {
   color: var(--muted-foreground);
@@ -5088,40 +5054,16 @@ textarea {
   max-height: min(320px, 42vh);
 }
 
-/* Agent identity icons, SlassGear cartridge marks and live status icons. */
+/* Agent identity icons and live status icons. */
 :root {
   --agent-claude: oklch(0.66 0.15 40);
   --agent-codex: oklch(0.4 0.025 255);
   --agent-agy: oklch(0.58 0.19 268);
-  --cart-outline: #11141a;
-  --cart-shell: #2c3340;
-  --cart-bevel: #525d73;
-  --cart-glass: #14171d;
-  --cart-glint: #343d4d;
-  --cart-steel: #8693a8;
-  --cart-pin: #d4a13e;
-  --cart-amber: #f59e0b;
-  --cart-amber-dim: #4c3712;
-  --cart-claude: #f28c5c;
-  --cart-codex: #b5bfcb;
-  --cart-agy: #7da3ff;
 }
 .dark {
   --agent-claude: oklch(0.74 0.14 45);
   --agent-codex: oklch(0.8 0.02 255);
   --agent-agy: oklch(0.74 0.17 268);
-  --cart-outline: #0b0d11;
-  --cart-shell: #252a34;
-  --cart-bevel: #485266;
-  --cart-glass: #14171d;
-  --cart-glint: #343d4d;
-  --cart-steel: #7a869a;
-  --cart-pin: #d4a13e;
-  --cart-amber: #f59e0b;
-  --cart-amber-dim: #473310;
-  --cart-claude: #f28c5c;
-  --cart-codex: #b5bfcb;
-  --cart-agy: #7da3ff;
 }
 .agent-icon {
   display: block;
@@ -5195,15 +5137,6 @@ textarea {
     opacity: 0.3;
   }
 }
-@keyframes px-blink {
-  0% {
-    opacity: 1;
-  }
-  50%,
-  100% {
-    opacity: 0;
-  }
-}
 /* Text types out across the screen, then clears. */
 .px-type {
   transform-box: fill-box;
@@ -5229,273 +5162,6 @@ textarea {
     opacity: 0;
   }
 }
-/* The cartridge logo's agents hop, cursor blinks, and amber LEDs pulse on hover. */
-.logo .px-hop {
-  transform-box: fill-box;
-}
-.logo .px-cursor {
-  opacity: 0;
-}
-.brand:hover .logo .px-hop,
-.pair-card:not(.connecting-card):hover .logo .px-hop {
-  animation: px-hop 0.8s steps(1, end) infinite;
-}
-.brand:hover .logo .px-hop-2,
-.pair-card:not(.connecting-card):hover .logo .px-hop-2 {
-  animation-delay: -0.53s;
-}
-.brand:hover .logo .px-hop-3,
-.pair-card:not(.connecting-card):hover .logo .px-hop-3 {
-  animation-delay: -0.27s;
-}
-.brand:hover .logo .px-cursor,
-.pair-card:not(.connecting-card):hover .logo .px-cursor {
-  animation: px-blink 1s steps(1, end) infinite;
-}
-.brand:hover .logo .px-led-flash,
-.pair-card:not(.connecting-card):hover .logo .px-led-flash {
-  animation: px-led-flash 0.55s steps(1, end) 2;
-}
-.pair-card:not(.connecting-card):hover .logo .px-led-flash-2 {
-  animation-delay: 0.09s;
-}
-.pair-card:not(.connecting-card):hover .logo .px-led-flash-3 {
-  animation-delay: 0.18s;
-}
-@keyframes px-hop {
-  0% {
-    transform: translateY(0);
-  }
-  50%,
-  100% {
-    transform: translateY(-1px);
-  }
-}
-@keyframes px-led-flash {
-  0% {
-    opacity: 0.25;
-  }
-  40%,
-  100% {
-    opacity: 1;
-  }
-}
-/* Connecting (1.8s 3-beat stepped cycle):
-   0-25%  cartridge drops 4px -> 0px into the dark-steel slot;
-   25-50% three amber LEDs light 1 -> 2 -> 3 + power bar energizes;
-   50-100% three agents seat in turn, idle hop, and cursor blinks. */
-.logo-connecting .px-cart-body {
-  animation: px-cart-insert 1.8s steps(1, end) infinite;
-}
-.logo-connecting .px-dock-spark {
-  animation: px-dock-spark 1.8s steps(1, end) infinite;
-}
-.logo-connecting .px-led-1 {
-  animation: px-led-seq-1 1.8s steps(1, end) infinite;
-}
-.logo-connecting .px-led-2 {
-  animation: px-led-seq-2 1.8s steps(1, end) infinite;
-}
-.logo-connecting .px-led-3 {
-  animation: px-led-seq-3 1.8s steps(1, end) infinite;
-}
-.logo-connecting .px-power-bar {
-  animation: px-power-on 1.8s steps(1, end) infinite;
-}
-.logo-connecting .px-arrive-1 {
-  animation: px-arrive-1 1.8s steps(1, end) infinite;
-}
-.logo-connecting .px-arrive-2 {
-  animation: px-arrive-2 1.8s steps(1, end) infinite;
-}
-.logo-connecting .px-arrive-3 {
-  animation: px-arrive-3 1.8s steps(1, end) infinite;
-}
-.logo-connecting .px-cursor {
-  animation: px-conn-cursor 1.8s steps(1, end) infinite;
-}
-/* Error / disconnected state: cartridge rests half-ejected (-3px),
-   warning red LEDs blink slowly, power bar off, agents dimmed. */
-.logo-connecting.is-error .px-cart-body {
-  animation: none;
-  transform: translateY(-3px);
-}
-.logo-connecting.is-error .px-dock-spark,
-.logo-connecting.is-error .px-power-bar,
-.logo-connecting.is-error .px-cursor {
-  animation: none;
-  opacity: 0;
-}
-.logo-connecting.is-error .px-led {
-  animation: px-led-error 1.4s steps(1, end) infinite;
-}
-.logo-connecting.is-error .px-arrive {
-  animation: none;
-  opacity: 0.35;
-  transform: translateY(0);
-}
-@keyframes px-cart-insert {
-  0% {
-    transform: translateY(-4px);
-  }
-  6% {
-    transform: translateY(-3px);
-  }
-  12% {
-    transform: translateY(-2px);
-  }
-  18% {
-    transform: translateY(-1px);
-  }
-  24%,
-  100% {
-    transform: translateY(0);
-  }
-}
-@keyframes px-dock-spark {
-  0%,
-  23% {
-    opacity: 0;
-  }
-  24%,
-  48% {
-    opacity: 1;
-  }
-  49%,
-  100% {
-    opacity: 0.45;
-  }
-}
-@keyframes px-led-seq-1 {
-  0%,
-  24% {
-    opacity: 0;
-  }
-  25%,
-  100% {
-    opacity: 1;
-  }
-}
-@keyframes px-led-seq-2 {
-  0%,
-  32% {
-    opacity: 0;
-  }
-  33%,
-  100% {
-    opacity: 1;
-  }
-}
-@keyframes px-led-seq-3 {
-  0%,
-  40% {
-    opacity: 0;
-  }
-  41%,
-  100% {
-    opacity: 1;
-  }
-}
-@keyframes px-power-on {
-  0%,
-  41% {
-    opacity: 0;
-  }
-  42%,
-  100% {
-    opacity: 1;
-  }
-}
-@keyframes px-arrive-1 {
-  0%,
-  49% {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  50%,
-  75% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  76%,
-  82% {
-    opacity: 1;
-    transform: translateY(-1px);
-  }
-  83%,
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-@keyframes px-arrive-2 {
-  0%,
-  57% {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  58%,
-  81% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  82%,
-  88% {
-    opacity: 1;
-    transform: translateY(-1px);
-  }
-  89%,
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-@keyframes px-arrive-3 {
-  0%,
-  65% {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  66%,
-  87% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  88%,
-  94% {
-    opacity: 1;
-    transform: translateY(-1px);
-  }
-  95%,
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-@keyframes px-conn-cursor {
-  0%,
-  65%,
-  82%,
-  91% {
-    opacity: 0;
-  }
-  66%,
-  81%,
-  92%,
-  100% {
-    opacity: 1;
-  }
-}
-@keyframes px-led-error {
-  0%,
-  55% {
-    opacity: 1;
-  }
-  56%,
-  100% {
-    opacity: 0.15;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   /* Held on a frame that still says what it means. */
   .px-chase,
@@ -5505,37 +5171,8 @@ textarea {
   }
   .px-type,
   .px-scan,
-  .px-swing,
-  .logo .px-hop,
-  .logo .px-arrive,
-  .logo .px-cursor,
-  .logo .px-led-flash,
-  .logo-connecting .px-cart-body,
-  .logo-connecting .px-dock-spark,
-  .logo-connecting .px-led,
-  .logo-connecting .px-power-bar {
+  .px-swing {
     animation: none !important;
-  }
-  .logo-connecting .px-cart-body {
-    transform: translateY(0);
-  }
-  .logo-connecting .px-led,
-  .logo-connecting .px-power-bar,
-  .logo-connecting .px-arrive {
-    opacity: 1;
-  }
-  .logo-connecting .px-dock-spark {
-    opacity: 0.45;
-  }
-  .logo-connecting.is-error .px-cart-body {
-    transform: translateY(-3px);
-  }
-  .logo-connecting.is-error .px-power-bar,
-  .logo-connecting.is-error .px-dock-spark {
-    opacity: 0;
-  }
-  .logo-connecting.is-error .px-arrive {
-    opacity: 0.35;
   }
 }
 .conversation-title .agent-icon,

@@ -1629,7 +1629,7 @@ export default function App() {
       <main className="pair-screen">
         <div className="pair-card">
           <div className="brand-mark">
-            <LogoMark scale={3} />
+            <LogoMark />
           </div>
           <p className="eyebrow">SG-00 · SLASSGEAR</p>
           <h1>
