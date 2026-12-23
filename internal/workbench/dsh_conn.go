@@ -62,7 +62,8 @@ type dshSide struct {
 	// The manager's request that ends with the running answer.
 	waiting any
 	// dsh ended its stream: followed again with the next question.
-	lost bool
+	// unseen: the answer it was lost in has not ended, as far as is known.
+	lost, unseen bool
 }
 
 type dshCall struct {
@@ -363,13 +364,18 @@ func (c *dshConn) sideFollowed(side string, item map[string]any) []map[string]an
 		obj(msg["params"])["sessionId"] = side
 	}
 	switch str(e["type"]) {
+	case "turn/start":
+		s.unseen = false
 	case "tool/call":
 		out = append(out, c.toolCalled(obj(e["data"]))...)
 	case "tool/result":
 		c.toolDone(obj(e["data"]))
 	case "turn/end":
 		clear(s.view.streamed)
-		if id := s.waiting; id != nil {
+		if s.unseen {
+			// Of the answer before.
+			s.unseen = false
+		} else if id := s.waiting; id != nil {
 			s.waiting = nil
 			out = append(out, map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{}})
 		}
@@ -455,6 +461,9 @@ func (c *dshConn) frame(v map[string]any) []map[string]any {
 			waiting := s.waiting
 			s.waiting, s.lost = nil, true
 			if waiting != nil {
+				// Nobody would see the rest of the answer.
+				s.unseen = true
+				_ = c.call("session/cancel", map[string]any{"request": map[string]any{"sessionId": strings.TrimPrefix(id, "side:")}}, func(any, map[string]any) []map[string]any { return nil })
 				return c.answer(waiting, nil)(nil, map[string]any{"message": "dsh ended the answer"})
 			}
 		}
@@ -480,7 +489,6 @@ func (c *dshConn) frame(v map[string]any) []map[string]any {
 		for _, raw := range asList(item["changes"]) {
 			values[str(obj(raw)["key"])] = obj(raw)["val"]
 		}
-		c.moved(values["workingDirectory"], values["workingDirectoryHost"])
 		return dshState(values)
 	case id == "session":
 		return c.followed(item)
@@ -539,7 +547,7 @@ func (c *dshConn) followed(item map[string]any) []map[string]any {
 		id := c.init
 		c.init = nil
 		values := obj(obj(item["projections"])["values"])
-		c.moved(values["workingDirectory"], values["workingDirectoryHost"])
+		c.dir, c.host = str(values["workingDirectory"]), str(obj(values["workingDirectoryHost"])["id"])
 		out := []map[string]any{{"jsonrpc": "2.0", "id": id, "result": map[string]any{"sessionId": c.session, "values": values}}}
 		state := dshState(values)
 		for _, s := range state {
@@ -597,8 +605,7 @@ func (c *dshConn) happened(e map[string]any) []map[string]any {
 	var before, after []map[string]any
 	switch str(e["type"]) {
 	case "workspace-root/change":
-		c.dir, c.host = "", ""
-		c.moved(d["cwd"], d["host"])
+		c.dir, c.host = str(d["cwd"]), str(obj(d["host"])["id"])
 	case "turn/start":
 		c.usage = nil
 		before = append(before, map[string]any{"method": "dsh/turn", "params": map[string]any{"state": "started"}})
@@ -634,16 +641,6 @@ func (c *dshConn) happened(e map[string]any) []map[string]any {
 		}
 	}
 	return append(append(before, dshLive(c.view.show(e))...), after...)
-}
-
-// moved takes in where the session works.
-func (c *dshConn) moved(dir, host any) {
-	if dir != nil {
-		c.dir = str(dir)
-	}
-	if host != nil {
-		c.host = str(obj(host)["id"])
-	}
 }
 
 // toolCalled remembers a call's arguments and lets an approval waiting for

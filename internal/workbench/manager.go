@@ -71,8 +71,15 @@ type runtime struct {
 	agySteers  map[string]agySteer // dsh's too
 	// dsh reports a turn of its own running (dsh_engine.go).
 	dshTurn bool
-	// dsh: the message the running turn was asked with.
-	dshPrompt string
+	// dsh: the message the running turn was asked with, whether the last
+	// turn was stopped or failed, and a goal the user set that dsh has not
+	// started on.
+	dshPrompt           string
+	dshStopped, dshGoal bool
+	// How often settings were chosen: the latest choice holds.
+	optionsAsked int
+	// A queued message is on its way to the engine.
+	dispatching bool
 	// dsh: the side chats opened in this engine, whose records are deleted
 	// after it exits.
 	dshSides []string
@@ -1271,7 +1278,7 @@ func (m *Manager) ReplyWithNotes(id, key, decision, message string, answers, ann
 	// they repeat (docs/architecture.md#standing-approvals).
 	if req, _ := v.(map[string]any); req != nil && (decision == "allow" || decision == "allowAlways") {
 		if d := loggedRequest(r.session.Agent, req); d.kind == "tool" {
-			m.store.logApproval(ApprovalLog{Session: r.session.ID, Agent: r.session.Agent, Kind: "tool", Tool: d.tool, Detail: requestSummary(d), Cwd: r.session.Cwd})
+			m.store.logApproval(ApprovalLog{Session: r.session.ID, Agent: r.session.Agent, Kind: "tool", Tool: d.tool, Detail: requestSummary(d), Cwd: d.folder(r.session.Cwd)})
 		}
 	}
 	return nil

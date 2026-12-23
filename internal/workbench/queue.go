@@ -134,13 +134,16 @@ func (m *Manager) turnEnded(r *runtime, failed bool) {
 
 func (m *Manager) dispatchQueued(r *runtime) {
 	next := r.queue[0]
+	r.dispatching = true
 	r.queue = r.queue[1:]
 	m.emitQueue(r)
 	id := r.session.ID
 	go func() {
-		if err := m.send(id, next.Text, next.Images, next.Routine); err != nil {
-			m.mu.Lock()
-			defer m.mu.Unlock()
+		err := m.send(id, next.Text, next.Images, next.Routine)
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		r.dispatching = false
+		if err != nil {
 			if rt := m.find(id); rt != nil {
 				rt.queue = append([]queued{next}, rt.queue...)
 				rt.queuePaused = true

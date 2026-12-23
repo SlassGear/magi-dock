@@ -592,6 +592,7 @@ func TestDshRequestsForRules(t *testing.T) {
 	}
 	for name, req := range map[string]approvalRequest{
 		"outside":  ask("edit", map[string]any{"file_path": "/work/other/a.txt"}),
+		"a host":   ask("edit", map[string]any{"file_path": "/work/app/a.txt", "host": "far"}),
 		"a patch":  ask("apply_patch", map[string]any{"patch": "*** Update File: /work/other/a.txt"}),
 		"no path":  ask("edit", map[string]any{}),
 		"its .dsh": ask("edit", map[string]any{"file_path": "/work/app/.dsh/web.yml"}),
@@ -685,8 +686,7 @@ func TestDshSettingsGivenBack(t *testing.T) {
 	}
 	_ = m.store.setting("options:dsh:s1", Options{Model: "p/x", Effort: "low", Permissions: "danger-full-access", Mode: "plan"})
 	cleared := func() (Options, error) {
-		o, _, err := m.dshCleared("dsh:s1", Options{})
-		return o, err
+		return m.dshCleared("dsh:s1", m.options("dsh:s1"), Options{})
 	}
 	if got, err := cleared(); err != nil || got != (Options{Model: "p/m", Effort: "high", Permissions: "read-only", Mode: "default"}) {
 		t.Errorf("%+v %v", got, err)
@@ -709,7 +709,7 @@ func TestDshOwnDefaults(t *testing.T) {
 	own := metadata{Defaults: Options{Model: "p/m", Effort: "low", Permissions: "read-only"}, Models: []any{map[string]any{"id": "p/m", "defaultReasoningEffort": "high"}}}
 	m.probeMeta = func(string, string, bool) metadata { return own }
 	_ = m.store.setting("options:dsh:s1", Options{Model: "p/x"})
-	if got, _, err := m.dshCleared("dsh:s1", Options{}); err != nil || got != (Options{Model: "p/m", Effort: "low"}) {
+	if got, err := m.dshCleared("dsh:s1", m.options("dsh:s1"), Options{}); err != nil || got != (Options{Model: "p/m", Effort: "low"}) {
 		t.Errorf("%+v %v", got, err)
 	}
 
@@ -717,7 +717,7 @@ func TestDshOwnDefaults(t *testing.T) {
 	m.probeMeta = func(string, string, bool) metadata { return metadata{Error: "no answer"} }
 	set := Options{Permissions: "danger-full-access"}
 	_ = m.store.setting("options:dsh:s1", set)
-	if _, _, err := m.dshCleared("dsh:s1", Options{}); err == nil || m.options("dsh:s1") != set {
+	if _, err := m.dshCleared("dsh:s1", set, Options{}); err == nil || m.options("dsh:s1") != set {
 		t.Errorf("unknown defaults: %v", err)
 	}
 }
@@ -743,6 +743,84 @@ func TestDshLateRefusedSteer(t *testing.T) {
 	m.dshReceive(r, map[string]any{"id": "turn:next", "error": map[string]any{"message": "no"}})
 	if r.turn {
 		t.Error("the turn dsh refused goes on")
+	}
+}
+
+// After a turn the user stopped, the refused message waits for the user.
+func TestDshRefusedSteerAfterStop(t *testing.T) {
+	m, r, _ := dshTestManager(t)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r.turn, r.dshTurn = true, true
+	r.agySteers = map[string]agySteer{"turn:late": {item: queued{ID: "q", Text: "and this"}, shown: "and this"}}
+	m.dshTurnEnded(r, map[string]any{"reason": "aborted"})
+	m.dshReceive(r, map[string]any{"id": "turn:late", "error": map[string]any{"message": "too late"}})
+	if len(r.queue) != 1 || !r.queuePaused {
+		t.Errorf("queue %+v, paused %v", r.queue, r.queuePaused)
+	}
+}
+
+// A choice made while an earlier one still waits for dsh's defaults holds.
+func TestDshLaterChoiceHolds(t *testing.T) {
+	m, r, _ := dshTestManager(t)
+	r.proc, r.ready = nil, false
+	asked, answer := make(chan bool), make(chan bool)
+	m.probeMeta = func(string, string, bool) metadata {
+		asked <- true
+		<-answer
+		return metadata{Defaults: Options{Permissions: "workspace-write"}}
+	}
+	_ = m.store.setting("options:dsh:s1", Options{Permissions: "danger-full-access"})
+	first := make(chan error)
+	go func() { first <- m.SetOptions("dsh:s1", Options{}) }()
+	<-asked
+	if err := m.SetOptions("dsh:s1", Options{Permissions: "read-only"}); err != nil {
+		t.Fatal(err)
+	}
+	close(answer)
+	if err := <-first; err != nil {
+		t.Fatal(err)
+	}
+	if got := m.options("dsh:s1").Permissions; got != "read-only" {
+		t.Errorf("permissions %q", got)
+	}
+}
+
+// A side chat whose stream dsh ended goes on with the next question, which
+// the end of the lost answer does not settle.
+func TestDshSideStreamLost(t *testing.T) {
+	var told []map[string]any
+	c := newDshConn(func(v map[string]any) { told = append(told, v) })
+	p := &dshInputs{}
+	c.proc = p
+	c.sides["side"] = &dshSide{view: newDshTranscript("side")}
+	ask := func(id string) {
+		if err := c.Input(dshRequest(id, "side/prompt", map[string]any{"sessionId": "side", "prompt": []any{}})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	event := func(kind string) {
+		c.receive(map[string]any{"id": "side:side", "item": map[string]any{"type": "event", "event": map[string]any{"type": kind, "data": map[string]any{}}}})
+	}
+	ask("a")
+	event("turn/start")
+	c.receive(map[string]any{"id": "side:side", "end": true})
+	if len(told) != 1 || told[0]["id"] != "a" || told[0]["error"] == nil {
+		t.Fatalf("told %v", told)
+	}
+	told = nil
+	ask("b")
+	if last := p.sent[len(p.sent)-2]; last["open"] != "session/follow" {
+		t.Errorf("not followed again: %v", last)
+	}
+	event("turn/end")
+	if len(told) != 0 {
+		t.Errorf("settled by the lost answer's end: %v", told)
+	}
+	event("turn/start")
+	event("turn/end")
+	if len(told) != 1 || told[0]["id"] != "b" || told[0]["error"] != nil {
+		t.Errorf("told %v", told)
 	}
 }
 

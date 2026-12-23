@@ -106,16 +106,27 @@ func (m *Manager) setOptions(id string, o Options, pursue bool) error {
 	if err := m.Attach(id); err != nil {
 		return err
 	}
-	o, was, err := m.dshCleared(id, o)
+	m.mu.Lock()
+	r := m.find(id)
+	r.optionsAsked++
+	asked, was := r.optionsAsked, m.options(r.session.ID)
+	m.mu.Unlock()
+	kept := o.Mode == was.Mode
+	o, err := m.dshCleared(id, was, o)
 	if err != nil {
 		return err
 	}
 	m.mu.Lock()
-	r := m.find(id)
-	if was != nil && m.options(r.session.ID) != *was {
-		// Chosen again while dsh's defaults were read: the later choice holds.
+	r = m.find(id)
+	if r.optionsAsked != asked {
+		// Chosen again while dsh's defaults were read: the page sends all
+		// settings each time, so the later choice has this one too.
 		m.mu.Unlock()
 		return nil
+	}
+	if now := m.options(r.session.ID); kept && now.Mode != was.Mode {
+		// dsh left plan mode meanwhile.
+		o.Mode = now.Mode
 	}
 	if r.session.ReadOnly || m.catalog.Busy(r.session) && r.proc == nil {
 		m.mu.Unlock()

@@ -98,9 +98,9 @@ func (m *Manager) dshReceive(r *runtime, v map[string]any) {
 			// a subagent reports.
 			if !r.turn {
 				m.beginTurn(r)
-				r.selfTurn = true
+				r.selfTurn = !r.dshGoal
 			}
-			r.dshTurn = true
+			r.dshTurn, r.dshGoal = true, false
 			return
 		}
 		m.dshTurnEnded(r, p)
@@ -258,10 +258,13 @@ func (m *Manager) dshAnswered(r *runtime, id string, v map[string]any) {
 			m.unsteeredTag(r, steer.item.Routine)
 			m.emit(r.session.ID, "retract", map[string]any{"text": steer.shown})
 			r.queue = append([]queued{steer.item}, r.queue...)
-			if !r.turn {
-				// Its turn is over, and may have been stopped: the user
-				// decides whether the message starts another.
+			switch {
+			case r.turn || r.queuePaused || r.dispatching:
+				// It goes out after the turn, or when the queue goes on.
+			case r.dshStopped || r.configuring || len(r.pending) > 0:
 				r.queuePaused = true
+			default:
+				defer m.dispatchQueued(r)
 			}
 			m.emitQueue(r)
 			m.emit(r.session.ID, "error", map[string]any{"message": "dsh did not take the message sent during its turn (" + failure + "); it waits in the queue."})
@@ -284,6 +287,10 @@ func (m *Manager) dshOpened(r *runtime, res map[string]any) {
 		return
 	}
 	created := r.session.NativeID == ""
+	if goal, ok := obj(res["values"])["goal"]; ok {
+		m.setGoal(r, dshGoal(goal))
+	}
+	r.dshGoal, r.dshStopped = false, false
 	r.effective = dshOptions(Options{Mode: "default"}, obj(res["values"]))
 	r.applied = Options{}
 	r.dshTurn, r.agySteers = false, nil
@@ -319,6 +326,7 @@ func (m *Manager) dshTurnEnded(r *runtime, p map[string]any) {
 	// A message sent into the turn as it ended may still be refused, and is
 	// kept until dsh answers.
 	reason := str(p["reason"])
+	r.dshStopped = reason != "completed" || r.interrupted
 	if u := obj(p["usage"]); len(u) > 0 {
 		r.usage = map[string]any{
 			"input_tokens":                u["inputTokens"],
@@ -406,19 +414,18 @@ func (m *Manager) dshSyncOptions(id string) {
 	}
 }
 
-// dshCleared replaces settings given back to dsh ("Default") by dsh's own
-// defaults, and returns the settings they replace, as reading the defaults
-// can take a while. dsh keeps what a session was set to, so leaving the
-// setting empty would leave, say, full access on. Other agents' settings
-// stay as they are.
-func (m *Manager) dshCleared(id string, o Options) (Options, *Options, error) {
+// dshCleared replaces settings given back to dsh ("Default"; old are those
+// before) by dsh's own defaults. dsh keeps what a session was set to, so
+// leaving the setting empty would leave, say, full access on. Other agents'
+// settings stay as they are. Reading the defaults can take a while.
+func (m *Manager) dshCleared(id string, old, o Options) (Options, error) {
 	m.mu.Lock()
 	r := m.find(id)
 	if r == nil || r.session.Agent != "dsh" {
 		m.mu.Unlock()
-		return o, nil, nil
+		return o, nil
 	}
-	old, model, cwd := m.options(r.session.ID), r.effective.Model, r.session.Cwd
+	model, cwd := r.effective.Model, r.session.Cwd
 	m.mu.Unlock()
 	gone := func(was, is string) bool { return was != "" && is == "" }
 	if gone(old.Mode, o.Mode) {
@@ -426,12 +433,12 @@ func (m *Manager) dshCleared(id string, o Options) (Options, *Options, error) {
 	}
 	noModel, noEffort, noPermissions := gone(old.Model, o.Model), gone(old.Effort, o.Effort), gone(old.Permissions, o.Permissions)
 	if !noModel && !noEffort && !noPermissions {
-		return o, &old, nil
+		return o, nil
 	}
 	meta := m.Metadata("dsh", cwd)
 	own := meta.Defaults
 	if noModel && own.Model == "" || noPermissions && own.Permissions == "" {
-		return o, nil, errors.New("dsh did not say what its defaults are, so the setting stays; try again")
+		return o, errors.New("dsh did not say what its defaults are, so the setting stays; try again")
 	}
 	if noPermissions {
 		o.Permissions = own.Permissions
@@ -452,7 +459,7 @@ func (m *Manager) dshCleared(id string, o Options) (Options, *Options, error) {
 			}
 		}
 	}
-	return o, &old, nil
+	return o, nil
 }
 
 // dshApplyOptions gives the engine the chosen settings it does not have.
@@ -505,36 +512,42 @@ func dshGoalControl(args string) bool {
 	return strings.HasPrefix(strings.ToLower(args), "edit ")
 }
 
-// dshReplaceGoal sets a goal over the unfinished one, which dsh does not do
-// by itself. Both are commands dsh runs at once, also during a turn; when it
-// refuses the new goal, the old one is set again.
-func (m *Manager) dshReplaceGoal(id, old, line string) error {
+// dshSetGoal sets a goal. Over an unfinished one, which dsh does not replace
+// by itself (the page asked), and during a turn, it is a command dsh runs at
+// once; else it is sent like a message.
+func (m *Manager) dshSetGoal(id, line string) (sent bool, err error) {
+	// The engine knows of a goal changed in dsh itself.
 	if _, err := m.readyEngine(id); err != nil {
-		return err
+		return false, err
 	}
 	m.mu.Lock()
 	r := m.find(id)
-	m.mu.Unlock()
 	if r == nil {
-		return errors.New("session not found")
+		m.mu.Unlock()
+		return false, errors.New("session not found")
+	}
+	unfinished, working := r.goal != nil && r.goal.Status != "complete", r.turn
+	m.mu.Unlock()
+	if !unfinished && !working {
+		return true, m.Send(id, line)
 	}
 	// The goal's first turn starts with what is chosen on the page.
 	r.syncMu.Lock()
-	err := m.dshApplyOptions(id)
+	err = m.dshApplyOptions(id)
 	r.syncMu.Unlock()
 	if err != nil {
-		return err
+		return false, err
 	}
-	if err := m.dshCommand(id, "/goal clear"); err != nil {
-		return err
+	if unfinished {
+		if err := m.dshCommand(id, "/goal clear"); err != nil {
+			return false, err
+		}
 	}
 	m.mu.Lock()
+	r.dshGoal = !r.turn
 	m.emit(r.session.ID, "user", userShown(line, nil, nil))
 	m.mu.Unlock()
-	if err := m.dshCommand(id, line); err != nil {
-		return errors.Join(err, m.dshCommand(id, "/goal "+old))
-	}
-	return nil
+	return false, m.dshCommand(id, line)
 }
 
 // dshCommand runs a "/" line without a turn of the session's.

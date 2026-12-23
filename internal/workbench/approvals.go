@@ -184,6 +184,18 @@ type approvalRequest struct {
 	byHand bool
 }
 
+// folder is where the request acts, "" when that cannot be told; session is
+// the session's folder, for requests that name none.
+func (r approvalRequest) folder(session string) string {
+	switch {
+	case r.byHand:
+		return ""
+	case r.cwd != "":
+		return r.cwd
+	}
+	return session
+}
+
 type forwardQuestion struct {
 	ID, Text string
 	Options  []string
@@ -251,6 +263,13 @@ func describeRequest(agent string, v map[string]any) approvalRequest {
 	return approvalRequest{kind: "other"}
 }
 
+// The arguments of dsh's command and file tools.
+var dshToolArgs = map[string]bool{
+	"command": true, "workdir": true, "run_in_background": true, "timeoutMs": true,
+	"file_path": true, "content": true, "old_string": true, "new_string": true, "replace_all": true, "offset": true, "limit": true,
+	"description": true, "justification": true, "sandbox_permissions": true,
+}
+
 // describeDshRequest reads a request of dsh's: a command, or a file outside
 // what the session may change. The model can move a dsh session to another
 // folder or computer, so a rule holds only where dsh said where it works.
@@ -278,12 +297,20 @@ func describeDshRequest(v map[string]any) approvalRequest {
 				r.cwd = filepath.Join(r.cwd, *place)
 			}
 		case "Grep", "Glob":
-			r.path = str(in["path"])
+			// The pattern can reach outside the folder.
+			r.path, r.byHand = str(in["path"]), true
 		default:
 			if r.path = str(in["file_path"]); r.path == "" {
 				// A patch names its files in its text: no rule can tell
 				// where it writes, as with Codex's file changes.
 				r.tool, r.byHand = str(tc["title"]), true
+			}
+		}
+		// An argument not known here can change what the call does: a
+		// plugin of dsh's adds the computer to run it on.
+		for k := range in {
+			if !dshToolArgs[k] {
+				r.byHand = true
 			}
 		}
 		// dsh follows a link before "..", and "~" is a name to it.
@@ -1023,7 +1050,8 @@ func (m *Manager) SuggestApprovalRules() ([]ApprovalRule, error) {
 	count := map[k]int{}
 	for _, e := range log {
 		// No rule matches an agy request yet: its approvals are only kept.
-		if e.Rule == "" && e.Kind == "tool" && e.Agent != "agy" {
+		// Without a folder it is not known where a request acted.
+		if e.Rule == "" && e.Kind == "tool" && e.Agent != "agy" && e.Cwd != "" {
 			count[k{e.Tool, e.Detail, e.Cwd}]++
 		}
 	}

@@ -367,12 +367,11 @@ func (m *Manager) RunCommand(id, name, args string) (CommandResult, error) {
 			return res, m.dshCommand(id, line)
 		}
 		if cmd.Name == "goal" {
-			// The page asked whether to replace it.
-			if old := m.keptGoal(id); old != nil && old.Status != "complete" {
-				return res, m.dshReplaceGoal(id, old.Objective, line)
-			}
+			sent, err := m.dshSetGoal(id, line)
+			res.Sent = sent
+			return res, err
 		}
-		if cmd.Name == "goal" || cmd.Name == "compact" {
+		if cmd.Name == "compact" {
 			res.Sent = true
 			return res, m.Send(id, line)
 		}
