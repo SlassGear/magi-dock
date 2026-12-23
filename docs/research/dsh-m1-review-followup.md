@@ -8,22 +8,22 @@
 
 > 状态：这是建议在 M2.4 落地的 **单一 capability manifest 示例**，不是声称当前代码已有此表。表里的 id 可作为后端 helper 和前端入口查询的同一个键；未知 capability 默认拒绝，不再由各入口自行判断 `agent === "dsh"`。
 
-| capability id | M1 决策 | 后端应如何判定 | 前端入口 | 后续里程碑 |
-|---|---|---|---|---|
-| `session.new` | 允许（仅实验开关开启） | `validAgent("dsh")` | New session 的 DSH radio | 已实现 |
-| `prompt.text` | 允许 | `send` 的 DSH 分支只编码 text block | 输入框发送 | 已实现 |
-| `turn.cancel` | 允许（M1 实现，M2 加强竞态测试） | `Interrupt` 发 `session/cancel` | Stop 按钮 | M2.5 补强 |
-| `config.model_effort` | 允许 | `dshApplyOptions` 只接受 Model/Effort | Model / Effort 下拉 | 已实现；竞态问题见 M1-REV-05 |
-| `stream.text_thought_usage` | 允许 | `session/update` 且 sessionId 属于当前会话 | transcript / context 用量 | 已实现 |
-| `history.live_cache` | 仅当前 Magi Dock 进程的事件缓存 | `dshHistory` 读 `store.Events` | 刷新/重开当前进程页面 | M3.1 替换为自有持久历史 |
-| `history.after_restart` | 拒绝 | `Attach` 不从事件缓存伪造 native 会话 | 重启后不显示 DSH 行 | M3.2/M3.3 |
-| `tool.updates` | 拒绝 | DSH 专属处理：丢弃或返回明确 unsupported；**不得** emit 给 agy adapter | 不显示 Antigravity 工具行；M2 改为专用展示 | M2.1/M2.2 |
-| `permission.request` | 拒绝（M1 协议错误防挂起） | `-32601`，请求归属/取消进 M2 测试 | 不出审批卡 | M2.3 |
-| `attachment.image` | 拒绝 | `send` 返回可读错误 | 隐藏附件入口（至少隐藏图片） | M2.4 |
-| `attachment.files` | 不在 M1 范围 | 未完成能力评审前拒绝 | 隐藏附件入口 | M2.4 评估 |
-| `side_chat` | 拒绝 | 后端明确拒绝，不能落入 Codex `thread/fork` | 隐藏 New side chat | M2.4 |
-| `fork` / `plan` / `goal` / `commands` / `warm_start` | 拒绝 | 统一 capability 检查，不能只靠 UI | 隐藏或禁用按钮 | M2.4 |
-| `assistants` / `routines` / `quotas` | 拒绝 | 继续只使用 `AGENT_IDS` 三 Agent 列表 | 不出现 DSH | 已裁剪；M4.2 审计 |
+| capability id | 中文功能说明 | M1 决策 | 后端应如何判定 | 前端入口 | 目标 / 归档 |
+|---|---|---|---|---|---|
+| `session.new` | 新建一个由 Magi Dock 托管的 DSH 对话 | 允许（仅实验开关开启） | `validAgent("dsh")` | New session 的 DSH radio | 已实现（M1） |
+| `prompt.text` | 向当前会话发送纯文本用户消息并完成一个回合 | 允许 | `send` 的 DSH 分支只编码 text block | 输入框发送 | 已实现（M1） |
+| `turn.cancel` | 取消正在运行的 DSH 回合 | 允许（M1 实现，M2 加强竞态测试） | `Interrupt` 发 `session/cancel` | Stop 按钮 | M1 已实现；M2.5 补强 |
+| `config.model_effort` | 选择或切换模型与推理强度并应用到 DSH 会话 | 允许 | `dshApplyOptions` 只接受 Model/Effort | Model / Effort 下拉 | M1 已实现；竞态见 M2.7 / M1-REV-05 |
+| `stream.text_thought_usage` | 实时展示助手文本、思考摘要并更新上下文用量 | 允许 | `session/update` 且 sessionId 属于当前会话 | transcript / context 用量 | 已实现（M1） |
+| `history.live_cache` | 当前 Magi Dock 进程存活期间，刷新或重开页面还原本会话事件 | 仅当前进程的事件缓存 | `dshHistory` 读 `store.Events` | 刷新/重开当前进程页面 | M1 临时能力；M3.1 替换为自有持久历史 |
+| `history.after_restart` | Magi Dock 重启后重新发现托管 DSH 会话并恢复历史 | 拒绝 | `Attach` 不从事件缓存伪造 native 会话 | 重启后不显示 DSH 行 | M3.2/M3.3 |
+| `tool.updates` | 展示 DSH 工具调用的名称、状态、输入与输出 | 拒绝 | DSH 专属处理：丢弃或明确 unsupported；**不得** emit 给 agy adapter | 不显示 Antigravity 工具行；M2 改为专用展示 | M2.1/M2.2 |
+| `permission.request` | DSH 请求工具审批时向用户展示并回传允许或拒绝结果 | 拒绝（M1 协议错误防挂起） | `-32601`；请求归属、取消进 M2 测试 | 不出审批卡 | M2.3 |
+| `attachment.image` | 把图片附件随用户消息发送给 DSH | 拒绝 | `send` 返回可读错误 | 隐藏图片附件入口 | M2.4 |
+| `attachment.files` | 把文件引用或上传的文件作为消息上下文交给 DSH | 不在 M1 范围 | 完成能力评审前拒绝 | 隐藏附件入口 | M2.4 评估 |
+| `side_chat` | 从 DSH 主会话派生侧聊提问而不打断主回合 | 拒绝 | 后端明确拒绝，不能落入 Codex `thread/fork` | 隐藏 New side chat | M2.4 |
+| `fork` / `plan` / `goal` / `commands` / `warm_start` | 会话分叉、计划/目标模式、DSH 命令菜单与预热启动等扩展交互 | 拒绝 | 统一 capability 检查，不能只靠 UI | 隐藏或禁用按钮 | M2.4 |
+| `assistants` / `routines` / `quotas` | 将 DSH 用作助手、定时任务执行者或额度统计对象 | 拒绝 | 继续只使用 `AGENT_IDS` 三 Agent 列表 | 不出现 DSH | 已裁剪；M4.2 审计 |
 
 示例用法（目标设计）：
 
@@ -32,6 +32,8 @@ if !dshCapability(agent, CapSideChat) { return errUnsupportedCapability }
 ```
 
 前端的 `dshAllowed(id)` 查询同一份由后端能力接口返回的 manifest，避免出现“按钮能点、后端才报错”。实际函数签名可在 M2.4 按现有代码结构调整，但表应是唯一事实来源。
+
+**归档**：按最后一列拆分归档到研究分支 `research/dsh-integration-feasibility` 的 `docs/research/dsh-integration-development-plan.md`：M1 已实现项放入 M1 capability archive，M2 交互闭环项放入 M2 capability archive，历史项放入 M3，助手/定时任务/额度审计放入 M4。开发分支另见 [M2 启动交接](m2-start-handoff.md)。
 
 ## 2. 逐条处置
 
