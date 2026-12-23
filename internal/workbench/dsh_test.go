@@ -484,6 +484,44 @@ func TestDshPermissionRequestDoesNotHangM1(t *testing.T) {
 	}
 }
 
+func TestDshModelCatalogSurvivesIncompleteRefresh(t *testing.T) {
+	t.Setenv("MAGI_DOCK_EXPERIMENTAL_DSH", "1")
+	m, _ := fixture(t)
+	cwd := t.TempDir()
+	official := map[string]any{"id": `["deepseek-official","deepseek-v4-flash"]`, "displayName": "deepseek-v4-flash", "isDefault": true}
+	account := map[string]any{"id": `["deepseek-account","deepseek-flash"]`, "displayName": "DeepSeek-V4.1-Flash", "isDefault": false}
+	calls := 0
+	m.probeMeta = func(agent, cwd string, usageOnly bool) metadata {
+		calls++
+		now := time.Now()
+		v := metadata{Defaults: Options{Model: str(official["id"]), Effort: "high"}, Updated: now.UTC().Format(time.RFC3339), at: now}
+		if calls == 1 {
+			v.Models = []any{official, account}
+		} else {
+			// While another DSH process is alive, session/new can temporarily
+			// report only the official route. That must not erase the account
+			// model's label or make the saved selection an unknown raw id.
+			v.Models = []any{official}
+		}
+		return v
+	}
+	key := m.metadataKey("dsh", cwd, false)
+	if first := m.refreshCapabilities(key, "dsh", cwd); len(first.Models) != 2 {
+		t.Fatalf("initial DSH models = %#v", first.Models)
+	}
+	second := m.refreshCapabilities(key, "dsh", cwd)
+	if len(second.Models) != 2 || str(obj(second.Models[1])["displayName"]) != "DeepSeek-V4.1-Flash" {
+		t.Fatalf("incomplete refresh erased known DSH model: %#v", second.Models)
+	}
+	m2, err := NewManager(m.store, m.launch, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kept := m2.readMetadata("dsh", cwd, false, false); len(kept.Models) != 2 {
+		t.Fatalf("kept DSH catalog lost after restart: %#v", kept.Models)
+	}
+}
+
 func joinStrings(parts []string) string {
 	out := ""
 	for _, p := range parts {
