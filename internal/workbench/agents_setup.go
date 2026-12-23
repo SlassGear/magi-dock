@@ -228,6 +228,7 @@ func (m *Manager) applyHomes() {
 	agy, _ := m.agentHome("agy")
 	dsh, _ := m.agentHome("dsh")
 	m.catalog.SetHomes(claude, codex, agy, dsh)
+	m.forgetDshBalance()
 	m.metaMu.Lock()
 	m.metadata = nil
 	m.metaMu.Unlock()

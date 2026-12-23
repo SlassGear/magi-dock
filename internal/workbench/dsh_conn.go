@@ -429,7 +429,21 @@ func (c *dshConn) frame(v map[string]any) []map[string]any {
 	if v["end"] == true {
 		if o := c.outputs[id]; o != nil {
 			delete(c.outputs, id)
+			if v["error"] == nil {
+				return []map[string]any{{"jsonrpc": "2.0", "id": o.id, "result": map[string]any{"text": o.text.String()}}}
+			}
 			return c.answer(o.id, nil)(nil, obj(v["error"]))
+		}
+		// Nothing more is heard of a subagent or a side chat whose stream
+		// ended: they must not look at work for good.
+		if child := strings.TrimPrefix(id, "child:"); child != id && c.children[child] != nil {
+			delete(c.children, child)
+			return []map[string]any{dshChild(child, "", false)}
+		}
+		if side := strings.TrimPrefix(id, "side:"); side != id && c.sides[side] != nil && c.sides[side].waiting != nil {
+			waiting := c.sides[side].waiting
+			delete(c.sides, side)
+			return c.answer(waiting, nil)(nil, map[string]any{"message": "dsh ended the side chat"})
 		}
 		if e := v["error"]; e != nil && id == "session" && c.init != nil {
 			init := c.init

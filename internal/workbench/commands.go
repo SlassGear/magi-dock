@@ -366,6 +366,27 @@ func (m *Manager) RunCommand(id, name, args string) (CommandResult, error) {
 			// Also while dsh pursues it; dsh says what came of it.
 			return res, m.dshCommand(id, line)
 		}
+		if cmd.Name == "goal" {
+			m.mu.Lock()
+			r := m.find(id)
+			unfinished := r != nil && r.goal != nil && r.goal.Status != "complete"
+			m.mu.Unlock()
+			if unfinished {
+				// The page asked; dsh takes no new goal over one.
+				if err := m.dshCommand(id, "/goal clear"); err != nil {
+					return res, err
+				}
+			}
+			m.mu.Lock()
+			working := r != nil && r.turn
+			if working {
+				m.emit(r.session.ID, "user", userShown(line, nil, nil))
+			}
+			m.mu.Unlock()
+			if working {
+				return res, m.dshCommand(id, line)
+			}
+		}
 		if cmd.Name == "goal" || cmd.Name == "compact" {
 			res.Sent = true
 			return res, m.Send(id, line)

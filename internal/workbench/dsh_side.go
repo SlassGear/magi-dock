@@ -43,6 +43,15 @@ func (m *Manager) runDshSide(ctx, running context.Context, sc *sideRuntime, text
 	return err
 }
 
+// dropDshSides deletes the records of an engine's side chats once it has
+// exited (m.mu held).
+func (m *Manager) dropDshSides(r *runtime) {
+	if len(r.dshSides) > 0 {
+		m.catalog.deleteDshSides(r.dshSides)
+		r.dshSides = nil
+	}
+}
+
 // A session's folder is named by its id.
 var dshSessionID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*$`)
 

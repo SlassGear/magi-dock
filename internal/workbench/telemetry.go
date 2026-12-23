@@ -106,6 +106,7 @@ func (m *Manager) setOptions(id string, o Options, pursue bool) error {
 	if err := m.Attach(id); err != nil {
 		return err
 	}
+	o = m.dshCleared(id, o)
 	m.mu.Lock()
 	r := m.find(id)
 	if r.session.ReadOnly || m.catalog.Busy(r.session) && r.proc == nil {

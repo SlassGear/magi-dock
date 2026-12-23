@@ -254,6 +254,8 @@ export function applyAgy(
       d.upsert(block);
       return;
     }
+    // dsh says a block it streamed once more, whole.
+    case "agent_thought":
     case "agent_thought_chunk": {
       const body = text(record(u.content).text);
       if (!body) return;
@@ -264,6 +266,7 @@ export function applyAgy(
       });
       return;
     }
+    case "agent_message":
     case "agent_message_chunk": {
       const body = text(record(u.content).text);
       if (!body) return;

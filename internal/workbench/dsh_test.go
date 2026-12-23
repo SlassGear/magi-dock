@@ -186,9 +186,9 @@ func dshRows(t *testing.T, events []Event) []dshRow {
 					delete(rows, str(k))
 				}
 			case "user_message_chunk":
-			case "agent_message_chunk":
+			case "agent_message", "agent_message_chunk":
 				row(key, "text").Text = text
-			case "agent_thought_chunk":
+			case "agent_thought", "agent_thought_chunk":
 				row(key, "thinking").Text = text
 			case "tool_call", "tool_call_update":
 				// A subagent's steps are lines under its call, wherever
@@ -572,5 +572,173 @@ func TestDshGoals(t *testing.T) {
 	g := dshGoal(map[string]any{"goal": map[string]any{"objective": "ship", "phase": "paused"}, "roundsStarted": 3.0})
 	if g == nil || g.Objective != "ship" || g.Status != "paused" || g.Checks != 3 {
 		t.Errorf("%+v", g)
+	}
+}
+
+// A rule matches a request of dsh's only by what the request itself names.
+func TestDshRequestsForRules(t *testing.T) {
+	ask := func(tool string, args map[string]any) approvalRequest {
+		return describeRequest("dsh", map[string]any{"method": "session/request_permission", "params": map[string]any{"toolCall": map[string]any{
+			"name": dshToolName(tool), "title": tool, "rawInput": args}}})
+	}
+	rules := []ApprovalRule{{ID: "edits", Kind: "tool", Tool: "Edit", Cwd: "/work/app"}}
+	allowed := func(req approvalRequest) bool {
+		_, ok := toolRule(rules, "dsh", "/work/app", req, nil)
+		return ok
+	}
+	if !allowed(ask("edit", map[string]any{"file_path": "/work/app/a.txt"})) {
+		t.Error("an edit the rule covers was not allowed")
+	}
+	for name, req := range map[string]approvalRequest{
+		"outside":  ask("edit", map[string]any{"file_path": "/work/other/a.txt"}),
+		"a patch":  ask("apply_patch", map[string]any{"patch": "*** Update File: /work/other/a.txt"}),
+		"no path":  ask("edit", map[string]any{}),
+		"its .dsh": ask("edit", map[string]any{"file_path": "/work/app/.dsh/web.yml"}),
+	} {
+		if allowed(req) {
+			t.Errorf("%s was allowed", name)
+		}
+	}
+	if req := ask("bash", map[string]any{"command": "ls", "workdir": "../other"}); req.kind != "other" {
+		t.Errorf("a relative folder reads as %+v", req)
+	}
+}
+
+func dshTestManager(t *testing.T) (*Manager, *runtime, *dshInputs) {
+	t.Helper()
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	m, err := NewManager(store, nil, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.catalog, _ = dshTestCatalog(t)
+	p := &dshInputs{}
+	r := &runtime{session: Session{ID: "dsh:s1", NativeID: "s1", Agent: "dsh", Cwd: t.TempDir(), Status: "idle"}, pending: map[string]any{}, proc: p, ready: true}
+	m.sessions["dsh:s1"] = r
+	return m, r, p
+}
+
+// "Default" takes a setting back: dsh would keep the session as it was.
+func TestDshSettingsGivenBack(t *testing.T) {
+	m, r, _ := dshTestManager(t)
+	m.probeMeta = func(string, string, bool) metadata {
+		return metadata{Defaults: Options{Model: "p/m", Permissions: "read-only"}, Models: []any{map[string]any{"id": "p/m", "defaultReasoningEffort": "high"}}}
+	}
+	_ = m.store.setting("options:dsh:s1", Options{Model: "p/x", Effort: "low", Permissions: "danger-full-access", Mode: "plan"})
+	if got, want := m.dshCleared("dsh:s1", Options{}), (Options{Model: "p/m", Effort: "high", Permissions: "read-only", Mode: "default"}); got != want {
+		t.Errorf("%+v, want %+v", got, want)
+	}
+	_ = m.store.setting("options:dsh:s1", Options{})
+	if got := m.dshCleared("dsh:s1", Options{}); got != (Options{}) {
+		t.Errorf("a session never set was changed: %+v", got)
+	}
+	r.session.Agent = "codex"
+	_ = m.store.setting("options:dsh:s1", Options{Permissions: ":danger-full-access"})
+	if got := m.dshCleared("dsh:s1", Options{}); got != (Options{}) {
+		t.Errorf("another agent's settings changed: %+v", got)
+	}
+}
+
+// A message dsh refuses after the turn it was sent into waits in the queue,
+// and the turn that follows goes on.
+func TestDshLateRefusedSteer(t *testing.T) {
+	m, r, _ := dshTestManager(t)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r.turn, r.dshTurn = true, true
+	r.agySteers = map[string]agySteer{"turn:late": {item: queued{ID: "q", Text: "and this"}, shown: "and this"}}
+	m.dshTurnEnded(r, map[string]any{"reason": "completed"})
+	r.turn, r.dshPrompt = true, "turn:next"
+	m.dshReceive(r, map[string]any{"id": "turn:late", "error": map[string]any{"message": "too late"}})
+	if len(r.queue) != 1 || r.queue[0].Text != "and this" {
+		t.Errorf("queue %+v", r.queue)
+	}
+	m.dshReceive(r, map[string]any{"id": "turn:other", "error": map[string]any{"message": "no"}})
+	if !r.turn {
+		t.Error("another request's failure ended the turn")
+	}
+	m.dshReceive(r, map[string]any{"id": "turn:next", "error": map[string]any{"message": "no"}})
+	if r.turn {
+		t.Error("the turn dsh refused goes on")
+	}
+}
+
+// Work whose end dsh does not say is not kept as running.
+func TestDshWorkThatIsGone(t *testing.T) {
+	m, r, _ := dshTestManager(t)
+	m.mu.Lock()
+	m.dshJobs(r, []any{map[string]any{"id": "j1", "status": "running", "label": "a build", "kind": "bash"}})
+	if r.tasks["j1"].Status != "running" {
+		t.Error("not running")
+	}
+	m.dshJobs(r, nil)
+	if got := r.tasks["j1"].Status; got != "ended" {
+		t.Errorf("a job no longer listed is %s", got)
+	}
+	m.mu.Unlock()
+
+	told := []map[string]any{}
+	c := newDshConn(func(v map[string]any) { told = append(told, v) })
+	c.proc = &dshInputs{}
+	c.children["child"] = newDshTranscript("child")
+	c.receive(map[string]any{"id": "child:child", "end": true, "error": map[string]any{"message": "gone"}})
+	if len(told) != 1 || told[0]["method"] != "dsh/child" || obj(told[0]["params"])["busy"] != false {
+		t.Errorf("a subagent's lost stream told %v", told)
+	}
+	told = told[:0]
+	o := &dshJobOutput{id: "1", total: 100}
+	o.text.WriteString("so far")
+	c.outputs["output:1"] = o
+	c.receive(map[string]any{"id": "output:1", "end": true})
+	if len(told) != 1 || str(obj(told[0]["result"])["text"]) != "so far" {
+		t.Errorf("output told %v", told)
+	}
+}
+
+// A record that cannot be read now is read with the next list.
+func TestDshRecordReadLater(t *testing.T) {
+	if os.Getuid() == 0 || os.PathSeparator == '\\' {
+		t.Skip("needs a file its owner cannot read")
+	}
+	c, home := dshTestCatalog(t)
+	path := writeDshRecord(t, home, dshTestSession, dshTestdata(t, "session.record.jsonl"))
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.dshRowsLocked()
+	if err := os.Chmod(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.dshRowsLocked()
+	if len(c.dshRows) != 1 {
+		t.Errorf("%d sessions", len(c.dshRows))
+	}
+}
+
+func TestPruneDshCheckpoints(t *testing.T) {
+	data := t.TempDir()
+	dir := dshCheckpoints(data)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"old.json", "new.json"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	past := time.Now().Add(-10 * 24 * time.Hour)
+	if err := os.Chtimes(filepath.Join(dir, "old.json"), past, past); err != nil {
+		t.Fatal(err)
+	}
+	pruneDshCheckpoints(data, time.Now().Add(-eventRetention))
+	left, _ := os.ReadDir(dir)
+	if len(left) != 1 || left[0].Name() != "new.json" {
+		t.Errorf("left %v", left)
 	}
 }

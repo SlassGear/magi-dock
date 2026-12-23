@@ -162,9 +162,11 @@ func (m *Manager) dshAgent(r *runtime, child, reason string) {
 // dshJobs replaces the commands in the background with dsh's list of them
 // (m.mu held).
 func (m *Manager) dshJobs(r *runtime, jobs []any) {
+	listed := map[string]bool{}
 	for _, raw := range jobs {
 		j := obj(raw)
 		id, status := str(j["id"]), str(j["status"])
+		listed[id] = true
 		live := status == "running" || status == "stopping"
 		t := r.tasks[id]
 		if t == nil && !live {
@@ -190,6 +192,12 @@ func (m *Manager) dshJobs(r *runtime, jobs []any) {
 			ended = "failed"
 		}
 		m.endTask(r, t, ended, str(j["detail"]))
+	}
+	// One that ended and was dropped between two lists.
+	for id, t := range r.tasks {
+		if t.Source == "dsh" && t.Kind != "agent" && !listed[id] {
+			m.endTask(r, t, "ended", "")
+		}
 	}
 }
 
@@ -237,7 +245,7 @@ func (m *Manager) dshAnswered(r *runtime, id string, v map[string]any) {
 			m.emit(r.session.ID, "error", map[string]any{"message": failure})
 		}
 		// A command that made dsh work (/goal) ends with that turn.
-		if r.turn && !r.dshTurn {
+		if r.turn && !r.dshTurn && id == r.dshPrompt {
 			m.dshTurnEnded(r, map[string]any{"reason": map[bool]string{true: "completed", false: "error"}[failure == ""]})
 		}
 	case strings.HasPrefix(id, "turn:"):
@@ -252,10 +260,13 @@ func (m *Manager) dshAnswered(r *runtime, id string, v map[string]any) {
 			r.queue = append([]queued{steer.item}, r.queue...)
 			m.emitQueue(r)
 			m.emit(r.session.ID, "error", map[string]any{"message": "dsh did not take the message sent during its turn (" + failure + "); it waits in the queue."})
+			if !r.turn && !r.queuePaused {
+				m.dispatchQueued(r)
+			}
 			return
 		}
 		m.emit(r.session.ID, "error", map[string]any{"message": failure})
-		if !r.dshTurn {
+		if !r.dshTurn && id == r.dshPrompt {
 			m.dshTurnEnded(r, map[string]any{"reason": "error"})
 		}
 	case failure != "":
@@ -303,7 +314,8 @@ func (m *Manager) dshTurnEnded(r *runtime, p map[string]any) {
 	if !r.turn {
 		return
 	}
-	r.agySteers = nil
+	// A message sent into the turn as it ended may still be refused, and is
+	// kept until dsh answers.
 	reason := str(p["reason"])
 	if u := obj(p["usage"]); len(u) > 0 {
 		r.usage = map[string]any{
@@ -390,6 +402,47 @@ func (m *Manager) dshSyncOptions(id string) {
 			m.emit(live.session.ID, "error", map[string]any{"message": err.Error()})
 		}
 	}
+}
+
+// dshCleared replaces settings given back to dsh ("Default") by dsh's own
+// defaults. dsh keeps what a session was set to, so leaving the setting
+// empty would leave, say, full access on. Other agents' settings stay as
+// they are.
+func (m *Manager) dshCleared(id string, o Options) Options {
+	m.mu.Lock()
+	r := m.find(id)
+	if r == nil || r.session.Agent != "dsh" {
+		m.mu.Unlock()
+		return o
+	}
+	old, model, cwd := m.options(r.session.ID), r.effective.Model, r.session.Cwd
+	m.mu.Unlock()
+	if (old.Model == "" || o.Model != "") && (old.Effort == "" || o.Effort != "") && (old.Permissions == "" || o.Permissions != "") && (old.Mode == "" || o.Mode != "") {
+		return o
+	}
+	meta := m.Metadata("dsh", cwd)
+	if old.Model != "" && o.Model == "" {
+		o.Model = meta.Defaults.Model
+	}
+	if o.Model != "" {
+		model = o.Model
+	}
+	if old.Effort != "" && o.Effort == "" {
+		for _, raw := range meta.Models {
+			if c := obj(raw); str(c["id"]) == model {
+				o.Effort = str(c["defaultReasoningEffort"])
+			}
+		}
+	}
+	if old.Permissions != "" && o.Permissions == "" {
+		if o.Permissions = meta.Defaults.Permissions; o.Permissions == "" {
+			o.Permissions = "workspace-write"
+		}
+	}
+	if old.Mode != "" && o.Mode == "" {
+		o.Mode = "default"
+	}
+	return o
 }
 
 // dshApplyOptions gives the engine the chosen settings it does not have.
@@ -557,6 +610,13 @@ func dshAnswers(questions []any, answers map[string]any) ([]any, error) {
 // dshBalanceKept is how long a balance stands while no dsh runs here: nothing
 // here spends it then, and asking takes a dsh of its own.
 const dshBalanceKept = 30 * time.Minute
+
+// forgetDshBalance has the next dshBalance ask again.
+func (m *Manager) forgetDshBalance() {
+	m.mu.Lock()
+	m.dshUsage, m.dshUsageAt = nil, time.Time{}
+	m.mu.Unlock()
+}
 
 // dshBalance is what is left on the DeepSeek account dsh is signed in to, as
 // usage for the page; empty with an API key or no sign-in.
@@ -794,10 +854,12 @@ func (m *Manager) deleteDsh(s Session) error {
 	if err := m.catalog.deleteDshRecord(s); err != nil {
 		return err
 	}
+	_ = os.Remove(filepath.Join(dshCheckpoints(m.store.dir), s.NativeID+".json"))
 	for _, child := range list {
 		if child.ParentID == s.ID {
 			// One left behind is only a transcript without its session.
 			_ = m.catalog.deleteDshRecord(child)
+			_ = os.Remove(filepath.Join(dshCheckpoints(m.store.dir), child.NativeID+".json"))
 		}
 	}
 	return nil

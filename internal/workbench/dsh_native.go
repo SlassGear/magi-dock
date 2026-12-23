@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -301,8 +302,12 @@ func (c *NativeCatalog) dshRowsLocked() bool {
 		}
 		e, had := c.dshFiles[path]
 		if !had || e.Size != info.Size() || e.Mod != info.ModTime().UnixNano() {
-			_ = e.read(path)
+			err := e.read(path)
 			e.Size, e.Mod = info.Size(), info.ModTime().UnixNano()
+			if errors.As(err, new(*fs.PathError)) {
+				// Not read, for now: tried again with the next list.
+				e.Size, e.Mod = 0, 0
+			}
 			changed = true
 		}
 		seen[path] = e

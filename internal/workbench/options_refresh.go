@@ -82,6 +82,9 @@ func (m *Manager) readMetadataKept(agent, cwd string, refresh, usageOnly bool) m
 		if ok && !refresh && time.Since(v.at) < time.Minute {
 			return v
 		}
+		if agent == "dsh" && refresh {
+			m.forgetDshBalance()
+		}
 		return m.probeOnce(key, agent, cwd, true)
 	}
 	m.metaMu.Lock()

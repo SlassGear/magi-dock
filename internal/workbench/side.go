@@ -79,11 +79,7 @@ func (m *Manager) hasSideLocked(parent string) bool {
 	return false
 }
 func (m *Manager) sideExited(r *runtime) {
-	if r.session.Agent == "dsh" && len(r.dshSides) > 0 {
-		sides := r.dshSides
-		r.dshSides = nil
-		go m.catalog.deleteDshSides(sides)
-	}
+	m.dropDshSides(r)
 	var cleanAgy []string
 	for id, sc := range m.sides {
 		if sc.Parent != r.session.ID {

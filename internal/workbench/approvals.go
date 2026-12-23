@@ -263,9 +263,19 @@ func describeDshRequest(v map[string]any) approvalRequest {
 				r.tool = "Bash"
 			}
 			r.command, r.cwd = str(in["command"]), str(in["workdir"])
+			if r.cwd != "" && !filepath.IsAbs(r.cwd) {
+				return approvalRequest{kind: "other"}
+			}
 			return r
 		}
-		r.path = str(in["file_path"])
+		if r.path = str(in["file_path"]); r.tool == "Grep" || r.tool == "Glob" {
+			r.path = str(in["path"])
+		}
+		if r.path == "" {
+			// A patch names its files in its text: no rule can tell where
+			// it writes, as with Codex's file changes.
+			return approvalRequest{kind: "other"}
+		}
 		return r
 	case "dsh/questions":
 		var qs []forwardQuestion
@@ -829,7 +839,7 @@ func (m *Manager) answerForwarded(f forwarded, answer string) error {
 	parts := splitAnswers(answer, len(f.questions))
 	answers := map[string]any{}
 	for i, q := range f.questions {
-		if f.agent == "codex" {
+		if f.agent == "codex" || f.agent == "dsh" {
 			answers[q.ID] = map[string]any{"answers": []any{parts[i]}}
 		} else {
 			answers[q.ID] = parts[i]

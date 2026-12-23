@@ -115,9 +115,14 @@ func (t *dshTranscript) show(e map[string]any) []dshShown {
 			c := obj(raw)
 			kind := map[string]string{"text": "agent_message_chunk", "reasoning": "agent_thought_chunk"}[str(c["type"])]
 			key := dshBlockKey(t.session, num(d["turn"]), num(d["step"]), i)
-			if kind == "" || strings.TrimSpace(str(c["text"])) == "" || t.streamed[key] {
-				delete(t.streamed, key)
+			if kind == "" || strings.TrimSpace(str(c["text"])) == "" {
 				continue
+			}
+			if t.streamed[key] {
+				// The whole block, for a page that opened while it was
+				// being written; not one more piece of it.
+				delete(t.streamed, key)
+				kind = strings.TrimSuffix(kind, "_chunk")
 			}
 			add(map[string]any{"sessionUpdate": kind, "itemId": key, "content": map[string]any{"type": "text", "text": c["text"]}})
 		}

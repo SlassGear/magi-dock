@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // DeepSeek Harness (dsh). Its ACP profile carries only finished replies: no
@@ -191,5 +192,23 @@ func dshGoal(v any) *Goal {
 		Checks:     int(num(p["roundsStarted"])),
 		LastReason: str(obj(g["blockedReason"])["message"]),
 		Updated:    dshTime(p["updatedAt"]),
+	}
+}
+
+// dshCheckpoints is where dsh keeps, for each session, what it would else
+// read from the whole record. It never deletes one.
+func dshCheckpoints(dataDir string) string {
+	return filepath.Join(dataDir, "dsh", "storages", "session_projcache", "sessions")
+}
+
+// pruneDshCheckpoints drops those not written since before; dsh makes them
+// again from the record.
+func pruneDshCheckpoints(dataDir string, before time.Time) {
+	dir := dshCheckpoints(dataDir)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && info.Mode().IsRegular() && info.ModTime().Before(before) {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+		}
 	}
 }

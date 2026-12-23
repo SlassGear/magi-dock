@@ -71,6 +71,8 @@ type runtime struct {
 	agySteers  map[string]agySteer // dsh's too
 	// dsh reports a turn of its own running (dsh_engine.go).
 	dshTurn bool
+	// dsh: the message the running turn was asked with.
+	dshPrompt string
 	// dsh: the side chats opened in this engine, whose records are deleted
 	// after it exits.
 	dshSides []string
@@ -689,7 +691,9 @@ func (m *Manager) send(id, text string, images []string, routine string) error {
 					},
 				}
 			case "dsh":
-				v = dshMessage(text, pics)
+				msg := dshMessage(text, pics)
+				r.dshPrompt = str(msg["id"])
+				v = msg
 			default:
 				v = map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": claudeContent(text, pics)}, "parent_tool_use_id": nil, "session_id": r.session.NativeID}
 			}
@@ -1640,6 +1644,7 @@ func (m *Manager) stop(id string, sleep, background bool) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.dropDshSides(r)
 	state := "stopped"
 	if sleep || m.closing {
 		// Put away with the workbench, the session resumes on its next message.
