@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -1782,6 +1783,136 @@ func TestAgyHistoryIsKeptAndLoadedOnce(t *testing.T) {
 	s.Updated = "2026-12-07T11:00:00Z"
 	if _, err := catalog().History(s, "", 10); err != nil || spawns.Load() != 2 {
 		t.Fatalf("changed conversation: spawns=%d err=%v", spawns.Load(), err)
+	}
+}
+
+// agy cuts long texts in transcript.jsonl and writes them whole to
+// transcript_full.jsonl a moment later: histories read from the log and pages
+// following another client's turn show the whole text.
+func TestAgyLogHistoryIsNotCut(t *testing.T) {
+	home := t.TempDir()
+	logDir := filepath.Join(home, "brain", "cut-1", ".system_generated", "logs")
+	presence := filepath.Join(home, "presence")
+	for _, d := range []string{logDir, presence} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db, err := sql.Open("sqlite", filepath.Join(home, "conversation_summaries.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws, _ := json.Marshal([]string{"file://" + filepath.ToSlash(home)})
+	for _, q := range []string{
+		`CREATE TABLE conversation_summaries (conversation_id text PRIMARY KEY, title text NOT NULL DEFAULT "", preview text NOT NULL DEFAULT "", step_count integer NOT NULL DEFAULT 0, last_modified_time datetime NOT NULL, workspace_uris text NOT NULL, status text NOT NULL DEFAULT "", agent_name text NOT NULL DEFAULT "", parent_conversation_id text NOT NULL DEFAULT "")`,
+		`INSERT INTO conversation_summaries VALUES ('cut-1','Cut','','4','2026-12-07 10:05:35+00:00','` + string(ws) + `','','','')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	appendTo := func(name, line string) {
+		t.Helper()
+		f, err := os.OpenFile(filepath.Join(logDir, name), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if _, err := f.WriteString(line + "\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	short := func(line string) { t.Helper(); appendTo("transcript.jsonl", line) }
+	full := func(line string) { t.Helper(); appendTo("transcript_full.jsonl", line) }
+	reply := func(step int, text string) string {
+		return fmt.Sprintf(`{"step_index":%d,"type":"PLANNER_RESPONSE","status":"DONE","created_at":"2026-12-07T10:00:0%dZ","content":%q}`, step, step, text)
+	}
+	user := `{"step_index":0,"type":"USER_INPUT","status":"DONE","created_at":"2026-12-07T10:00:00Z","content":"Go"}`
+	const cut = "start <truncated 9 bytes>"
+	short(user)
+	short(reply(1, cut))
+
+	m, _ := fixture(t)
+	m.catalog.SetHomes(filepath.Join(home, "no-claude"), filepath.Join(home, "no-codex"), home)
+	acp := false
+	m.catalog.startAgy = func(string) (*agyClient, error) {
+		acp = true
+		return nil, errors.New("offline")
+	}
+	s, ok := m.catalog.Find("agy:cut-1")
+	if !ok {
+		t.Fatal("conversation not listed")
+	}
+	last := func(events []Event) string {
+		t.Helper()
+		if len(events) == 0 {
+			t.Fatal("no events")
+		}
+		var v map[string]any
+		if err := json.Unmarshal(events[len(events)-1].Data, &v); err != nil {
+			t.Fatal(err)
+		}
+		return str(obj(obj(obj(v["params"])["update"])["content"])["text"])
+	}
+	history := func(own, running bool) string {
+		t.Helper()
+		p, err := m.catalog.HistoryWithState(s, "", 10, own, running)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return last(p.Events)
+	}
+
+	// An agy without the full log: the short one is all there is.
+	if got := history(true, true); got != cut {
+		t.Fatalf("without the full log: %q", got)
+	}
+	// The full log arrives, the short one unchanged: read again.
+	full(user)
+	full(reply(1, "start and the end"))
+	if got := history(true, true); got != "start and the end" {
+		t.Fatalf("a turn running here: %q", got)
+	}
+	if acp {
+		t.Fatal("agy acp started during a turn")
+	}
+	// The replay fails: the log stands in, whole as well.
+	m.catalog.mu.Lock()
+	m.catalog.agyHistoryCache = nil
+	m.catalog.mu.Unlock()
+	if got := history(true, false); got != "start and the end" || !acp {
+		t.Fatalf("after a failed replay (tried: %v): %q", acp, got)
+	}
+
+	// Another client holds it.
+	lock, err := os.Create(filepath.Join(presence, "cut-1.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	defer holdLock(lock)()
+	if got := history(false, false); got != "start and the end" {
+		t.Fatalf("held by another client: %q", got)
+	}
+	tail := m.followExternal(s.ID)
+	defer tail.close()
+	poll := func() *externalUpdate {
+		tail.polled = time.Time{}
+		return tail.poll()
+	}
+	if u := poll(); u == nil || !u.External || u.Events != nil {
+		t.Fatalf("first poll: %+v", u)
+	}
+	// A poll between the two writes must not miss the later one.
+	short(reply(2, cut))
+	if u := poll(); u != nil && len(u.Events) > 0 && last(u.Events) == cut {
+		t.Fatalf("sent the cut text: %+v", u)
+	}
+	full(reply(2, "start and the second end"))
+	if u := poll(); u == nil || last(u.Events) != "start and the second end" {
+		t.Fatalf("after the full record: %+v", u)
 	}
 }
 

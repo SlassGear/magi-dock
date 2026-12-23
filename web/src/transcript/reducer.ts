@@ -314,6 +314,7 @@ export function applyEvent(d: Draft, e: WorkbenchEvent, ctx: Context) {
         // Still being written after all: not cut off.
         cutOff: old?.cutOff ? false : undefined,
         parent: text(data.parent) || undefined,
+        began: old?.began ?? e.time,
       });
       return;
     }
@@ -494,7 +495,11 @@ export function reconcile(s: State, tail: State): State | null {
     blocks.clear();
   }
   for (const k of tail.keys) {
-    const b = tail.blocks.get(k)!;
+    let b = tail.blocks.get(k)!;
+    // Codex's history has no times: keep the ones seen live.
+    const seen = s.blocks.get(k);
+    if (seen?.time || seen?.began)
+      b = { ...b, time: b.time ?? seen.time, began: b.began ?? seen.began };
     if (blocks.has(k)) blocks.set(k, mergeBlock(blocks.get(k)!, b));
     else {
       keys.push(k);

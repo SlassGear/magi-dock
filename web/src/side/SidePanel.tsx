@@ -11,6 +11,7 @@ import {
 import { api, checkAccess } from "../lib/api";
 import { newlineKey } from "../lib/newline";
 import { randomUUID } from "../lib/uuid";
+import type { Detail } from "../transcript/details";
 import type { Agent, WorkbenchEvent } from "../transcript/model";
 import {
   applyEvents,
@@ -75,7 +76,7 @@ export function SidePanel({
   open: boolean;
   focus?: string;
   // Whether the session shows the work behind its replies.
-  details: boolean;
+  details: Detail;
   onHide: () => void;
   // The live side chat's status, or null when there is none.
   onLive: (status: string | null) => void;
@@ -246,13 +247,14 @@ function SideView({
   id: string;
   ask: boolean;
   setAsk: (v: boolean) => void;
-  details: boolean;
+  details: Detail;
   onStatus: (v: SideChat) => void;
 }) {
   const [side, setSide] = useState<SideChat>();
   const [state, setState] = useState<State>(emptyState);
   const [pending, setPending] = useState<WorkbenchEvent[]>([]);
   const [before, setBefore] = useState(0);
+  const [loading, setLoading] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   // A message sent from here, shown until the server's copy arrives.
@@ -420,8 +422,10 @@ function SideView({
         }
         waiting={side?.status === "waiting"}
         hasMore={before > 0}
-        loadingEarlier={false}
+        loadingEarlier={loading}
         onLoadEarlier={() => {
+          if (loading) return;
+          setLoading(true);
           api<Page>(`${path(id)}/history?before=${before}`)
             .then((p) => {
               setState((s) =>
@@ -429,7 +433,8 @@ function SideView({
               );
               setBefore(p.before);
             })
-            .catch(report);
+            .catch(report)
+            .finally(() => setLoading(false));
         }}
       />
       {side &&

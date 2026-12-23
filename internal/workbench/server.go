@@ -843,15 +843,21 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, m.PreferencesView())
 	case path == "preferences" && r.Method == "PATCH":
 		var v struct {
-			Suggestions      *bool `json:"suggestions"`
-			PreventSleep     *bool `json:"preventSleep"`
-			PreventLock      *bool `json:"preventLock"`
-			AssistantDetails *bool `json:"assistantDetails"`
-			SessionDetails   *bool `json:"sessionDetails"`
+			Suggestions     *bool        `json:"suggestions"`
+			PreventSleep    *bool        `json:"preventSleep"`
+			PreventLock     *bool        `json:"preventLock"`
+			AssistantDetail *DetailLevel `json:"assistantDetail"`
+			SessionDetail   *DetailLevel `json:"sessionDetail"`
 		}
 		if err := decode(w, r, &v); err != nil {
 			bad(w, err)
 			return
+		}
+		for _, d := range []*DetailLevel{v.AssistantDetail, v.SessionDetail} {
+			if d != nil && !d.valid() {
+				bad(w, fmt.Errorf("unknown level of detail %q", *d))
+				return
+			}
 		}
 		p := m.Preferences()
 		if v.Suggestions != nil {
@@ -863,11 +869,11 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		if v.PreventLock != nil {
 			p.PreventLock = *v.PreventLock
 		}
-		if v.AssistantDetails != nil {
-			p.AssistantDetails = *v.AssistantDetails
+		if v.AssistantDetail != nil {
+			p.AssistantDetail = *v.AssistantDetail
 		}
-		if v.SessionDetails != nil {
-			p.SessionDetails = *v.SessionDetails
+		if v.SessionDetail != nil {
+			p.SessionDetail = *v.SessionDetail
 		}
 		if err := m.SetPreferences(p); err != nil {
 			bad(w, err)

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { Button } from "../components/ui/button";
+import { Choice } from "../components/Choice";
 import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
 import { AgentIcon } from "../components/AgentIcon";
@@ -10,36 +11,6 @@ import type { RecentProject } from "../newsession/recent";
 import { api } from "../lib/api";
 import { DAYS, routineOf, type Draft, type Routine } from "./when";
 import { setUpAssistants, type Assistant } from "../lib/assistants";
-
-// One small segmented choice, styled like the new-session agent switch.
-function Choice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: [T, string][];
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div className="agent-switch" role="radiogroup" aria-label={label}>
-      {options.map(([v, text]) => (
-        <button
-          type="button"
-          role="radio"
-          aria-checked={value === v}
-          key={v}
-          className={value === v ? "on" : ""}
-          onClick={() => onChange(v)}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 // Make or change a routine: what it does, where it goes, and when.
 export function RoutineDialog({

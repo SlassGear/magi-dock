@@ -95,6 +95,8 @@ export type Block = {
   questions?: AskQuestion[];
   // A message sent into a turn that was already running (steering).
   steered?: boolean;
+  // When it began to stream; `time` is when its record was written.
+  began?: string;
   // Claude: the steer's id while it waits for the turn's next step, and
   // whether the CLI can take it in now (send-now).
   steerId?: string;

@@ -51,7 +51,9 @@ import { attentionSource, rowOf } from "./locate";
 import {
   itemOf,
   progress,
+  marksOf,
   withoutDetails,
+  type Detail,
   type Item,
   type Work,
 } from "./details";
@@ -761,16 +763,20 @@ export function WorkRow({
   const steps = work.steps
     ? `${work.steps} step${work.steps === 1 ? "" : "s"}`
     : "";
+  const thought = work.members.some((b) => b.kind === "thinking");
   const head = work.live
     ? [waiting ? "Waiting for you" : "Working", time, steps]
     : work.interrupted
       ? ["Interrupted", time, steps]
       : [
           time
-            ? `Worked for ${time}`
+            ? // A stretch between two texts can be thinking alone.
+              work.since !== undefined && thought && !work.steps
+              ? `Thought for ${time}`
+              : `Worked for ${time}`
             : work.steps
               ? "Worked"
-              : work.members.some((b) => b.kind === "thinking")
+              : thought
                 ? "Thought"
                 : "Details",
           steps,
@@ -821,7 +827,7 @@ export function Timeline({
   agent,
   attention,
   verbose,
-  details = true,
+  details = "everything",
   running = false,
   waiting,
   startedAt,
@@ -836,8 +842,8 @@ export function Timeline({
   // pending in the cards under the timeline is left out by the caller.
   attention?: string;
   verbose: boolean;
-  // Off: the work behind each reply is folded (details.ts).
-  details?: boolean;
+  // How much shows; the rest is folded (details.ts).
+  details?: Detail;
   // The session's turn goes on, waits for the user, and since when.
   running?: boolean;
   waiting?: boolean;
@@ -891,14 +897,20 @@ export function Timeline({
   // it grows at either end.
   const [openWork, setOpenWork] = useState<Set<string>>(() => new Set());
   const isOpen = useCallback(
-    (w: Work) => verbose || w.members.some((b) => openWork.has(b.key)),
+    (w: Work) => verbose || marksOf(w).some((k) => openWork.has(k)),
     [verbose, openWork],
   );
   const rows = useMemo<Item[]>(
     () =>
-      details
+      details === "everything"
         ? blocks.map((b) => ({ key: b.key, kind: b.kind, block: b }))
-        : withoutDetails(blocks, { running, asks, planKey, isOpen }),
+        : withoutDetails(blocks, {
+            level: details,
+            running,
+            asks,
+            planKey,
+            isOpen,
+          }),
     [details, blocks, running, asks, planKey, isOpen],
   );
   const toggleWork = useCallback((w: Work, on: boolean) => {
@@ -906,8 +918,9 @@ export function Timeline({
     if (on && !w.live) stick.current = false;
     setOpenWork((s) => {
       const next = new Set(s);
-      for (const b of w.members) next.delete(b.key);
-      if (on) next.add(w.members[0].key);
+      const marks = marksOf(w);
+      for (const k of marks) next.delete(k);
+      if (on) for (const k of marks) next.add(k);
       return next;
     });
   }, []);
@@ -1040,7 +1053,7 @@ export function Timeline({
   const filled = useRef(0);
   useEffect(() => {
     const el = ref.current;
-    if (details || !el || !hasMore || loadingEarlier) return;
+    if (details === "everything" || !el || !hasMore || loadingEarlier) return;
     if (!el.clientHeight || total >= el.clientHeight) return;
     if (filled.current >= MAX_FILL) return;
     filled.current++;
@@ -1106,7 +1119,10 @@ export function Timeline({
                       work={item.work}
                       open={isOpen(item.work)}
                       waiting={waiting}
-                      startedAt={startedAt}
+                      startedAt={
+                        item.work.since ??
+                        (item.work.later ? undefined : startedAt)
+                      }
                       onToggle={toggleWork}
                     />
                   )}

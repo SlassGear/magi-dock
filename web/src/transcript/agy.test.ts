@@ -285,6 +285,14 @@ describe("agy transcript adapter", () => {
     expect(blocksOf(s).some((b) => b.kind === "tool")).toBe(false);
     expect(agyPendingPlan(blocksOf(s), true)).toBe(plan.key);
     expect(agyPendingPlan(blocksOf(s), false)).toBeUndefined();
+    // Read back from agy's log during the turn, it is the same plan.
+    const read = applyEvents(emptyState(), [handback(1, "step_1_call_0")], {
+      agent: "agy",
+      history: true,
+    });
+    expect(blocksOf(read).map((b) => [b.kind, b.text])).toEqual([
+      ["plan", "# Plan\n\n1. Build it"],
+    ]);
     s = applyEvents(s, [ev(3, "user", { text: "Go" })], {
       agent: "agy",
       history: false,
