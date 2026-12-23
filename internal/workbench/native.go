@@ -590,6 +590,10 @@ func (c *NativeCatalog) Busy(s Session) bool {
 		return fileLocked(filepath.Join(c.CodexHome, "thread-writer-locks", s.NativeID+".lock"))
 	case "agy":
 		return fileLocked(filepath.Join(c.AgyHome, "presence", s.NativeID+".lock"))
+	case "dsh":
+		// M1 keeps only live, workbench-managed DSH sessions; external
+		// session ownership detection is M3 work.
+		return false
 	default:
 		return c.ClaudeBusyExcept(s, nil)
 	}
@@ -732,6 +736,11 @@ func (c *NativeCatalog) HistoryWithState(s Session, before string, limit int, ow
 	}
 	if s.Agent == "agy" {
 		return c.agyHistory(s, before, limit, own, running)
+	}
+	if s.Agent == "dsh" {
+		// ACP has no history replay. M3 adds workbench-owned durable history;
+		// M1 shows only the live event stream.
+		return HistoryPage{Events: []Event{}}, nil
 	}
 	if s.Agent == "codex" {
 		page, err := c.codexHistory(s, before, limit)

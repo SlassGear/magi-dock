@@ -65,7 +65,7 @@ type conflictError struct{ msg string }
 
 func (e conflictError) Error() string { return e.msg }
 
-var agentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "agy": "Antigravity"}
+var agentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "agy": "Antigravity", "dsh": "DSH"}
 
 // versionLooksRight is whether --version output is the agent's CLI.
 func versionLooksRight(agent, version string) bool {
@@ -77,6 +77,9 @@ func versionLooksRight(agent, version string) bool {
 		// also verifies --help identifies agy.
 		parts := strings.Split(strings.TrimPrefix(strings.TrimSpace(version), "v"), ".")
 		return len(parts) >= 2 && len(parts[0]) > 0 && parts[0][0] >= '0' && parts[0][0] <= '9'
+	case "dsh":
+		// Only the runtime version verified by the M0 ACP captures is supported.
+		return strings.TrimSpace(version) == "0.3.0-rc.4"
 	default:
 		return strings.Contains(version, "(Claude Code)")
 	}
@@ -185,6 +188,8 @@ func loginCommand(agent string, s AgentSetup) string {
 		command = program + " login"
 	case "agy":
 		command = program + " acp --login"
+	case "dsh":
+		return ""
 	default:
 		command = program + " auth login"
 	}
@@ -265,6 +270,9 @@ func askSignIn(agent string, run agentRun) signIn {
 		return signIn{Checked: true, SignedIn: v.LoggedIn, Method: method, Account: account}
 	case "agy":
 		return askAgySignIn(ctx, run)
+	case "dsh":
+		// DSH credentials live in its own home; M1 does not claim a sign-in status.
+		return signIn{}
 	default:
 		out, _ := run.commandContext(ctx, "login", "status").CombinedOutput()
 		for _, line := range strings.Split(stripANSI(string(out)), "\n") {
@@ -411,7 +419,7 @@ func (m *Manager) AgentsView() map[string]agentView {
 	out := map[string]agentView{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	for _, agent := range allAgents {
+	for _, agent := range activeAgents() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -454,7 +462,7 @@ func cleanSetup(s AgentSetup) (AgentSetup, error) {
 // program until they sleep.
 func (m *Manager) SetAgents(next AgentsSetup) error {
 	cur := m.Agents()
-	for _, agent := range allAgents {
+	for _, agent := range activeAgents() {
 		s, err := cleanSetup(next.of(agent))
 		if err != nil {
 			return fmt.Errorf("%s %w", agentNames[agent], err)
@@ -475,7 +483,7 @@ func (m *Manager) SetAgents(next AgentsSetup) error {
 		}
 	}
 	changedHome := map[string]bool{}
-	for _, agent := range allAgents {
+	for _, agent := range activeAgents() {
 		if next.of(agent).Home == cur.of(agent).Home {
 			continue
 		}
@@ -487,7 +495,7 @@ func (m *Manager) SetAgents(next AgentsSetup) error {
 	for agent := range changedHome {
 		m.sleepEngines(agent)
 	}
-	for _, agent := range allAgents {
+	for _, agent := range activeAgents() {
 		if next.of(agent) != cur.of(agent) {
 			m.cancelLogin(agent)
 		}

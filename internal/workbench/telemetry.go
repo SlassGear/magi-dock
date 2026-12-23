@@ -121,14 +121,38 @@ func (m *Manager) setOptions(id string, o Options, pursue bool) error {
 	}
 	liveCodex := r.session.Agent == "codex" && r.proc != nil && r.ready
 	liveAgy := r.session.Agent == "agy" && r.proc != nil && r.ready
+	liveDsh := r.session.Agent == "dsh" && r.proc != nil && r.ready
 	key, thread := r.session.ID, r.session.NativeID
 	m.mu.Unlock()
 	if liveCodex {
 		go m.codexApplyOptions(key, thread, pursue)
 	} else if liveAgy {
 		go m.agySyncOptions(key, thread)
+	} else if liveDsh {
+		go m.dshSyncOptions(key, thread)
 	}
 	return nil
+}
+
+// dshSyncOptions applies options changed while a DSH engine is live, one
+// change at a time, and reports the error to the page rather than dropping it.
+func (m *Manager) dshSyncOptions(id, native string) {
+	m.mu.Lock()
+	r := m.find(id)
+	if r == nil {
+		m.mu.Unlock()
+		return
+	}
+	r.syncMu.Lock()
+	m.mu.Unlock()
+	defer r.syncMu.Unlock()
+	if err := m.dshApplyOptions(id, native); err != nil {
+		m.mu.Lock()
+		if live := m.find(id); live != nil {
+			m.emit(live.session.ID, "error", map[string]any{"message": err.Error()})
+		}
+		m.mu.Unlock()
+	}
 }
 
 // codexApplyOptions gives a running Codex engine the chosen settings and,
@@ -301,6 +325,23 @@ func (m *Manager) probeMetadata(agent, cwd string, usageOnly bool) metadata {
 		result.Error = e.Error()
 		return result
 	}
+	if agent == "dsh" {
+		// DSH ACP discovers model/reasoning choices from session/new; it has
+		// no account quota or metadata endpoint in M1.
+		if usageOnly {
+			return result
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		opts, err := probeDshConfigOptions(ctx, run, cwd)
+		if err != nil {
+			result.Error = err.Error()
+			return result
+		}
+		result.Models = dshModelsFromConfig(opts)
+		result.Defaults = dshConfigOptions(opts)
+		return result
+	}
 	if agent == "agy" {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -452,6 +493,8 @@ func (m *Manager) rpcContext(ctx context.Context, id, method string, params map[
 		v = map[string]any{"type": "control_request", "request_id": key, "request": params}
 	case "agy":
 		v = map[string]any{"jsonrpc": "2.0", "id": key, "method": method, "params": params}
+	case "dsh":
+		v = map[string]any{"jsonrpc": "2.0", "id": key, "method": method, "params": params}
 	}
 	err := r.proc.Input(v)
 	m.mu.Unlock()
@@ -483,6 +526,9 @@ func (m *Manager) applyOptions(id string) error {
 	}
 	if agent == "agy" {
 		return m.agyApplyOptions(id, "")
+	}
+	if agent == "dsh" {
+		return m.dshApplyOptions(id, "")
 	}
 	if agent == "claude" {
 		if o.Model == "" && previous.Model != "" {

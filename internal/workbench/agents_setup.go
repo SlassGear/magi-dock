@@ -27,11 +27,12 @@ type AgentSetup struct {
 	Home string `json:"home,omitempty"`
 }
 
-// allAgents is the canonical list of supported agent CLI identifiers.
+// allAgents is the canonical list of generally supported agent CLI identifiers.
+// activeAgents adds the experimental dsh agent only when its gate is enabled.
 var allAgents = []string{"claude", "codex", "agy"}
 
 func validAgent(agent string) bool {
-	return agent == "claude" || agent == "codex" || agent == "agy"
+	return agent == "claude" || agent == "codex" || agent == "agy" || agent == "dsh" && dshEnabled()
 }
 
 // AgentsSetup is what Settings chose, per agent.
@@ -39,6 +40,7 @@ type AgentsSetup struct {
 	Claude AgentSetup `json:"claude"`
 	Codex  AgentSetup `json:"codex"`
 	Agy    AgentSetup `json:"agy"`
+	Dsh    AgentSetup `json:"dsh,omitempty"`
 }
 
 func (a AgentsSetup) of(agent string) AgentSetup {
@@ -47,6 +49,8 @@ func (a AgentsSetup) of(agent string) AgentSetup {
 		return a.Codex
 	case "agy":
 		return a.Agy
+	case "dsh":
+		return a.Dsh
 	default:
 		return a.Claude
 	}
@@ -58,13 +62,15 @@ func (a *AgentsSetup) set(agent string, s AgentSetup) {
 		a.Codex = s
 	case "agy":
 		a.Agy = s
+	case "dsh":
+		a.Dsh = s
 	default:
 		a.Claude = s
 	}
 }
 
 // homeVar names the variable each CLI takes its home from.
-var homeVar = map[string]string{"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}
+var homeVar = map[string]string{"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME", "dsh": "DSH_HOME"}
 
 // defaultAgyHome returns the default Antigravity CLI home directory;
 // overridden in TestMain so tests never read or write the user's ~/.gemini.
@@ -81,6 +87,8 @@ func defaultHome(agent string) string {
 		return filepath.Join(home, ".codex")
 	case "agy":
 		return defaultAgyHome()
+	case "dsh":
+		return filepath.Join(home, ".dsh")
 	default:
 		return filepath.Join(home, ".claude")
 	}

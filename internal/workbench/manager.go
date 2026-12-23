@@ -270,7 +270,7 @@ func (m *Manager) CreateSession(agent, cwd, title, first string) (Session, error
 // there is one (warm.go).
 func (m *Manager) createSession(agent, cwd, title, first string, sp *spare) (Session, error) {
 	if !validAgent(agent) {
-		return Session{}, errors.New("agent must be codex, claude or agy")
+		return Session{}, errors.New("agent must be codex, claude, agy or an enabled experimental dsh")
 	}
 	abs, err := sessionFolder(cwd)
 	if err != nil {
@@ -478,6 +478,8 @@ func (m *Manager) start(id string, quiet bool) error {
 		return proc.Input(codexInitializeRequest())
 	case "agy":
 		return proc.Input(agyInitializeRequest())
+	case "dsh":
+		return proc.Input(dshInitializeRequest())
 	default:
 		return proc.Input(map[string]any{"type": "control_request", "request_id": "init", "request": map[string]any{"subtype": "initialize"}})
 	}
@@ -645,6 +647,11 @@ func (m *Manager) send(id, text string, images []string, routine string) error {
 				m.mu.Unlock()
 				return errSessionBusy
 			}
+			if r.session.Agent == "dsh" && len(pics) > 0 {
+				revert()
+				m.mu.Unlock()
+				return errors.New("DSH does not support image attachments yet")
+			}
 			userActed(r)
 			m.beginTurn(r)
 			r.routineRun = routine
@@ -675,6 +682,16 @@ func (m *Manager) send(id, text string, images []string, routine string) error {
 					"params": map[string]any{
 						"sessionId": r.session.NativeID,
 						"prompt":    agyPromptBlocks(text, pics),
+					},
+				}
+			case "dsh":
+				v = map[string]any{
+					"jsonrpc": "2.0",
+					"id":      "turn:" + token(),
+					"method":  "session/prompt",
+					"params": map[string]any{
+						"sessionId": r.session.NativeID,
+						"prompt":    dshPromptBlocks(text),
 					},
 				}
 			default:
@@ -1027,6 +1044,8 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 		}
 	} else if r.session.Agent == "agy" {
 		m.agyReceive(r, v)
+	} else if r.session.Agent == "dsh" {
+		m.dshReceive(r, v)
 	} else {
 		if str(v["type"]) == "control_response" && str(obj(v["response"])["request_id"]) == "init" {
 			if str(obj(v["response"])["subtype"]) == "error" {
@@ -1504,6 +1523,11 @@ func (m *Manager) Interrupt(id string) error {
 			return errors.New("no active session")
 		}
 		v = map[string]any{"jsonrpc": "2.0", "method": "session/cancel", "params": map[string]any{"sessionId": r.session.NativeID}}
+	case "dsh":
+		if r.session.NativeID == "" {
+			return errors.New("no active session")
+		}
+		v = map[string]any{"jsonrpc": "2.0", "method": "session/cancel", "params": map[string]any{"sessionId": r.session.NativeID}}
 	default:
 		request := map[string]any{"subtype": "interrupt"}
 		// A stop also drops steered messages still waiting at the CLI; they
@@ -1841,6 +1865,8 @@ func agentCommand(s Session) (string, []string, error) {
 		return binary, []string{"app-server"}, nil
 	case "agy":
 		return binary, []string{"acp", "--disable-telemetry"}, nil
+	case "dsh":
+		return binary, []string{"--profile", "acp"}, nil
 	}
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio", "--allowedTools=" + claudeMessageRules}
 	// Hook events: which hook runs, and when one fails. Prompt suggestions:

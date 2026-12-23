@@ -67,6 +67,10 @@ func builtinDefaults(agent string) Options {
 	if agent == "codex" {
 		return Options{Permissions: codexAutoReview}
 	}
+	if agent == "dsh" {
+		// DSH ACP exposes no workbench-style permission presets in M1.
+		return Options{}
+	}
 	return Options{Permissions: "auto"}
 }
 
