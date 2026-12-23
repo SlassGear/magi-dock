@@ -505,17 +505,21 @@ func (m *Manager) dshApplyOptions(id string) error {
 // dshGoalControl is whether "/goal …" changes or shows the goal there is,
 // rather than setting one, as dsh reads it.
 func dshGoalControl(args string) bool {
-	switch strings.ToLower(args) {
-	case "", "clear", "pause", "resume":
+	words := strings.Fields(strings.ToLower(args))
+	switch {
+	case len(words) == 0 || words[0] == "edit":
 		return true
+	case len(words) == 1:
+		return words[0] == "clear" || words[0] == "pause" || words[0] == "resume"
 	}
-	return strings.HasPrefix(strings.ToLower(args), "edit ")
+	return false
 }
 
 // dshSetGoal sets a goal. Over an unfinished one, which dsh does not replace
 // by itself (the page asked), and during a turn, it is a command dsh runs at
 // once; else it is sent like a message.
 func (m *Manager) dshSetGoal(id, line string) (sent bool, err error) {
+	shown := m.keptGoal(id)
 	// The engine knows of a goal changed in dsh itself.
 	if _, err := m.readyEngine(id); err != nil {
 		return false, err
@@ -527,7 +531,21 @@ func (m *Manager) dshSetGoal(id, line string) (sent bool, err error) {
 		return false, errors.New("session not found")
 	}
 	unfinished, working := r.goal != nil && r.goal.Status != "complete", r.turn
+	if unfinished && (shown == nil || shown.Objective != r.goal.Objective) {
+		// Set in dsh itself: the page did not know to ask.
+		defer m.mu.Unlock()
+		return false, fmt.Errorf("the session already has a goal, set in dsh: %q. Send the new one again to replace it", r.goal.Objective)
+	}
+	// The turn dsh starts for it is the user's.
+	r.dshGoal = true
 	m.mu.Unlock()
+	defer func() {
+		if err != nil {
+			m.mu.Lock()
+			r.dshGoal = false
+			m.mu.Unlock()
+		}
+	}()
 	if !unfinished && !working {
 		return true, m.Send(id, line)
 	}
@@ -539,12 +557,11 @@ func (m *Manager) dshSetGoal(id, line string) (sent bool, err error) {
 		return false, err
 	}
 	if unfinished {
-		if err := m.dshCommand(id, "/goal clear"); err != nil {
+		if err = m.dshCommand(id, "/goal clear"); err != nil {
 			return false, err
 		}
 	}
 	m.mu.Lock()
-	r.dshGoal = !r.turn
 	m.emit(r.session.ID, "user", userShown(line, nil, nil))
 	m.mu.Unlock()
 	return false, m.dshCommand(id, line)

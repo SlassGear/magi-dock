@@ -111,23 +111,13 @@ func (m *Manager) setOptions(id string, o Options, pursue bool) error {
 	r.optionsAsked++
 	asked, was := r.optionsAsked, m.options(r.session.ID)
 	m.mu.Unlock()
-	kept := o.Mode == was.Mode
 	o, err := m.dshCleared(id, was, o)
 	if err != nil {
 		return err
 	}
 	m.mu.Lock()
 	r = m.find(id)
-	if r.optionsAsked != asked {
-		// Chosen again while dsh's defaults were read: the page sends all
-		// settings each time, so the later choice has this one too.
-		m.mu.Unlock()
-		return nil
-	}
-	if now := m.options(r.session.ID); kept && now.Mode != was.Mode {
-		// dsh left plan mode meanwhile.
-		o.Mode = now.Mode
-	}
+	o = mergeChoice(was, m.options(r.session.ID), o, r.optionsAsked == asked)
 	if r.session.ReadOnly || m.catalog.Busy(r.session) && r.proc == nil {
 		m.mu.Unlock()
 		return errors.New("session is active in another client; read-only")
@@ -152,6 +142,26 @@ func (m *Manager) setOptions(id string, o Options, pursue bool) error {
 		go m.dshSyncOptions(key)
 	}
 	return nil
+}
+
+// mergeChoice puts a choice of settings, made when they were was, into the
+// settings now: reading dsh's defaults takes a while, and others can be
+// chosen meanwhile. Only what the choice changed counts, and of two for the
+// same setting the latest.
+func mergeChoice(was, now, choice Options, latest bool) Options {
+	pick := func(was, now, choice string) string {
+		if choice != was && (latest || now == was) {
+			return choice
+		}
+		return now
+	}
+	return Options{
+		Model:       pick(was.Model, now.Model, choice.Model),
+		Effort:      pick(was.Effort, now.Effort, choice.Effort),
+		Speed:       pick(was.Speed, now.Speed, choice.Speed),
+		Mode:        pick(was.Mode, now.Mode, choice.Mode),
+		Permissions: pick(was.Permissions, now.Permissions, choice.Permissions),
+	}
 }
 
 // codexApplyOptions gives a running Codex engine the chosen settings and,

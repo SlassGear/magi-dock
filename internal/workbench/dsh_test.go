@@ -562,7 +562,7 @@ func TestDeleteDshRecord(t *testing.T) {
 }
 
 func TestDshGoals(t *testing.T) {
-	for args, want := range map[string]bool{"": true, "pause": true, "Resume": true, "clear": true, "edit ship it": true, "clear the queue": false, "make it green": false} {
+	for args, want := range map[string]bool{"": true, "pause": true, "Resume": true, "clear": true, "edit ship it": true, "edit\nship it": true, "edit": true, "editorial": false, "clear the queue": false, "make it green": false} {
 		if got := dshGoalControl(args); got != want {
 			t.Errorf("/goal %s: control %v", args, got)
 		}
@@ -783,6 +783,42 @@ func TestDshLaterChoiceHolds(t *testing.T) {
 	}
 	if got := m.options("dsh:s1").Permissions; got != "read-only" {
 		t.Errorf("permissions %q", got)
+	}
+}
+
+func TestMergeChoice(t *testing.T) {
+	full := Options{Permissions: "danger-full-access", Mode: "plan"}
+	taken := Options{Permissions: "workspace-write", Mode: "plan"}
+	// "/model" and a plan approved meanwhile keep what they did not touch.
+	now := Options{Permissions: "danger-full-access", Mode: "default", Model: "p/m"}
+	if got := mergeChoice(full, now, taken, false); got != (Options{Permissions: "workspace-write", Mode: "default", Model: "p/m"}) {
+		t.Errorf("%+v", got)
+	}
+	now.Permissions = "read-only"
+	if got := mergeChoice(full, now, taken, false).Permissions; got != "read-only" {
+		t.Errorf("a later choice gave way: %s", got)
+	}
+	if got := mergeChoice(full, now, taken, true).Permissions; got != "workspace-write" {
+		t.Errorf("the latest choice gave way: %s", got)
+	}
+}
+
+// A goal set in dsh itself, which the page learns of as the engine opens the
+// session, is not replaced without asking.
+func TestDshGoalNotShown(t *testing.T) {
+	m, r, p := dshTestManager(t)
+	r.ready = false
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		m.mu.Lock()
+		r.goal, r.ready = &Goal{Objective: "from dsh", Status: "paused"}, true
+		m.mu.Unlock()
+	}()
+	if _, err := m.dshSetGoal("dsh:s1", "/goal new"); err == nil || !strings.Contains(err.Error(), "from dsh") {
+		t.Errorf("answered %v", err)
+	}
+	if len(p.sent) != 0 {
+		t.Errorf("sent %v", p.sent)
 	}
 }
 
