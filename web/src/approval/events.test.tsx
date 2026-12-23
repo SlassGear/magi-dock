@@ -576,3 +576,48 @@ describe("Antigravity ACP permission requests", () => {
     });
   });
 });
+
+describe("dsh requests", () => {
+  const read = (request: unknown) =>
+    parseRequest("dsh", request, () => undefined);
+  it("offers what dsh takes for a plan", () => {
+    expect(
+      read({ method: "dsh/plan", params: { plan: "# Plan" } }),
+    ).toMatchObject({
+      kind: "plan",
+      plan: "# Plan",
+      choices: [{ label: "Yes, carry it out" }, { label: "No, keep planning" }],
+    });
+  });
+  it("reads questions and a tool with its arguments", () => {
+    expect(
+      read({
+        method: "dsh/questions",
+        params: {
+          questions: [
+            {
+              id: "color",
+              question: "Which?",
+              multiSelect: true,
+              options: [{ label: "Red", description: "Warm" }],
+            },
+          ],
+        },
+      }),
+    ).toMatchObject({
+      kind: "questions",
+      questions: [
+        { id: "color", multi: true, other: true, options: [{ label: "Red" }] },
+      ],
+    });
+    expect(
+      read({
+        method: "session/request_permission",
+        params: { toolCall: { name: "Shell", rawInput: { command: "ls" } } },
+      }),
+    ).toMatchObject({
+      kind: "tool",
+      tool: { name: "Shell", input: { command: "ls" } },
+    });
+  });
+});

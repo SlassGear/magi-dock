@@ -529,6 +529,17 @@ func (m *Manager) subagentOf(r *runtime, v any) map[string]any {
 		}
 		return info
 	}
+	if r.session.Agent == "dsh" {
+		child := str(obj(obj(v)["params"])["sessionId"])
+		if child == "" || child == r.session.NativeID {
+			return nil
+		}
+		info := map[string]any{"session": nativeKey("dsh", child)}
+		if name := r.children[child]; name != "" {
+			info["description"] = name
+		}
+		return info
+	}
 	agent := str(obj(obj(v)["request"])["agent_id"])
 	if agent == "" || r.session.NativeID == "" {
 		return nil
@@ -574,9 +585,9 @@ func ownSubagents(r *runtime) map[string]bool {
 	if r.proc == nil || r.session.NativeID == "" || r.session.Agent == "agy" {
 		return out
 	}
-	if r.session.Agent == "codex" {
+	if r.session.Agent == "codex" || r.session.Agent == "dsh" {
 		for thread := range r.children {
-			out[nativeKey("codex", thread)] = r.childBusy[thread]
+			out[nativeKey(r.session.Agent, thread)] = r.childBusy[thread]
 		}
 		return out
 	}

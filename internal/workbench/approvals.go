@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -68,8 +69,8 @@ func (r *ApprovalRule) check() error {
 		if !approvalTools[r.Tool] {
 			return fmt.Errorf("tool %q is not one a rule may allow", r.Tool)
 		}
-		if r.Agent != "" && r.Agent != "claude" && r.Agent != "codex" {
-			return errors.New(`agent: "claude" or "codex"`)
+		if r.Agent != "" && r.Agent != "claude" && r.Agent != "codex" && r.Agent != "dsh" {
+			return errors.New(`agent: "claude", "codex" or "dsh"`)
 		}
 		if r.Command != "" && r.Tool != "Bash" {
 			return errors.New("command: only for Bash")
@@ -179,6 +180,20 @@ type approvalRequest struct {
 	command   string
 	path      string
 	questions []forwardQuestion
+	// What it does cannot be told from the request: no rule matches it.
+	byHand bool
+}
+
+// folder is where the request acts, "" when that cannot be told; session is
+// the session's folder, for requests that name none.
+func (r approvalRequest) folder(session string) string {
+	switch {
+	case r.byHand:
+		return ""
+	case r.cwd != "":
+		return r.cwd
+	}
+	return session
 }
 
 type forwardQuestion struct {
@@ -186,7 +201,7 @@ type forwardQuestion struct {
 	Options  []string
 }
 
-// describeRequest reads a Claude or Codex request (agy's always wait).
+// describeRequest reads a Claude, Codex or dsh request (agy's always wait).
 func describeRequest(agent string, v map[string]any) approvalRequest {
 	switch agent {
 	case "codex":
@@ -242,6 +257,80 @@ func describeRequest(agent string, v map[string]any) approvalRequest {
 			}
 		}
 		return r
+	case "dsh":
+		return describeDshRequest(v)
+	}
+	return approvalRequest{kind: "other"}
+}
+
+// The arguments of dsh's command and file tools.
+var dshToolArgs = map[string]bool{
+	"command": true, "workdir": true, "run_in_background": true, "timeoutMs": true,
+	"file_path": true, "content": true, "old_string": true, "new_string": true, "replace_all": true, "offset": true, "limit": true,
+	"description": true, "justification": true, "sandbox_permissions": true,
+}
+
+// describeDshRequest reads a request of dsh's: a command, or a file outside
+// what the session may change. The model can move a dsh session to another
+// folder or computer, so a rule holds only where dsh said where it works.
+func describeDshRequest(v map[string]any) approvalRequest {
+	p := obj(v["params"])
+	switch str(v["method"]) {
+	case "session/request_permission":
+		tc := obj(p["toolCall"])
+		in := obj(tc["rawInput"])
+		r := approvalRequest{kind: "tool", tool: str(tc["name"]), cwd: str(p["cwd"])}
+		r.byHand = r.cwd == ""
+		place := &r.path
+		switch r.tool {
+		case "Shell":
+			// Under its own name dsh could run another shell than Bash.
+			if r.tool = str(tc["title"]); r.tool == "bash" {
+				r.tool = "Bash"
+			}
+			r.command = str(in["command"])
+			place = new(string)
+			*place = str(in["workdir"])
+			if filepath.IsAbs(*place) {
+				r.cwd = *place
+			} else if *place != "" {
+				r.cwd = filepath.Join(r.cwd, *place)
+			}
+		case "Grep", "Glob":
+			// The pattern can reach outside the folder.
+			r.path, r.byHand = str(in["path"]), true
+		default:
+			if r.path = str(in["file_path"]); r.path == "" {
+				// A patch names its files in its text: no rule can tell
+				// where it writes, as with Codex's file changes.
+				r.tool, r.byHand = str(tc["title"]), true
+			}
+		}
+		// An argument not known here can change what the call does: a
+		// plugin of dsh's adds the computer to run it on.
+		for k := range in {
+			if !dshToolArgs[k] {
+				r.byHand = true
+			}
+		}
+		// dsh follows a link before "..", and "~" is a name to it.
+		if strings.HasPrefix(*place, "~") || slices.Contains(strings.Split(filepath.ToSlash(*place), "/"), "..") {
+			r.byHand = true
+		}
+		return r
+	case "dsh/questions":
+		var qs []forwardQuestion
+		for _, q := range anyList(p["questions"]) {
+			q := obj(q)
+			fq := forwardQuestion{ID: str(q["id"]), Text: str(q["question"])}
+			for _, o := range anyList(q["options"]) {
+				fq.Options = append(fq.Options, str(obj(o)["label"]))
+			}
+			qs = append(qs, fq)
+		}
+		if len(qs) > 0 {
+			return approvalRequest{kind: "question", questions: qs}
+		}
 	}
 	return approvalRequest{kind: "other"}
 }
@@ -332,7 +421,7 @@ var envAssignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 // goes through without the user (the rules, an assistant's settings and
 // routines, the agents' own permissions, git's hooks and settings).
 var guardedNames = map[string]bool{"approvals.toml": true, "assistant.toml": true, "settings.toml": true, "settings.json": true, "settings.local.json": true, "config.toml": true, ".gitconfig": true}
-var guardedDirs = map[string]bool{".git": true, ".claude": true, ".codex": true}
+var guardedDirs = map[string]bool{".git": true, ".claude": true, ".codex": true, ".dsh": true}
 
 func guardedPath(p string) bool {
 	p = resolved(p)
@@ -383,7 +472,7 @@ func wordPaths(w string) []string {
 // the assistants' outward scripts, as absolute paths. deep also asks git
 // (its aliases, the clone's hook): not under m.mu.
 func forbidden(req approvalRequest, cwd string, outward []string, deep bool) bool {
-	if req.kind != "tool" || !approvalTools[req.tool] {
+	if req.kind != "tool" || req.byHand || !approvalTools[req.tool] {
 		return true
 	}
 	if req.cwd != "" {
@@ -633,7 +722,7 @@ func (m *Manager) standingApproval(r *runtime, key, agent, cwd, run string, v ma
 // afterPending is called where a request starts to wait (m.mu held).
 func (m *Manager) afterPending(r *runtime, key string, v any) {
 	req, _ := v.(map[string]any)
-	if req == nil || (r.session.Agent != "claude" && r.session.Agent != "codex") {
+	if req == nil || r.session.Agent == "agy" {
 		return
 	}
 	go m.standingApproval(r, key, r.session.Agent, r.session.Cwd, r.routineRun, req)
@@ -791,7 +880,7 @@ func (m *Manager) answerForwarded(f forwarded, answer string) error {
 	parts := splitAnswers(answer, len(f.questions))
 	answers := map[string]any{}
 	for i, q := range f.questions {
-		if f.agent == "codex" {
+		if f.agent == "codex" || f.agent == "dsh" {
 			answers[q.ID] = map[string]any{"answers": []any{parts[i]}}
 		} else {
 			answers[q.ID] = parts[i]
@@ -961,7 +1050,8 @@ func (m *Manager) SuggestApprovalRules() ([]ApprovalRule, error) {
 	count := map[k]int{}
 	for _, e := range log {
 		// No rule matches an agy request yet: its approvals are only kept.
-		if e.Rule == "" && e.Kind == "tool" && e.Agent != "agy" {
+		// Without a folder it is not known where a request acted.
+		if e.Rule == "" && e.Kind == "tool" && e.Agent != "agy" && e.Cwd != "" {
 			count[k{e.Tool, e.Detail, e.Cwd}]++
 		}
 	}

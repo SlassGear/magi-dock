@@ -1,4 +1,5 @@
 import { ATTENTION_LABEL } from "../attention";
+import type { AgentId } from "../lib/agents";
 // Sidebar view model: pinned, active and a project → session → subsession
 // tree, derived from native sessions plus workbench-only preferences.
 
@@ -12,7 +13,7 @@ export type Session = {
   recordMissing?: boolean;
   source?: string;
   id: string;
-  agent: "claude" | "codex" | "agy";
+  agent: AgentId;
   cwd: string;
   title: string;
   nativeId: string;
@@ -561,5 +562,7 @@ export function resumeCommand(s: Session) {
   const cwd = `'${s.cwd.replace(/'/g, `'\\''`)}'`;
   if (s.agent === "codex") return `cd ${cwd} && codex resume ${s.nativeId}`;
   if (s.agent === "agy") return `cd ${cwd} && agy --resume ${s.nativeId}`;
+  // dsh opens a session in its own page, not from the command line.
+  if (s.agent === "dsh") return `cd ${cwd} && dsh`;
   return `cd ${cwd} && claude --resume ${s.nativeId}`;
 }

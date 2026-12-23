@@ -18,6 +18,17 @@ export function resetTime(
   return `${new Date(at).toLocaleString()} (in ${days ? `${days}d ` : ""}${Math.floor((minutes % 1440) / 60)}h ${minutes % 60}m)`;
 }
 
+// What is left on a DeepSeek account ("CNY 12.30"), with what was given.
+export function dshBalance(usage?: Record<string, any>): string {
+  const wallets = (v: unknown) =>
+    (Array.isArray(v) ? v : []).map((w) => `${w?.currency} ${w?.balance}`);
+  const paid = wallets(usage?.balance);
+  const bonus = wallets(usage?.bonus);
+  return [paid.join(" · "), bonus.length ? `${bonus.join(" · ")} granted` : ""]
+    .filter(Boolean)
+    .join(", plus ");
+}
+
 export type QuotaWindow = {
   kind: string;
   label: string;
@@ -76,9 +87,17 @@ export function quotaWindows(
             : undefined;
         const win = String(b?.window ?? "");
         const kind =
-          win === "5h" ? "session" : win === "weekly" ? "weekly_all" : win || "quota";
+          win === "5h"
+            ? "session"
+            : win === "weekly"
+              ? "weekly_all"
+              : win || "quota";
         const label =
-          win === "5h" ? "5h" : win === "weekly" ? "Weekly" : String(b?.name || "Quota");
+          win === "5h"
+            ? "5h"
+            : win === "weekly"
+              ? "Weekly"
+              : String(b?.name || "Quota");
         // agy reports epoch zero when a bucket hasn't been touched yet.
         const resetsAt =
           b?.reset_time && !String(b.reset_time).startsWith("1970-01-01")

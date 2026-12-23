@@ -43,6 +43,7 @@ import { Button } from "../components/ui/button";
 import { ManualCopyDialog } from "../components/ManualCopyDialog";
 import { copyText } from "../lib/copy";
 import { AgentIcon, StatusIcon, statusLabel } from "../components/AgentIcon";
+import { AGENT_IDS, agentLabel, type AgentId } from "../lib/agents";
 import { AssistantIcon, iconOf } from "../components/AssistantIcon";
 import { LogoLockup } from "../components/Logo";
 import { ATTENTION_LABEL } from "../attention";
@@ -155,10 +156,10 @@ function RowMenu({
   const [copied, setCopied] = useState("");
   const [manual, setManual] = useState<string | null>(null);
   const hidden = actions.prefs.hidden.includes(session.id);
-  // Codex archives and deletes threads natively; Antigravity deletes natively
-  // and hides instead of archiving; Claude Code keeps workbench-only hide.
+  // Codex archives and deletes threads natively; Antigravity and DSH sessions
+  // are deleted and hidden, not archived; Claude Code's only hidden.
   const canArchive = session.agent === "codex";
-  const canDelete = session.agent === "codex" || session.agent === "agy";
+  const canDelete = session.agent !== "claude";
   const [pos, setPos] = useState({
     top: anchor.bottom + 4,
     left: anchor.right - 220,
@@ -374,7 +375,7 @@ const SessionRow = memo(function SessionRow({
             type="button"
             className="session-main"
             aria-current={selected ? "page" : undefined}
-            title={`${node.title} · ${s.agent === "codex" ? "Codex" : s.agent === "agy" ? "Antigravity" : "Claude"} · ${(s.attention && ATTENTION_LABEL[s.attention]) || statusLabels[s.status] || s.status}`}
+            title={`${node.title} · ${agentLabel(s.agent)} · ${(s.attention && ATTENTION_LABEL[s.attention]) || statusLabels[s.status] || s.status}`}
             onClick={() => actions.onSelect(s.id)}
           >
             <AgentIcon agent={s.agent} size={16} />
@@ -996,7 +997,7 @@ function AssistantRow({
   drag: AssistantDrag;
   // It is the assistant open now: highlighted.
   open: boolean;
-  installed?: { claude?: boolean; codex?: boolean; agy?: boolean };
+  installed?: Partial<Record<AgentId, boolean>>;
   // Its routine runs waiting for approval: shown first, like a session
   // that needs the user.
   runs?: number;
@@ -1211,7 +1212,7 @@ function AssistantRow({
             <>
               <div className="row-menu-sep" />
               <div className="row-menu-label">Default agent</div>
-              {(["claude", "codex", "agy"] as const).map((v) => (
+              {AGENT_IDS.map((v) => (
                 <button
                   key={v}
                   type="button"
@@ -1232,11 +1233,7 @@ function AssistantRow({
                     <AgentIcon agent={v} size={14} />
                   )}
                   <span>
-                    {v === "claude"
-                      ? "Claude"
-                      : v === "codex"
-                        ? "Codex"
-                        : "Antigravity"}
+                    {agentLabel(v)}
                     {installed?.[v] === false && " (not installed)"}
                   </span>
                 </button>

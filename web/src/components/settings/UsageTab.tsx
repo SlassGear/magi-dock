@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { api } from "../../lib/api";
-import { AGENT_IDS, type AgentId } from "../../lib/agents";
-import { AGENT_NAMES } from "../../lib/about";
+import { AGENT_IDS, agentName, type AgentId } from "../../lib/agents";
 import {
+  dshBalance,
   quotaWindows,
   quotaExpired,
   resetTime,
@@ -99,20 +99,21 @@ export function AgentUsage({
     };
   }, [active, agent]);
   const windows = quotaWindows(agent, data?.usage);
+  const balance = agent === "dsh" ? dshBalance(data?.usage) : "";
   return (
     <section
       className="settings-section"
-      aria-label={`${AGENT_NAMES[agent]} usage`}
+      aria-label={`${agentName(agent)} usage`}
     >
       <div className="settings-usage-head">
-        <h3>{AGENT_NAMES[agent]}</h3>
+        <h3>{agentName(agent)}</h3>
         <Button
           type="button"
           variant="outline"
           size="sm"
           disabled={busy}
           onClick={() => refresh.current(true)}
-          aria-label={`Refresh ${AGENT_NAMES[agent]} usage`}
+          aria-label={`Refresh ${agentName(agent)} usage`}
         >
           <RefreshCw size={13} className={busy ? "spin" : undefined} />
           {busy ? "Refreshing…" : "Refresh"}
@@ -127,13 +128,21 @@ export function AgentUsage({
       {windows.map((q, i) => (
         <UsageWindow key={i} window={q} />
       ))}
-      {!windows.length && (
+      {balance && (
+        <div className="settings-quota-window">
+          <strong>Balance</strong>
+          <div>{balance}</div>
+        </div>
+      )}
+      {!windows.length && !balance && (
         <p className="subtle">
           {busy && !data
             ? "Loading usage…"
             : error && !data
               ? "Usage unavailable. Check this CLI in Settings → Agents."
-              : "No quota windows reported. This does not establish unlimited usage."}
+              : agent === "dsh"
+                ? "DeepSeek reports a balance only when dsh is signed in with a DeepSeek account."
+                : "No quota windows reported. This does not establish unlimited usage."}
         </p>
       )}
       <BankedResets

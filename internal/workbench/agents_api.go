@@ -65,7 +65,7 @@ type conflictError struct{ msg string }
 
 func (e conflictError) Error() string { return e.msg }
 
-var agentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "agy": "Antigravity"}
+var agentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "agy": "Antigravity", "dsh": "DeepSeek Harness"}
 
 // versionLooksRight is whether --version output is the agent's CLI.
 func versionLooksRight(agent, version string) bool {
@@ -77,6 +77,9 @@ func versionLooksRight(agent, version string) bool {
 		// also verifies --help identifies agy.
 		parts := strings.Split(strings.TrimPrefix(strings.TrimSpace(version), "v"), ".")
 		return len(parts) >= 2 && len(parts[0]) > 0 && parts[0][0] >= '0' && parts[0][0] <= '9'
+	case "dsh":
+		known, _ := dshVersion(version)
+		return known
 	default:
 		return strings.Contains(version, "(Claude Code)")
 	}
@@ -115,6 +118,9 @@ func checkProgram(agent, path string) (version string, err error) {
 			version = "no output"
 		}
 		return version, fmt.Errorf("does not look like %s (--version: %s)", agentNames[agent], clip(version, 80))
+	}
+	if _, supported := dshVersion(version); agent == "dsh" && !supported {
+		return version, fmt.Errorf("dsh %s is not supported: Magi Dock needs dsh %s", version, dshVersions)
 	}
 	return version, nil
 }
@@ -185,6 +191,8 @@ func loginCommand(agent string, s AgentSetup) string {
 		command = program + " login"
 	case "agy":
 		command = program + " acp --login"
+	case "dsh":
+		return ""
 	default:
 		command = program + " auth login"
 	}
@@ -265,6 +273,10 @@ func askSignIn(agent string, run agentRun) signIn {
 		return signIn{Checked: true, SignedIn: v.LoggedIn, Method: method, Account: account}
 	case "agy":
 		return askAgySignIn(ctx, run)
+	case "dsh":
+		// dsh can say that a credential is stored, not that it works, and
+		// says nothing of an API key: no state is better than a wrong one.
+		return signIn{}
 	default:
 		out, _ := run.commandContext(ctx, "login", "status").CombinedOutput()
 		for _, line := range strings.Split(stripANSI(string(out)), "\n") {

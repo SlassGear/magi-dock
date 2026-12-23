@@ -140,6 +140,11 @@ func (m *Manager) Rename(id, title string) (bool, error) {
 			m.catalog.mu.Unlock()
 		}
 	}
+	// dsh renames a session it has open; asleep, the name is the workbench's.
+	if s.Agent == "dsh" && live && title != "" {
+		_, err := m.rpc(s.ID, "session/rename", map[string]any{"title": title})
+		native = err == nil
+	}
 	m.prefsMu.Lock()
 	defer m.prefsMu.Unlock()
 	p := m.Prefs()

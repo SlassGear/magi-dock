@@ -29,13 +29,15 @@ import (
 //     items come on the same connection (codexAgent*). It is listed as an
 //     agent like Claude's, at work while its thread has a turn;
 //     turn/interrupt on its thread stops that turn.
+//   - dsh sends its list of commands in the background (job/list) and says
+//     when a subagent works.
 //   - Anything else the engine left running (a server started with nohup) is
 //     an extra process in its unit or process group.
 
 // BackgroundTask is one piece of work, running or recently ended.
 type BackgroundTask struct {
 	ID          string `json:"id"`
-	Source      string `json:"source"` // claude | codex | process
+	Source      string `json:"source"` // claude | codex | dsh | process
 	Kind        string `json:"kind"`   // shell, monitor, agent, mcp, workflow, terminal, process, task
 	Description string `json:"description"`
 	// running, or how it ended: completed, failed, stopped, ended (gone
@@ -132,9 +134,9 @@ func (m *Manager) endTask(r *runtime, t *BackgroundTask, status, summary string)
 		t.Summary = summary
 	}
 	defer m.trimFinished(r)
-	// Claude's record says how it ended; a Codex subagent's reply is in the
-	// conversation already.
-	if (t.Source == "claude" && status != "ended") || (t.Source == "codex" && t.Kind == "agent") {
+	// Claude's record says how it ended, as dsh's does; a Codex subagent's
+	// reply is in the conversation already.
+	if (t.Source == "claude" && status != "ended") || t.Source == "dsh" || (t.Source == "codex" && t.Kind == "agent") {
 		return
 	}
 	text := t.Summary
@@ -318,7 +320,7 @@ func tasksOf(r *runtime) []BackgroundTask {
 	out := []BackgroundTask{}
 	for _, t := range r.tasks {
 		c := *t
-		c.Output = c.outputFile != ""
+		c.Output = c.outputFile != "" || c.Source == "dsh" && c.Kind != "agent"
 		// A Claude subagent's record is named after its task.
 		if c.Kind == "agent" && c.Source == "claude" && c.Session == "" && r.session.NativeID != "" {
 			c.Session = claudeSubagentSession(r.session.NativeID, c.ID)
@@ -566,6 +568,12 @@ func (m *Manager) StopBackground(id, taskID string) error {
 			} else {
 				_, err = m.rpc(id, "thread/backgroundTerminals/terminate", map[string]any{"threadId": thread, "processId": strings.TrimPrefix(t.ID, "terminal:")})
 			}
+		case "dsh":
+			if t.Kind == "agent" {
+				_, err = m.rpc(id, "subagent/stop", map[string]any{"sessionId": t.thread})
+			} else {
+				_, err = m.rpc(id, "job/kill", map[string]any{"jobId": t.ID})
+			}
 		case "process":
 			err = m.stopOther(id, t.PID)
 		}
@@ -637,15 +645,28 @@ func containsInt(list []int, v int) bool {
 	return false
 }
 
-// TaskOutput is the end of a Claude task's output file.
+// TaskOutput is the end of what a background command wrote: a Claude task's
+// output file, or what dsh keeps of it.
 func (m *Manager) TaskOutput(id, taskID string) (string, error) {
 	m.mu.Lock()
 	r := m.find(id)
-	path := ""
+	path, dsh := "", false
 	if r != nil && r.tasks[taskID] != nil {
-		path = r.tasks[taskID].outputFile
+		path, dsh = r.tasks[taskID].outputFile, r.tasks[taskID].Source == "dsh"
 	}
 	m.mu.Unlock()
+	const tail = 64 * 1024
+	if dsh {
+		res, err := m.rpc(id, "job/output", map[string]any{"jobId": taskID})
+		if err != nil {
+			return "", err
+		}
+		s := str(res["text"])
+		if len(s) > tail {
+			s = strings.ToValidUTF8(s[len(s)-tail:], "")
+		}
+		return s, nil
+	}
 	if path == "" {
 		return "", errors.New("no output for this task")
 	}
@@ -658,7 +679,6 @@ func (m *Manager) TaskOutput(id, taskID string) (string, error) {
 	if err != nil || !info.Mode().IsRegular() {
 		return "", errors.New("no output for this task")
 	}
-	const tail = 64 * 1024
 	if info.Size() > tail {
 		if _, err := f.Seek(-tail, io.SeekEnd); err != nil {
 			return "", err

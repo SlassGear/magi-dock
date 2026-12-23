@@ -13,14 +13,15 @@ import (
 // Engines started while a message is being written (docs/architecture.md#warm-start).
 // Antigravity signs in and reads its models on the first session request of
 // each process (about 3 s), and Codex starts its MCP servers with the
-// thread: done while the user types, the message need not wait for them.
+// thread: done while the user types, the message need not wait for them. dsh
+// takes a second to come up.
 // Claude is ready in a few hundred milliseconds and is left alone.
 
 // warmIdle is how long a spare engine waits for its message after the last
 // sign of writing.
 var warmIdle = 2 * time.Minute
 
-func warms(agent string) bool { return agent == "codex" || agent == "agy" }
+func warms(agent string) bool { return agent != "claude" }
 
 // spare is an engine for a session that does not exist yet: started with the
 // folder and settings of the box being written in, never listed, and handed
@@ -67,7 +68,7 @@ func (sp *spare) initialized() {
 	if sp.agent == "codex" {
 		_ = sp.proc.Input(map[string]any{"method": "initialized"})
 		_ = sp.proc.Input(map[string]any{"id": "thread", "method": "thread/start", "params": codexThreadParams(sp.cwd, sp.permissions)})
-	} else if sp.target == nil {
+	} else if sp.agent == "agy" && sp.target == nil {
 		// Any session request makes agy sign in; this one leaves no
 		// conversation behind if the message is never sent.
 		_ = sp.proc.Input(map[string]any{"jsonrpc": "2.0", "id": "warm", "method": "session/list", "params": map[string]any{}})
@@ -160,7 +161,7 @@ func (m *Manager) WarmNew(agent, cwd string, chosen *Options) error {
 	sp := &spare{id: token()[:24], agent: agent, cwd: abs, permissions: options.Permissions, run: run}
 	launched := Session{ID: sp.id, Agent: agent, Cwd: abs, Workspace: workspaceNamespace(abs), Status: "sleeping", run: run}
 	launched.run.Env = m.engineEnv(run.Env, sp.id)
-	if sp.proc, err = m.launch(launched, sp.message, func(err error) {
+	if sp.proc, err = m.startEngine(launched, sp.message, func(err error) {
 		sp.exited(err)
 		m.spareEnded(sp)
 	}); err != nil {
@@ -173,8 +174,11 @@ func (m *Manager) WarmNew(agent, cwd string, chosen *Options) error {
 		m.dropSpare(sp)
 	})
 	first := codexInitializeRequest()
-	if agent == "agy" {
+	switch agent {
+	case "agy":
 		first = agyInitializeRequest()
+	case "dsh":
+		first = dshInitializeRequest()
 	}
 	if err := sp.proc.Input(first); err != nil {
 		m.dropSpare(sp)

@@ -35,7 +35,7 @@ import {
   type Assistant,
 } from "../lib/assistants";
 import { OPTION_KEYS } from "../agentOptions";
-import type { AgentId } from "../lib/agents";
+import { AGENT_IDS, agentLabel, agentName, type AgentId } from "../lib/agents";
 import { QuickStart } from "../assistants/QuickStart";
 import { AssistantHome } from "../assistants/lazy";
 import { CommandMenu } from "../composer/CommandMenu";
@@ -57,7 +57,7 @@ import {
 } from "../composer/snippets";
 import { apiUrl, storageKey } from "../lib/base";
 
-type Agent = "claude" | "codex" | "agy";
+type Agent = AgentId;
 const STORE = "workbench-new";
 
 function remembered(): { agent?: Agent; cwd?: string } {
@@ -378,12 +378,6 @@ export function NewSession({
     if (writing) warmNew();
   }, [writing, agent, cwd, options.permissions]);
   const start = useEngineStart(busy, agent, cwd);
-  const agentName =
-    agent === "claude"
-      ? "Claude Code"
-      : agent === "codex"
-        ? "Codex"
-        : "Antigravity";
   return (
     <div className="new-session">
       <div className="new-hero">
@@ -396,7 +390,7 @@ export function NewSession({
                   : "A fresh conversation"
                 : "A new request"}
               {" · "}
-              {agentName}
+              {agentName(agent)}
             </p>
           </>
         ) : (
@@ -408,7 +402,7 @@ export function NewSession({
                   ? cwd.split("/").filter(Boolean).pop()
                   : "Choose a project")}
               {" · "}
-              {agentName}
+              {agentName(agent)}
             </p>
           </>
         )}
@@ -457,7 +451,7 @@ export function NewSession({
           rows={2}
           autoFocus
           aria-label="First message"
-          placeholder={`Describe a task for ${agentName}…`}
+          placeholder={`Describe a task for ${agentName(agent)}…`}
           value={text}
           disabled={busy}
           onChange={(e) => {
@@ -508,13 +502,8 @@ export function NewSession({
         <div className="composer-bottom">
           <AddFiles disabled={busy} onFiles={images.add} />
           <div className="agent-switch" role="radiogroup" aria-label="Agent">
-            {(["claude", "codex", "agy"] as Agent[]).map((a) => {
-              const name =
-                a === "claude"
-                  ? "Claude"
-                  : a === "codex"
-                    ? "Codex"
-                    : "Antigravity";
+            {AGENT_IDS.map((a) => {
+              const name = agentLabel(a);
               const why = agent === a ? undefined : unavailable(a);
               return (
                 <button

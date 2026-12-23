@@ -1,3 +1,4 @@
+import { agentLabel, type AgentId } from "../lib/agents";
 import { useEffect, useRef, useState } from "react";
 import { Download, Loader2, RefreshCw } from "lucide-react";
 import { api } from "../lib/api";
@@ -18,7 +19,7 @@ import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
 import { SettingsDisclosure } from "../components/settings/SettingsDisclosure";
 
-type Agent = "claude" | "codex" | "agy";
+type Agent = AgentId;
 
 // Assistants from a catalog (docs/architecture.md#catalogs): what it offers, Install, and for a
 // repository made before catalogs, binding its assistants to it. The
@@ -306,11 +307,7 @@ function CatalogItem({
                     onClick={() => setAgent(a)}
                   >
                     <AgentIcon agent={a} size={16} decorative />
-                    {a === "codex"
-                      ? "Codex"
-                      : a === "agy"
-                        ? "Antigravity"
-                        : "Claude"}
+                    {agentLabel(a)}
                   </button>
                 ))}
               </div>

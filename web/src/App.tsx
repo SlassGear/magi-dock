@@ -140,6 +140,7 @@ import {
   startingVerb,
   turnClock,
 } from "./composer/StatusLine";
+import { agentName } from "./lib/agents";
 import { GoalBar } from "./composer/GoalBar";
 import { goalChanged, useGoal } from "./composer/goal";
 import { BackgroundTray } from "./composer/BackgroundTray";
@@ -1341,7 +1342,7 @@ export default function App() {
   const answerRef = useRef<(text: string) => Promise<void>>(async () => {});
   answerRef.current = (text) => sendMessage(text, running ? "steer" : "send");
   // Workbench "/" commands from the composer, and the plan choices.
-  const runCommand = async (name: string, args: string) => {
+  const runCommand = async (name: string, args: string, replaces?: string) => {
     if (!current) return;
     setError("");
     try {
@@ -1352,6 +1353,7 @@ export default function App() {
       }>(`sessions/${encodeURIComponent(current.id)}/command`, "POST", {
         name,
         args,
+        replaces,
       });
       // Settings commands show in the pills right away.
       if (res.options)
@@ -1372,6 +1374,8 @@ export default function App() {
       // /fork opens the new session.
       if (res.session) selectSession(res.session);
     } catch (e) {
+      // Refused over a goal the page did not know of: asked next time.
+      if (name === "goal") goalChanged(current.id);
       catchError(e);
       throw e;
     }
@@ -1452,8 +1456,8 @@ export default function App() {
         const id =
           current?.agent === "claude" && agentId
             ? `${current.id}:agent-${agentId}`
-            : current?.agent === "codex" && threadId
-              ? `codex:${threadId}`
+            : threadId && current
+              ? `${current.agent}:${threadId}`
               : "";
         return id && childKey.split("\n").includes(id) ? id : undefined;
       },
@@ -2199,13 +2203,7 @@ export default function App() {
                   <AgentIcon agent={current.agent} size={48} />
                   <h1>Start here.</h1>
                   <p>
-                    Send a task to start{" "}
-                    {current.agent === "claude"
-                      ? "Claude Code"
-                      : current.agent === "codex"
-                        ? "Codex"
-                        : "Antigravity"}
-                    .
+                    Send a task to start {agentName(current.agent)}.
                     <br />
                     Context and settings are managed by the local CLI.
                   </p>
@@ -2754,8 +2752,8 @@ export default function App() {
               </DialogTitle>
               <p>
                 <strong>{displayTitle(deleting, sidebarPrefs.prefs)}</strong>{" "}
-                {deleting.agent === "agy"
-                  ? "will be deleted from Antigravity. This cannot be undone."
+                {deleting.agent === "agy" || deleting.agent === "dsh"
+                  ? `will be deleted from ${agentName(deleting.agent)}. This cannot be undone.`
                   : "will be deleted from Codex, including the Codex app and CLI. This cannot be undone."}
               </p>
               {!deleting.archived && (

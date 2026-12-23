@@ -31,6 +31,14 @@ func pendingKind(agent string, request map[string]any) string {
 			return "question"
 		}
 		return "approval"
+	case "dsh":
+		switch str(request["method"]) {
+		case "dsh/questions":
+			return "question"
+		case "dsh/plan":
+			return "plan"
+		}
+		return "approval"
 	}
 	req := obj(request["request"])
 	switch str(req["tool_name"]) {

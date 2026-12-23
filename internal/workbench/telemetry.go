@@ -94,41 +94,65 @@ func (m *Manager) options(id string) Options {
 	return o
 }
 func (m *Manager) SetOptions(id string, o Options) error {
-	return m.setOptions(id, o, true)
+	_, err := m.changeOptions(id, func(now *Options) { *now = o }, true)
+	return err
 }
 
-// setOptions keeps the session's settings. A running Codex engine gets them
-// at once (see codexSyncSettings); with pursue, an active goal held back by
-// Plan mode starts when the mode leaves Plan, which Codex does not do by
-// itself. "/default <task>" sends a task instead, after which Codex goes on
-// with the goal anyway.
-func (m *Manager) setOptions(id string, o Options, pursue bool) error {
+// changeOptions changes the session's settings and returns those now kept,
+// one change at a time: reading dsh's defaults takes a while, and a later
+// choice must start from the earlier one's result. A running Codex engine
+// gets them at once (see codexSyncSettings); with pursue, an active goal
+// held back by Plan mode starts when the mode leaves Plan, which Codex does
+// not do by itself. "/default <task>" sends a task instead, after which
+// Codex goes on with the goal anyway.
+func (m *Manager) changeOptions(id string, change func(*Options), pursue bool) (Options, error) {
 	if err := m.Attach(id); err != nil {
-		return err
+		return Options{}, err
 	}
 	m.mu.Lock()
 	r := m.find(id)
+	m.mu.Unlock()
+	r.optionsMu.Lock()
+	defer r.optionsMu.Unlock()
+	m.mu.Lock()
+	was := m.options(r.session.ID)
+	m.mu.Unlock()
+	o := was
+	change(&o)
+	kept := o.Mode == was.Mode
+	o, err := m.dshCleared(id, was, o)
+	if err != nil {
+		return was, err
+	}
+	m.mu.Lock()
+	if now := m.options(r.session.ID); kept && now.Mode != was.Mode {
+		// dsh left plan mode meanwhile.
+		o.Mode = now.Mode
+	}
 	if r.session.ReadOnly || m.catalog.Busy(r.session) && r.proc == nil {
 		m.mu.Unlock()
-		return errors.New("session is active in another client; read-only")
+		return was, errors.New("session is active in another client; read-only")
 	}
 	if err := m.store.setting("options:"+r.session.ID, o); err != nil {
 		m.mu.Unlock()
-		return err
+		return was, err
 	}
 	if r.session.Agent == "agy" && o.Permissions == agyFullAccess {
 		m.agyAllowWaiting(r)
 	}
 	liveCodex := r.session.Agent == "codex" && r.proc != nil && r.ready
 	liveAgy := r.session.Agent == "agy" && r.proc != nil && r.ready
+	liveDsh := r.session.Agent == "dsh" && r.proc != nil && r.ready
 	key, thread := r.session.ID, r.session.NativeID
 	m.mu.Unlock()
 	if liveCodex {
 		go m.codexApplyOptions(key, thread, pursue)
 	} else if liveAgy {
 		go m.agySyncOptions(key, thread)
+	} else if liveDsh {
+		go m.dshSyncOptions(key)
 	}
-	return nil
+	return o, nil
 }
 
 // codexApplyOptions gives a running Codex engine the chosen settings and,
@@ -301,6 +325,24 @@ func (m *Manager) probeMetadata(agent, cwd string, usageOnly bool) metadata {
 		result.Error = e.Error()
 		return result
 	}
+	if agent == "dsh" {
+		if usageOnly {
+			usage, err := m.dshBalance(cwd)
+			if err != nil {
+				result.UsageError = err.Error()
+			}
+			result.Usage = usage
+			return result
+		}
+		offered, err := m.probeDsh(cwd)
+		if err != nil {
+			result.Error = err.Error()
+			return result
+		}
+		result.Models, result.Permissions, result.Modes = offered.Models, offered.Permissions, offered.Modes
+		result.Defaults, result.Commands, result.Skills = offered.Defaults, offered.Commands, offered.Skills
+		return result
+	}
 	if agent == "agy" {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
@@ -452,6 +494,8 @@ func (m *Manager) rpcContext(ctx context.Context, id, method string, params map[
 		v = map[string]any{"type": "control_request", "request_id": key, "request": params}
 	case "agy":
 		v = map[string]any{"jsonrpc": "2.0", "id": key, "method": method, "params": params}
+	case "dsh":
+		v = map[string]any{"jsonrpc": "2.0", "id": key, "method": method, "params": params}
 	}
 	err := r.proc.Input(v)
 	m.mu.Unlock()
@@ -483,6 +527,9 @@ func (m *Manager) applyOptions(id string) error {
 	}
 	if agent == "agy" {
 		return m.agyApplyOptions(id, "")
+	}
+	if agent == "dsh" {
+		return m.dshApplyOptions(id)
 	}
 	if agent == "claude" {
 		if o.Model == "" && previous.Model != "" {
@@ -979,6 +1026,12 @@ func (m *Manager) nativeUsage(id string) Telemetry {
 	if !ok {
 		return t
 	}
+	if s.Agent == "dsh" {
+		if usage, err := m.catalog.dshUsage(s); err == nil {
+			return usage
+		}
+		return t
+	}
 	file, ok := m.catalog.record(id)
 	if !ok {
 		return t
@@ -1230,8 +1283,9 @@ func rpcTimeout(method string) time.Duration {
 	if method == "side_question" {
 		return 12 * time.Minute
 	}
-	// Answered when agy's side answer ends, which no clock decides (side.go).
-	if method == "session/prompt" {
+	// Answered when the side answer ends, which no clock decides (side.go):
+	// dsh's and agy's.
+	if method == "side/prompt" || method == "session/prompt" {
 		return 24 * time.Hour
 	}
 	// Only an early start for settings the next turn carries anyway; a CLI

@@ -179,6 +179,7 @@ func (m *Manager) Tidy() {
 	if err := m.pruneTerminalAudit(time.Now().Add(-eventRetention)); err != nil {
 		fmt.Fprintln(os.Stderr, "prune terminal audit:", err)
 	}
+	pruneDshCheckpoints(m.store.dir, time.Now().Add(-eventRetention))
 	// Images added for messages: a week after last use, 1 GB at most.
 	if n := m.uploads.Tidy(eventRetention, uploadsKeepBytes); n > 0 {
 		fmt.Fprintln(os.Stderr, "removed", n, "images added for messages")

@@ -628,12 +628,18 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if parts[2] == "options" && r.Method == "PATCH" {
-			var o Options
-			if err := decode(w, r, &o); err != nil {
+			// Only the settings that change: the page may not know yet
+			// of others chosen elsewhere.
+			var change json.RawMessage
+			err := decode(w, r, &change)
+			if err == nil {
+				err = json.Unmarshal(change, &Options{})
+			}
+			if err != nil {
 				bad(w, err)
 				return
 			}
-			if err := m.SetOptions(id, o); err != nil {
+			if _, err := m.changeOptions(id, func(o *Options) { _ = json.Unmarshal(change, o) }, true); err != nil {
 				bad(w, err)
 				return
 			}
@@ -1314,10 +1320,10 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			}
 			err = endErr
 		case "command":
-			var v struct{ Name, Args string }
+			var v struct{ Name, Args, Replaces string }
 			if err = decode(w, r, &v); err == nil {
 				var res CommandResult
-				if res, err = m.RunCommand(id, v.Name, v.Args); err == nil {
+				if res, err = m.runCommand(id, v.Name, v.Args, v.Replaces); err == nil {
 					writeJSON(w, res)
 					return
 				}

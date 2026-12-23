@@ -1,8 +1,26 @@
 // The Agents settings (internal/workbench/agents_api.go): which program runs
 // each agent and where it keeps its data, and signing a CLI in from here.
 
-export type AgentId = "claude" | "codex" | "agy";
-export const AGENT_IDS: AgentId[] = ["claude", "codex", "agy"];
+export type AgentId = "claude" | "codex" | "agy" | "dsh";
+
+// Every agent, in the order lists show them: a short name for buttons and
+// rows, and the product's own.
+const AGENTS: Record<AgentId, { label: string; name: string }> = {
+  claude: { label: "Claude", name: "Claude Code" },
+  codex: { label: "Codex", name: "Codex" },
+  agy: { label: "Antigravity", name: "Antigravity" },
+  dsh: { label: "DSH", name: "DeepSeek Harness" },
+};
+export const AGENT_IDS = Object.keys(AGENTS) as AgentId[];
+
+export const isAgent = (v: string | undefined): v is AgentId =>
+  !!v && Object.hasOwn(AGENTS, v);
+
+export const agentLabel = (agent: string): string =>
+  isAgent(agent) ? AGENTS[agent].label : agent;
+
+export const agentName = (agent: string): string =>
+  isAgent(agent) ? AGENTS[agent].name : agent;
 
 export type SignIn = {
   checked: boolean;
@@ -76,8 +94,8 @@ const trim = (s?: string) => (s ?? "").trim();
 export function sameSetup(a: AgentsSetup, b: AgentsSetup): boolean {
   return AGENT_IDS.every(
     (id) =>
-      trim(a[id].path) === trim(b[id].path) &&
-      trim(a[id].home) === trim(b[id].home),
+      trim(a[id]?.path) === trim(b[id]?.path) &&
+      trim(a[id]?.home) === trim(b[id]?.home),
   );
 }
 

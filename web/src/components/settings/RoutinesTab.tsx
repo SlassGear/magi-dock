@@ -1,3 +1,4 @@
+import { agentLabel } from "../../lib/agents";
 import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "../../lib/api";
@@ -88,7 +89,7 @@ export function RoutinesTab({
       return t.background
         ? `In the background, as ${t.assistant}`
         : "To the assistant " + t.assistant;
-    return `New ${t.agent === "claude" ? "Claude" : t.agent === "codex" ? "Codex" : "Antigravity"} session in ${t.cwd}`;
+    return `New ${agentLabel(t.agent)} session in ${t.cwd}`;
   };
   // Who made it, when not the user in this page.
   const made = (r: Routine) => {

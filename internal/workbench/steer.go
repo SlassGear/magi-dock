@@ -104,6 +104,9 @@ func (m *Manager) steerWith(id, text string, images []string, tag string) (Steer
 	if agent == "agy" {
 		return m.steerAgy(id, text, prepared, tag, images, pics)
 	}
+	if agent == "dsh" {
+		return m.steerDsh(id, text, prepared, tag, images, pics)
+	}
 	return m.steerClaude(id, text, prepared, tag, images, pics)
 }
 

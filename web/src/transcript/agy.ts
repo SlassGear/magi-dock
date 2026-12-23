@@ -1,7 +1,10 @@
-// Antigravity CLI (agy) ACP adapter. Maps `session/update` notifications
-// (both live and replayed from `session/load` / `transcript.jsonl`) to
-// protocol-neutral transcript blocks.
+// ACP adapter, for Antigravity CLI (agy) and DeepSeek Harness (dsh). Maps
+// `session/update` notifications (both live and replayed from `session/load` /
+// `transcript.jsonl`) to protocol-neutral transcript blocks. dsh's are made by
+// the server (internal/workbench/dsh_events.go) and name each block (itemId),
+// so a block has the same key live and in history.
 import { imageMedia } from "./claude";
+import { lineDiff, withContext } from "./diff";
 import {
   list,
   record,
@@ -116,7 +119,11 @@ function agyToolInput(u: Record<string, unknown>): unknown {
   return raw;
 }
 
-function simpleUnifiedDiff(path: string, oldText: string, newText: string): string {
+function simpleUnifiedDiff(
+  path: string,
+  oldText: string,
+  newText: string,
+): string {
   const lines: string[] = [];
   if (path) {
     lines.push(`--- a/${path}`, `+++ b/${path}`);
@@ -126,7 +133,20 @@ function simpleUnifiedDiff(path: string, oldText: string, newText: string): stri
   return lines.join("\n");
 }
 
-function extractToolContent(u: Record<string, unknown>): {
+// The same with the unchanged lines around, which dsh sends too.
+function diffInContext(path: string, oldText: string, newText: string): string {
+  return [
+    ...(path ? [`--- a/${path}`, `+++ b/${path}`] : []),
+    ...withContext(lineDiff(oldText, newText)).map((l) =>
+      l.op === "@" ? `@@ ${l.text}` : l.op + l.text,
+    ),
+  ].join("\n");
+}
+
+function extractToolContent(
+  u: Record<string, unknown>,
+  toDiff = simpleUnifiedDiff,
+): {
   output?: string;
   diff?: string;
   media?: Media[];
@@ -138,11 +158,7 @@ function extractToolContent(u: Record<string, unknown>): {
     const c = record(item);
     switch (text(c.type)) {
       case "diff": {
-        const d = simpleUnifiedDiff(
-          text(c.path),
-          text(c.oldText),
-          text(c.newText),
-        );
+        const d = toDiff(text(c.path), text(c.oldText), text(c.newText));
         if (d) diffs.push(d);
         break;
       }
@@ -208,15 +224,20 @@ export function applyAgy(
   const histIdx =
     typeof u.historyIndex === "number" ? String(u.historyIndex) : "";
   const seqKey = histIdx || String(ctx.seq);
+  const itemId = text(u.itemId);
 
   switch (kind) {
     case "user_message_chunk": {
       const c = record(u.content);
       const isImage = text(c.type) === "image";
       const body = isImage ? "" : text(c.text);
-      const media = isImage ? [agyImage(c)] : undefined;
+      const media = isImage
+        ? [agyImage(c)]
+        : u.images
+          ? list(u.images).map((i) => agyImage(record(i)))
+          : undefined;
       if (!body && !media?.length) return;
-      const key = "agy:u:" + seqKey;
+      const key = itemId || "agy:u:" + seqKey;
       const block = {
         key,
         kind: "user" as const,
@@ -233,29 +254,37 @@ export function applyAgy(
       d.upsert(block);
       return;
     }
+    // dsh says a block it streamed once more, whole.
+    case "agent_thought":
     case "agent_thought_chunk": {
       const body = text(record(u.content).text);
       if (!body) return;
       d.upsert({
-        key: "agy:th:" + seqKey,
+        key: itemId || "agy:th:" + seqKey,
         kind: "thinking",
         text: body,
       });
       return;
     }
+    case "agent_message":
     case "agent_message_chunk": {
       const body = text(record(u.content).text);
       if (!body) return;
       d.upsert({
-        key: "agy:a:" + seqKey,
+        key: itemId || "agy:a:" + seqKey,
         kind: "assistant",
         text: body,
       });
       return;
     }
+    case "reply_dropped":
+      // dsh gave up this attempt at a reply and tries again.
+      for (const key of list(u.itemIds)) d.remove(text(key));
+      return;
     case "tool_call":
     case "tool_call_update": {
-      settleStreaming(d);
+      // A subagent's step says nothing of the reply being written.
+      if (!u.parentToolCallId) settleStreaming(d);
       const callId = text(u.toolCallId);
       const plan = planHandback(u);
       if (plan) {
@@ -271,7 +300,10 @@ export function applyAgy(
       const key = callId ? "tool:" + callId : "agy:t:" + seqKey;
       const isUpdate = kind === "tool_call_update";
       const existing = d.get(key)?.tool;
-      const extracted = extractToolContent(u);
+      const extracted = extractToolContent(
+        u,
+        ctx.agent === "dsh" ? diffInContext : undefined,
+      );
       const name =
         isUpdate && existing && !u.name && !u.title
           ? existing.name
@@ -284,10 +316,25 @@ export function applyAgy(
         ...(extracted.output !== undefined ? { output: extracted.output } : {}),
         ...(extracted.diff !== undefined ? { diff: extracted.diff } : {}),
         ...(extracted.media !== undefined ? { media: extracted.media } : {}),
+        ...(typeof u.exitCode === "number" ? { exitCode: u.exitCode } : {}),
+        // The subagent the call started.
+        ...(u.childSession ? { threadId: text(u.childSession) } : {}),
         nativeType: text(u.kind) || text(u.name) || undefined,
         raw: u,
       };
-      d.upsert({ key, kind: "tool", tool });
+      const parent = text(u.parentToolCallId);
+      d.upsert({
+        key,
+        kind: "tool",
+        tool,
+        ...(parent ? { parent: "tool:" + parent } : {}),
+      });
+      return;
+    }
+    // dsh's plan, which its request to approve it shows again.
+    case "plan_proposal": {
+      settleStreaming(d);
+      d.upsert({ key: itemId, kind: "plan", text: text(u.text).trim() });
       return;
     }
     case "plan": {
@@ -306,10 +353,10 @@ export function applyAgy(
         .filter((s) => s.text);
       if (!steps.length) return;
       d.upsert({
-        key: "agy:plan:" + (histIdx || "live"),
+        key: itemId || "agy:plan:" + (histIdx || "live"),
         kind: "plan",
         steps,
-        local: !ctx.history || undefined,
+        local: (!itemId && !ctx.history) || undefined,
       });
       return;
     }

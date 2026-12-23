@@ -25,6 +25,7 @@ func TestMain(m *testing.M) {
 	// re-execing os.Args[0]) leave no /tmp directories behind if killed.
 	isolated := filepath.Join(os.TempDir(), fmt.Sprintf("aw-test-agy-nonexistent-%d", os.Getpid()))
 	defaultAgyHome = func() string { return isolated }
+	defaultDshHome = func() string { return filepath.Join(isolated, "dsh") }
 	// Starting a manager copies the global rules into the home folder.
 	globalRulesHome = func() (string, error) { return filepath.Join(isolated, "home"), nil }
 	os.Exit(m.Run())

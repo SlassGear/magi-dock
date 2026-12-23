@@ -1,3 +1,4 @@
+import { agentLabel, isAgent } from "../lib/agents";
 import { Pixels, PixelSvg } from "./pixel";
 
 // An assistant (Moss and the others alike): a box camera in 2:1 pixel isometry, its
@@ -142,7 +143,7 @@ export function MossIcon({
   title?: string;
   decorative?: boolean;
 }) {
-  const kind = agent === "codex" ? "codex" : agent === "agy" ? "agy" : "claude";
+  const kind = isAgent(agent) ? agent : "claude";
   const codex = kind === "codex";
   const big = size >= 32;
   const grid = big
@@ -153,16 +154,14 @@ export function MossIcon({
       ? MOSS_CODEX_16
       : MOSS_CLAUDE_16;
   const n = big ? 32 : 16;
-  const palette =
-    kind === "agy" ? { ...MOSS_COLORS, C: "var(--agent-agy)" } : MOSS_COLORS;
-  const name =
-    kind === "codex" ? "Codex" : kind === "agy" ? "Antigravity" : "Claude";
+  // Codex has a drawing of its own; the others are Claude's in their colour.
+  const palette = { ...MOSS_COLORS, C: `var(--agent-${kind})` };
   return (
     <PixelSvg
       w={n}
       h={n}
       scale={size / n}
-      label={decorative ? undefined : (title ?? `Moss · ${name}`)}
+      label={decorative ? undefined : (title ?? `Moss · ${agentLabel(kind)}`)}
       className={"moss-icon " + kind}
     >
       <Pixels grid={grid} palette={palette} />

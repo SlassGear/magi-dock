@@ -362,7 +362,7 @@ func TestAgyNativeCatalogTranscriptAndDelete(t *testing.T) {
 	}
 
 	cat := NewNativeCatalog()
-	cat.SetHomes(filepath.Join(home, "no-claude"), filepath.Join(home, "no-codex"), home)
+	cat.SetHomes(filepath.Join(home, "no-claude"), filepath.Join(home, "no-codex"), home, filepath.Join(home, "no-dsh"))
 	list, err := cat.List()
 	if err != nil {
 		t.Fatal(err)
@@ -766,7 +766,7 @@ done
 `)
 
 	cat := NewNativeCatalog()
-	cat.SetHomes(filepath.Join(home, "no-claude"), filepath.Join(home, "no-codex"), home)
+	cat.SetHomes(filepath.Join(home, "no-claude"), filepath.Join(home, "no-codex"), home, filepath.Join(home, "no-dsh"))
 	spawns := 0
 	cat.startAgy = func(name string) (*agyClient, error) {
 		spawns++
@@ -1747,7 +1747,7 @@ func TestAgyHistoryIsKeptAndLoadedOnce(t *testing.T) {
 	var spawns atomic.Int32
 	catalog := func() *NativeCatalog {
 		c := NewNativeCatalog()
-		c.SetHomes(filepath.Join(home, "no-claude"), filepath.Join(home, "no-codex"), home)
+		c.SetHomes(filepath.Join(home, "no-claude"), filepath.Join(home, "no-codex"), home, filepath.Join(home, "no-dsh"))
 		c.agyKept = keeper
 		c.startAgy = func(name string) (*agyClient, error) {
 			spawns.Add(1)
@@ -1835,7 +1835,7 @@ func TestAgyLogHistoryIsNotCut(t *testing.T) {
 	short(reply(1, cut))
 
 	m, _ := fixture(t)
-	m.catalog.SetHomes(filepath.Join(home, "no-claude"), filepath.Join(home, "no-codex"), home)
+	m.catalog.SetHomes(filepath.Join(home, "no-claude"), filepath.Join(home, "no-codex"), home, filepath.Join(home, "no-dsh"))
 	acp := false
 	m.catalog.startAgy = func(string) (*agyClient, error) {
 		acp = true
@@ -1922,7 +1922,7 @@ func TestAgyHistoryFallbackIsReused(t *testing.T) {
 	posixOnly(t)
 	home, _ := agyHistoryHome(t, "0")
 	c := NewNativeCatalog()
-	c.SetHomes(filepath.Join(home, "no-claude"), filepath.Join(home, "no-codex"), home)
+	c.SetHomes(filepath.Join(home, "no-claude"), filepath.Join(home, "no-codex"), home, filepath.Join(home, "no-dsh"))
 	tries := 0
 	c.startAgy = func(string) (*agyClient, error) {
 		tries++

@@ -596,11 +596,18 @@ func agyBackgroundArgs(prompt, root string, o Options) ([]string, error) {
 	return args, nil
 }
 
+// dsh confines what its commands write, not what they send: a background run,
+// which nobody watches, would have the network.
+var errDshBackground = errors.New("background runs need Claude Code, Codex or Antigravity: DeepSeek Harness cannot keep its commands off the network; choose another agent for this assistant")
+
 // backgroundAgent runs the assistant's agent once, without a session the
 // sidebar shows, limited to reading and editing files in the repository:
 // Claude with only the file tools and no MCP servers; Codex in its
 // workspace-write sandbox, which has no network.
 func (m *Manager) backgroundAgent(a Assistant, prompt string) (backgroundOut, error) {
+	if a.Agent == "dsh" {
+		return backgroundOut{}, errDshBackground
+	}
 	root := m.assistantsRoot()
 	run, err := m.cli(a.Agent)
 	if err != nil {

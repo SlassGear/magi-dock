@@ -470,7 +470,7 @@ func uninstall(c config) error {
 func doctor(c config) error {
 	fmt.Printf("magi-dock %s (%s/%s)\n", version, runtime.GOOS, runtime.GOARCH)
 	fmt.Printf("data dir: %s\n", c.dataDir)
-	for _, name := range []string{"claude", "codex", "agy"} {
+	for _, name := range serviceAgents {
 		// The program and home Settings chose, or else PATH and the
 		// environment.
 		path, home, from, err := workbench.AgentCLI(c.dataDir, name)
@@ -629,7 +629,7 @@ func writeEnv(path string, extra []string, warn io.Writer) error {
 }
 
 // The programs the service looks up on the recorded PATH.
-var serviceAgents = []string{"claude", "codex", "agy"}
+var serviceAgents = []string{"claude", "codex", "agy", "dsh"}
 
 // keepAgentPath keeps the PATH the previous install recorded when it finds
 // more of the agents than this one. An install run from a detached unit or a

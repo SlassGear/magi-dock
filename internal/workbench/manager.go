@@ -68,7 +68,21 @@ type runtime struct {
 	// sent; the last one's answer ends the turn. A steer is another prompt
 	// (steer.go), kept with its message to queue again if agy refuses it.
 	agyPrompts []string
-	agySteers  map[string]agySteer
+	agySteers  map[string]agySteer // dsh's too
+	// dsh reports a turn of its own running (dsh_engine.go).
+	dshTurn bool
+	// dsh: the message the running turn was asked with, whether the last
+	// turn was stopped or failed, and a goal the user set that dsh has not
+	// started on.
+	dshPrompt           string
+	dshStopped, dshGoal bool
+	// Changes of the settings go one at a time (changeOptions).
+	optionsMu sync.Mutex
+	// A queued message is on its way to the engine.
+	dispatching bool
+	// dsh: the side chats opened in this engine, whose records are deleted
+	// after it exits.
+	dshSides []string
 	// Agents' messages steered into the running turn (steer.go): it
 	// handles them too, for the limits on asks (handlingMessages).
 	steeredTags []string
@@ -145,10 +159,13 @@ type Manager struct {
 	sides   map[string]*sideRuntime
 	closing bool
 	// An engine started for the new session being written (warm.go).
-	spare    *spare
-	resetMu  sync.Mutex
-	metaMu   sync.Mutex
-	metadata map[string]metadata
+	spare *spare
+	// dsh's account balance as last read, and when (dshBalance).
+	dshUsage   map[string]any
+	dshUsageAt time.Time
+	resetMu    sync.Mutex
+	metaMu     sync.Mutex
+	metadata   map[string]metadata
 	// Probes under way, by key, and the scheduled refresh
 	// (options_refresh.go).
 	metaLoading map[string]chan struct{}
@@ -222,6 +239,7 @@ func NewManager(store *Store, launch Launch, idle time.Duration) (*Manager, erro
 	m.catalog.startCodex = m.startCodexClient
 	m.catalog.startAgy = m.startAgyClient
 	m.catalog.agyKept = storeAgyHistory{m.store}
+	m.catalog.dshKept = storeDshIndex{m.store}
 	m.optRefresh.now = make(chan struct{}, 1)
 	m.loadAgents()
 	return m, nil
@@ -270,7 +288,7 @@ func (m *Manager) CreateSession(agent, cwd, title, first string) (Session, error
 // there is one (warm.go).
 func (m *Manager) createSession(agent, cwd, title, first string, sp *spare) (Session, error) {
 	if !validAgent(agent) {
-		return Session{}, errors.New("agent must be codex, claude or agy")
+		return Session{}, errors.New("agent must be codex, claude, agy or an enabled experimental dsh")
 	}
 	abs, err := sessionFolder(cwd)
 	if err != nil {
@@ -459,7 +477,7 @@ func (m *Manager) start(id string, quiet bool) error {
 		return nil
 	}
 	r.spared = false
-	proc, err := m.launch(launched, onMessage, onExit)
+	proc, err := m.startEngine(launched, onMessage, onExit)
 	if err != nil {
 		if quiet {
 			return err
@@ -478,6 +496,8 @@ func (m *Manager) start(id string, quiet bool) error {
 		return proc.Input(codexInitializeRequest())
 	case "agy":
 		return proc.Input(agyInitializeRequest())
+	case "dsh":
+		return proc.Input(dshInitializeRequest())
 	default:
 		return proc.Input(map[string]any{"type": "control_request", "request_id": "init", "request": map[string]any{"subtype": "initialize"}})
 	}
@@ -677,6 +697,10 @@ func (m *Manager) send(id, text string, images []string, routine string) error {
 						"prompt":    agyPromptBlocks(text, pics),
 					},
 				}
+			case "dsh":
+				msg := dshMessage(text, pics)
+				r.dshPrompt = str(msg["id"])
+				v = msg
 			default:
 				v = map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": claudeContent(text, pics)}, "parent_tool_use_id": nil, "session_id": r.session.NativeID}
 			}
@@ -1027,6 +1051,8 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 		}
 	} else if r.session.Agent == "agy" {
 		m.agyReceive(r, v)
+	} else if r.session.Agent == "dsh" {
+		m.dshReceive(r, v)
 	} else {
 		if str(v["type"]) == "control_response" && str(obj(v["response"])["request_id"]) == "init" {
 			if str(obj(v["response"])["subtype"]) == "error" {
@@ -1252,7 +1278,7 @@ func (m *Manager) ReplyWithNotes(id, key, decision, message string, answers, ann
 	// they repeat (docs/architecture.md#standing-approvals).
 	if req, _ := v.(map[string]any); req != nil && (decision == "allow" || decision == "allowAlways") {
 		if d := loggedRequest(r.session.Agent, req); d.kind == "tool" {
-			m.store.logApproval(ApprovalLog{Session: r.session.ID, Agent: r.session.Agent, Kind: "tool", Tool: d.tool, Detail: requestSummary(d), Cwd: r.session.Cwd})
+			m.store.logApproval(ApprovalLog{Session: r.session.ID, Agent: r.session.Agent, Kind: "tool", Tool: d.tool, Detail: requestSummary(d), Cwd: d.folder(r.session.Cwd)})
 		}
 	}
 	return nil
@@ -1317,6 +1343,24 @@ func (m *Manager) replyLocked(r *runtime, key, decision, message string, answers
 			return errors.New("answer every question, or decline")
 		}
 		reply = map[string]any{"jsonrpc": "2.0", "id": request["id"], "result": elicitationResult(decision, answers)}
+	} else if r.session.Agent == "dsh" {
+		var feedback string
+		var err error
+		reply, feedback, err = dshReply(request, decision, message, answers)
+		if err != nil {
+			return err
+		}
+		if feedback != "" {
+			// dsh's refusal says nothing of why: the reason follows as a
+			// message into the turn.
+			defer func() { go func() { _, _ = m.Steer(r.session.ID, feedback) }() }()
+		}
+		if decision == "cancel" {
+			defer func() {
+				_ = r.proc.Input(dshRequest("", "session/cancel", nil))
+				r.interrupted = true
+			}()
+		}
 	} else if r.session.Agent == "agy" {
 		if str(request["method"]) != "session/request_permission" {
 			return errors.New("unsupported agent request; interrupt the turn instead")
@@ -1386,7 +1430,9 @@ func (m *Manager) replyLocked(r *runtime, key, decision, message string, answers
 	}
 	m.emit(r.session.ID, "approval_resolved", map[string]any{"id": key})
 	nextStatus := "running"
-	if r.session.Agent == "agy" {
+	if r.session.Agent == "dsh" {
+		nextStatus = dshStatus(r)
+	} else if r.session.Agent == "agy" {
 		if len(r.pending) > 0 {
 			nextStatus = "waiting"
 		} else if !r.turn {
@@ -1412,7 +1458,7 @@ func (m *Manager) approvalData(r *runtime, key string, v any) map[string]any {
 		data["planResume"] = "auto"
 	}
 	// "Always allow this" (docs/architecture.md#standing-approvals).
-	if (r.session.Agent == "claude" || r.session.Agent == "codex") && m.assistantsRoot() != "" && standingOffer(r.session.Agent, r.session.Cwd, v) {
+	if r.session.Agent != "agy" && m.assistantsRoot() != "" && standingOffer(r.session.Agent, r.session.Cwd, v) {
 		data["standing"] = true
 	}
 	return data
@@ -1504,6 +1550,11 @@ func (m *Manager) Interrupt(id string) error {
 			return errors.New("no active session")
 		}
 		v = map[string]any{"jsonrpc": "2.0", "method": "session/cancel", "params": map[string]any{"sessionId": r.session.NativeID}}
+	case "dsh":
+		if r.session.NativeID == "" {
+			return errors.New("no active session")
+		}
+		v = dshRequest("", "session/cancel", nil)
 	default:
 		request := map[string]any{"subtype": "interrupt"}
 		// A stop also drops steered messages still waiting at the CLI; they
@@ -1576,6 +1627,8 @@ func (m *Manager) stop(id string, sleep, background bool) error {
 	// Its timers ended with the process.
 	r.schedules, r.scheduleCalls = nil, nil
 	forgetHeavy(r)
+	sides := r.dshSides
+	r.dshSides = nil
 	previews := r.previews
 	if sleep {
 		previews = map[string]*Preview{}
@@ -1591,6 +1644,7 @@ func (m *Manager) stop(id string, sleep, background bool) error {
 			errs = append(errs, err)
 		}
 	}
+	m.catalog.deleteDshSides(sides)
 	for _, p := range previews {
 		if p.stop != nil {
 			if err := p.stop(); err != nil {
@@ -1701,7 +1755,9 @@ func (m *Manager) Sweep() {
 	for id, r := range m.sessions {
 		// A Codex goal that is still active keeps its engine, as the TUI
 		// would: Codex starts the next turn itself.
-		pursuing := r.session.Agent == "codex" && r.goal != nil && r.goal.Status == "active"
+		// So does dsh's, once it runs: one read from the record waits for
+		// "/goal resume".
+		pursuing := (r.session.Agent == "codex" || r.session.Agent == "dsh" && r.goalRead) && r.goal != nil && r.goal.Status == "active"
 		if !m.hasSideLocked(r.session.ID) && r.proc != nil && r.ready && !r.turn && !pursuing && len(r.pending) == 0 && (len(r.queue) == 0 || r.queuePaused) && !hasServicePreviews(r) && !inProcessWork(r) && !scheduledWork(r, time.Now()) && !processBusy(r.proc) && time.Since(r.last) >= m.idle {
 			ids = append(ids, id)
 		}
@@ -1841,6 +1897,8 @@ func agentCommand(s Session) (string, []string, error) {
 		return binary, []string{"app-server"}, nil
 	case "agy":
 		return binary, []string{"acp", "--disable-telemetry"}, nil
+	case "dsh":
+		return binary, dshArgs(s.run.Patch), nil
 	}
 	args := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-prompt-tool", "stdio", "--allowedTools=" + claudeMessageRules}
 	// Hook events: which hook runs, and when one fails. Prompt suggestions:

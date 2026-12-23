@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  AGENT_IDS,
+  agentLabel,
+  agentName,
   automaticHome,
+  isAgent,
   loginActive,
   loginText,
   sameSetup,
@@ -33,15 +37,29 @@ describe("agents settings", () => {
       claude: view({ value: "/x/claude", source: "setting" }, "/bin/c"),
       codex: view(),
       agy: view({ readOnly: true }),
+      dsh: view({ path: "/home/u/.dsh" }),
     };
     const s = setupOf(v);
     expect(s).toEqual({
       claude: { path: "/bin/c", home: "/x/claude" },
       codex: { path: "", home: "" },
       agy: { path: "", home: "" },
+      dsh: { path: "", home: "" },
     });
     expect(sameSetup(s, { ...s, codex: { path: " ", home: "" } })).toBe(true);
     expect(sameSetup(s, { ...s, codex: { path: "/c", home: "" } })).toBe(false);
+  });
+
+  it("names every agent once", () => {
+    expect(AGENT_IDS).toEqual(["claude", "codex", "agy", "dsh"]);
+    expect(AGENT_IDS.map(agentLabel)).toEqual([
+      "Claude",
+      "Codex",
+      "Antigravity",
+      "DSH",
+    ]);
+    expect(agentName("dsh")).toBe("DeepSeek Harness");
+    expect(isAgent("other")).toBe(false);
   });
 
   it("names the automatic home and the sign-in", () => {

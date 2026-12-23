@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, Copy, FolderOpen } from "lucide-react";
 import { api } from "../../lib/api";
 import {
-  AGENT_IDS,
   LOGIN_METHODS,
   automaticHome,
+  AGENT_IDS,
+  agentName,
   loginActive,
   loginText,
   sameSetup,
@@ -17,7 +18,6 @@ import {
   type AgentsView,
   type LoginState,
 } from "../../lib/agents";
-import { AGENT_NAMES } from "../../lib/about";
 import { copyField } from "../../lib/copy";
 import { DirBrowser } from "../../newsession/DirBrowser";
 import { Button } from "../ui/button";
@@ -213,7 +213,7 @@ function AgentBlock({
   onCustom: (c: Partial<{ path: boolean; home: boolean }>) => void;
   onSignedIn: () => void;
 }) {
-  const name = AGENT_NAMES[id];
+  const name = agentName(id);
   const [browsing, setBrowsing] = useState(false);
   // What is shown is the draft's check while editing, else the saved view.
   const shown = check ?? view;
@@ -324,9 +324,7 @@ function AgentBlock({
                     aria-label={`${name} home folder`}
                     spellCheck={false}
                     autoCapitalize="off"
-                    placeholder={
-                      id === "codex" ? "~/.codex-work" : "~/.claude-work"
-                    }
+                    placeholder={`~/.${id}-work`}
                     value={draft.home ?? ""}
                     onChange={(e) => onDraft({ home: e.target.value })}
                   />
@@ -371,13 +369,20 @@ function AgentBlock({
           </>
         )}
       </fieldset>
-      <SignInRow
-        id={id}
-        view={view}
-        shown={shown}
-        dirty={dirty}
-        onSignedIn={onSignedIn}
-      />
+      {id === "dsh" ? (
+        <p className="subtle">
+          Sign in to DeepSeek, or add an API key, in dsh itself: run{" "}
+          <code>dsh</code> in a terminal.
+        </p>
+      ) : (
+        <SignInRow
+          id={id}
+          view={view}
+          shown={shown}
+          dirty={dirty}
+          onSignedIn={onSignedIn}
+        />
+      )}
     </section>
   );
 }

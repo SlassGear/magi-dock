@@ -107,7 +107,7 @@ export type Block = {
   cutOff?: boolean;
 };
 
-export type Agent = "claude" | "codex" | "agy";
+export type Agent = "claude" | "codex" | "agy" | "dsh";
 
 export const record = (v: unknown): Record<string, unknown> =>
   v && typeof v === "object" && !Array.isArray(v)

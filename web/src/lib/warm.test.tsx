@@ -32,6 +32,7 @@ it("says what an engine waits for while it starts", () => {
   ).toBe("Starting MCP servers (3/8) · a, b, c +2");
   expect(startingVerb("agy")).toContain("signing in");
   expect(startingVerb("codex")).toBe("Starting Codex");
+  expect(startingVerb("dsh")).toBe("Starting DSH");
 });
 
 it("does not flash for what is quick", () => {

@@ -1,3 +1,4 @@
+import { AGENT_IDS, agentLabel } from "../lib/agents";
 import { useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
@@ -217,11 +218,7 @@ export function RoutineDialog({
                     <Choice
                       label="Agent"
                       value={d.agent}
-                      options={[
-                        ["claude", "Claude"],
-                        ["codex", "Codex"],
-                        ["agy", "Antigravity"],
-                      ]}
+                      options={AGENT_IDS.map((a) => [a, agentLabel(a)])}
                       onChange={(agent) => set({ agent })}
                     />
                     <AgentIcon agent={d.agent} size={16} decorative />

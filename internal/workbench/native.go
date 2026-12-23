@@ -23,6 +23,7 @@ type NativeCatalog struct {
 	paths                          map[string]string
 	updated                        time.Time
 	CodexHome, ClaudeHome, AgyHome string
+	DshHome                        string
 	// Where Codex keeps its databases, when not in its home
 	// (CODEX_SQLITE_HOME).
 	CodexSQLiteHome string
@@ -45,7 +46,15 @@ type NativeCatalog struct {
 	agyPaths        map[string]string
 	agySeen         string
 	agyHistoryCache map[string]agyCachedHistory
-	byID            map[string]int
+	// dsh's records: what the list needs of each, by path (kept across
+	// restarts), and the ones pages look at (dsh_native.go).
+	dshFiles   map[string]dshFile
+	dshRows    []Session
+	dshPaths   map[string]string
+	dshRecords map[string]*dshRecord
+	dshKept    dshIndexKeeper
+	dshSaved   time.Time
+	byID       map[string]int
 
 	// Histories read through ACP kept across restarts (the manager's
 	// store), and the loads under way, so one session/load serves all.
@@ -67,8 +76,7 @@ func NewNativeCatalog() *NativeCatalog {
 	if b == "" {
 		b = filepath.Join(home, ".claude")
 	}
-	c := defaultAgyHome()
-	return &NativeCatalog{CodexHome: a, ClaudeHome: b, AgyHome: c, CodexSQLiteHome: os.Getenv("CODEX_SQLITE_HOME"), paths: map[string]string{}, startCodex: startCodexClient, startAgy: startAgyClient}
+	return &NativeCatalog{CodexHome: a, ClaudeHome: b, AgyHome: defaultAgyHome(), DshHome: defaultHome("dsh"), CodexSQLiteHome: os.Getenv("CODEX_SQLITE_HOME"), paths: map[string]string{}, startCodex: startCodexClient, startAgy: startAgyClient}
 }
 
 // codexStatePath is Codex's thread index.
@@ -123,17 +131,22 @@ func (c *NativeCatalog) refreshLocked() error {
 	claudeChanged := c.claudeRowsLocked()
 	agyChanged, _ := c.agyRowsLocked()
 	c.updated = time.Now()
-	if !codexChanged && !claudeChanged && !agyChanged && c.cached != nil {
+	dshChanged := c.dshRowsLocked()
+	if !codexChanged && !claudeChanged && !agyChanged && !dshChanged && c.cached != nil {
 		return nil
 	}
-	out := make([]Session, 0, len(c.codexRows)+len(c.claudeOrder)+len(c.agyRows))
+	out := make([]Session, 0, len(c.codexRows)+len(c.claudeOrder)+len(c.agyRows)+len(c.dshRows))
 	out = append(out, c.codexRows...)
 	out = append(out, c.agyRows...)
+	out = append(out, c.dshRows...)
 	paths := make(map[string]string, cap(out))
 	for id, p := range c.codexPaths {
 		paths[id] = p
 	}
 	for id, p := range c.agyPaths {
+		paths[id] = p
+	}
+	for id, p := range c.dshPaths {
 		paths[id] = p
 	}
 	for _, f := range c.claudeOrder {
@@ -590,6 +603,9 @@ func (c *NativeCatalog) Busy(s Session) bool {
 		return fileLocked(filepath.Join(c.CodexHome, "thread-writer-locks", s.NativeID+".lock"))
 	case "agy":
 		return fileLocked(filepath.Join(c.AgyHome, "presence", s.NativeID+".lock"))
+	case "dsh":
+		lock := c.dshLock(s.ID)
+		return lock != "" && fileLocked(lock)
 	default:
 		return c.ClaudeBusyExcept(s, nil)
 	}
@@ -732,6 +748,9 @@ func (c *NativeCatalog) HistoryWithState(s Session, before string, limit int, ow
 	}
 	if s.Agent == "agy" {
 		return c.agyHistory(s, before, limit, own, running)
+	}
+	if s.Agent == "dsh" {
+		return c.dshHistory(s, before, limit)
 	}
 	if s.Agent == "codex" {
 		page, err := c.codexHistory(s, before, limit)

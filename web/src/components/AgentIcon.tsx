@@ -1,4 +1,5 @@
 import { ATTENTION_LABEL } from "../attention";
+import { agentLabel, isAgent, type AgentId } from "../lib/agents";
 import {
   ALERT,
   DOT,
@@ -73,10 +74,36 @@ export const AGY_ICON = [
   "................",
   "................",
 ];
+// DeepSeek's whale, tail up.
+export const DSH_ICON = [
+  "................",
+  "................",
+  "..........D...D.",
+  "..........DD.DD.",
+  "...........DDD..",
+  "....DDDDD...DD..",
+  "..DDDDDDDDD.DD..",
+  ".DDDDDDDDDDDDD..",
+  ".DDD.DDDDDDDDD..",
+  ".DDDDDDDDDDDDD..",
+  ".DDDDDDDDDDDD...",
+  "..DDDDDDDDDD....",
+  "...DDDDDDDD.....",
+  "......DD........",
+  "................",
+  "................",
+];
+const GRIDS: Record<AgentId, string[]> = {
+  claude: CLAUDE_ICON,
+  codex: CODEX_ICON,
+  agy: AGY_ICON,
+  dsh: DSH_ICON,
+};
 const AGENT_COLORS = {
   C: "var(--agent-claude)",
   X: "var(--agent-codex)",
   A: "var(--agent-agy)",
+  D: "var(--agent-dsh)",
 };
 
 export function AgentIcon({
@@ -92,20 +119,16 @@ export function AgentIcon({
   // Next to a visible agent name the icon adds nothing for screen readers.
   decorative?: boolean;
 }) {
-  const kind = agent === "codex" ? "codex" : agent === "agy" ? "agy" : "claude";
-  const name =
-    kind === "codex" ? "Codex" : kind === "agy" ? "Antigravity" : "Claude";
-  const grid =
-    kind === "codex" ? CODEX_ICON : kind === "agy" ? AGY_ICON : CLAUDE_ICON;
+  const kind = isAgent(agent) ? agent : "claude";
   return (
     <PixelSvg
       w={16}
       h={16}
       scale={size / 16}
-      label={decorative ? undefined : (title ?? name)}
+      label={decorative ? undefined : (title ?? agentLabel(kind))}
       className={"agent-icon " + kind}
     >
-      <Pixels grid={grid} palette={AGENT_COLORS} />
+      <Pixels grid={GRIDS[kind]} palette={AGENT_COLORS} />
     </PixelSvg>
   );
 }

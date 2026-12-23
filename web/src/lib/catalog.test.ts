@@ -1,3 +1,4 @@
+import { AGENT_IDS } from "./agents";
 import { describe, expect, it } from "vitest";
 import { agentsOf, catalogName } from "./assistants";
 
@@ -9,8 +10,8 @@ describe("catalogs", () => {
     expect(catalogName("file:///tmp/cat")).toBe("/tmp/cat");
   });
   it("offers the agents its author made it for, or all", () => {
-    expect(agentsOf({})).toEqual(["claude", "codex", "agy"]);
-    expect(agentsOf({ agents: [] })).toEqual(["claude", "codex", "agy"]);
+    expect(agentsOf({})).toEqual(AGENT_IDS);
+    expect(agentsOf({ agents: [] })).toEqual(AGENT_IDS);
     expect(agentsOf({ agents: ["codex"] })).toEqual(["codex"]);
   });
 });

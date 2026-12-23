@@ -106,9 +106,9 @@ export type MigrationItem = {
 };
 
 // The agents an assistant can be installed for: its author's choice, or
-// both.
+// all.
 export const agentsOf = (e: { agents?: Agent[] }): Agent[] =>
-  e.agents?.length ? e.agents : [...AGENT_IDS];
+  e.agents?.length ? e.agents : AGENT_IDS;
 
 // A catalog's address as people say it: owner/name for GitHub.
 export const catalogName = (url: string) =>
@@ -121,7 +121,7 @@ export type Assistants = {
   root: string;
   assistants: Assistant[];
   // The agent setting up would choose ("" when none is installed).
-  defaultAgent?: AgentId | "";
+  defaultAgent?: Agent | "";
   // The page has heard from the server (until then root is unknown).
   loaded?: boolean;
   // The language assistants write to the user in.

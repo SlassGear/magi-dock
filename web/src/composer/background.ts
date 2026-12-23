@@ -9,7 +9,7 @@ import { unwrapShell } from "../transcript/summarize";
 // scheduled tasks (CronCreate, /loop), "scheduled" until they run.
 export type BackgroundTask = {
   id: string;
-  source: "claude" | "codex" | "agy" | "process";
+  source: "claude" | "codex" | "agy" | "dsh" | "process";
   kind: string;
   description: string;
   // running, scheduled, or how it ended: completed, failed, stopped, ended.

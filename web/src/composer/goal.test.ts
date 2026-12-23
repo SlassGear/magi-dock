@@ -11,6 +11,7 @@ const goal = (status: string, more: Partial<Goal> = {}): Goal => ({
 describe("goal", () => {
   it("uses each CLI's words for the status", () => {
     expect(goalLabel("codex", "active")).toBe("Pursuing goal");
+    expect(goalLabel("dsh", "active")).toBe("Pursuing goal");
     expect(goalLabel("claude", "active")).toBe("Goal active");
     expect(goalLabel("codex", "blocked")).toBe("Goal stalled");
     expect(goalLabel("codex", "complete")).toBe("Goal achieved");

@@ -67,6 +67,10 @@ func builtinDefaults(agent string) Options {
 	if agent == "codex" {
 		return Options{Permissions: codexAutoReview}
 	}
+	if agent == "dsh" {
+		// dsh has no automatic review; its own default applies.
+		return Options{}
+	}
 	return Options{Permissions: "auto"}
 }
 

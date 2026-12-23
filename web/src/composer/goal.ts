@@ -17,6 +17,11 @@ export type Goal = {
   updated: string;
 };
 
+// Codex and DSH pursue a goal in turns of their own and take /goal at any
+// time; the others work on it within a turn.
+export const goalTurns = (agent: string) =>
+  agent === "codex" || agent === "dsh";
+
 // The words of each CLI's own goal status.
 const LABELS: Record<string, string> = {
   paused: "Goal paused",
@@ -29,7 +34,7 @@ const LABELS: Record<string, string> = {
 };
 export const goalLabel = (agent: string, status: string) =>
   status === "active"
-    ? agent === "codex"
+    ? goalTurns(agent)
       ? "Pursuing goal"
       : "Goal active"
     : (LABELS[status] ?? `Goal ${status}`);
@@ -59,7 +64,7 @@ export function goalMeta(g: Goal): string {
   return parts.join(" · ");
 }
 
-// What "/goal …" from the composer needs first (Codex, as its TUI does):
+// What "/goal …" from the composer needs first (as Codex's TUI does):
 // "/goal edit" alone puts the current objective in the composer to edit,
 // and a new objective over an unfinished goal asks before replacing it.
 export type GoalIntent =
@@ -69,7 +74,7 @@ export function goalIntent(
   args: string,
   goal: Goal | null | undefined,
 ): GoalIntent {
-  if (agent !== "codex") return null;
+  if (!goalTurns(agent)) return null;
   const a = args.trim();
   if (/^edit$/i.test(a))
     return goal
