@@ -14,7 +14,7 @@ import (
 
 // M1: experimental DeepSeek Harness support over its standard ACP profile.
 // The real protocol contract is captured in testdata/dsh/acp and described in
-// docs/research/adr-0001-dsh-acp.md.
+// ../.tools/docs/research/adr-0001-dsh-acp.md (workspace-external).
 
 const dshExperimentalEnv = "MAGI_DOCK_EXPERIMENTAL_DSH"
 

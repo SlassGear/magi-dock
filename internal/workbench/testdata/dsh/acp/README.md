@@ -6,7 +6,7 @@ These are **inbound stdout frames captured from a real DSH ACP process**, not ha
 - DSH runtime: `0.3.0-rc.4` (Desktop package); profile `acp`; agent info reports `deepseek-harness-acp` `0.0.1`.
 - Launch: packaged Electron executable with `ELECTRON_RUN_AS_NODE=1`, `@deepseek-ai/dsh/lib/bin.js --profile acp`, a disposable `DSH_HOME`, and a dedicated workspace.
 - Model route used for prompts: the logged-in `deepseek-account` route, `deepseek-flash`, reasoning effort `low`. The default route in a fresh profile is different and failed with a missing API key until switched through `session/set_config_option`.
-- These files contain only frames received from DSH. Client requests and server-request responses are described in the M0 validation record under `docs/research/`.
+- These files contain only frames received from DSH. Client requests and server-request responses are described in the M0 validation record under the workspace-external `.tools/docs/research/`.
 
 ## Sanitization
 
@@ -30,4 +30,4 @@ Protocol names, statuses, option ids, model/effort values, content text and nume
 | `session-resume.jsonl` | fresh process: initialize, session/list, session/resume, prompt, close | list entries contain only `sessionId` and `cwd`; resume returns persisted `configOptions`; new prompt after resume works |
 | `session-resume-busy.jsonl` | second process initializes, then resumes a session held by the first process | JSON-RPC error `-32603`, `data.details` says the session is already owned by an active write handle |
 
-The corresponding outgoing requests and the pass/fail observations are recorded in [M0 DSH ACP validation](../../../../../docs/research/m0-dsh-acp-validation.md) and [ADR-0001](../../../../../docs/research/adr-0001-dsh-acp.md).
+The corresponding outgoing requests and the pass/fail observations are recorded in [M0 DSH ACP validation](../../../../../../.tools/docs/research/m0-dsh-acp-validation.md) and [ADR-0001](../../../../../../.tools/docs/research/adr-0001-dsh-acp.md).
