@@ -5066,13 +5066,13 @@ textarea {
   --agent-claude: oklch(0.66 0.15 40);
   --agent-codex: oklch(0.4 0.025 255);
   --agent-agy: oklch(0.58 0.19 268);
-  --agent-dsh: oklch(0.58 0.1 205);
+  --agent-dsh: oklch(0.6 0.17 247);
 }
 .dark {
   --agent-claude: oklch(0.74 0.14 45);
   --agent-codex: oklch(0.8 0.02 255);
   --agent-agy: oklch(0.74 0.17 268);
-  --agent-dsh: oklch(0.8 0.11 200);
+  --agent-dsh: oklch(0.77 0.13 240);
 }
 .agent-icon {
   display: block;
