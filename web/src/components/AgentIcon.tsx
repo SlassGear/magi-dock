@@ -73,25 +73,26 @@ export const AGY_ICON = [
   "................",
   "................",
 ];
-// DSH (DeepSeek Harness): a tall D mark. M1 is experimental; it still gets
-// its own mark so it is not mistaken for Claude, Codex or Antigravity.
+// DSH (DeepSeek Harness): a solid whale, reduced to 16px from DSH's own
+// application icon. At HUD size the earlier hollow "D" read as a broken box;
+// the filled silhouette stays recognizable in both themes.
 export const DSH_ICON = [
-  "................",
-  "..DDDDDDDDDD....",
-  "..DD.......DDD..",
-  "..DD........DD..",
-  "..DD........DD..",
-  "..DD........DD..",
-  "..DD........DD..",
-  "..DD........DD..",
-  "..DD........DD..",
-  "..DD........DD..",
-  "..DD........DD..",
-  "..DD........DD..",
-  "..DD........DD..",
-  "..DD.......DDD..",
-  "..DDDDDDDDDD....",
-  "................",
+  ".......D...D....",
+  "...DDDDD...D....",
+  ".DDDDDDDD..DDDDD",
+  ".DDDDDDDD..DDDDD",
+  "DDDDDDDDDD.DDDD.",
+  "DDDDDDDDDDD.DD..",
+  "D...DDDDDDDDDD..",
+  "D....DDDD.DDDD..",
+  "D.....DDD..DD...",
+  "DD.....DDDDDD...",
+  "DD.....DDDDDD...",
+  ".DD.....DDDD....",
+  ".DD..DD.DDDD....",
+  "..DDDDDD.DDDD...",
+  "...DDDDDDDDDD...",
+  "....DDDDD.......",
 ];
 const AGENT_COLORS = {
   C: "var(--agent-claude)",

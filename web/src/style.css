@@ -5093,7 +5093,7 @@ textarea {
   --agent-claude: oklch(0.66 0.15 40);
   --agent-codex: oklch(0.4 0.025 255);
   --agent-agy: oklch(0.58 0.19 268);
-  --agent-dsh: oklch(0.52 0.16 174);
+  --agent-dsh: oklch(0.58 0.21 263);
   --cart-outline: #11141a;
   --cart-shell: #2c3340;
   --cart-bevel: #525d73;
@@ -5111,7 +5111,7 @@ textarea {
   --agent-claude: oklch(0.74 0.14 45);
   --agent-codex: oklch(0.8 0.02 255);
   --agent-agy: oklch(0.74 0.17 268);
-  --agent-dsh: oklch(0.76 0.14 174);
+  --agent-dsh: oklch(0.77 0.14 263);
   --cart-outline: #0b0d11;
   --cart-shell: #252a34;
   --cart-bevel: #485266;
