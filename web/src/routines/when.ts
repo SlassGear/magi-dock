@@ -1,6 +1,7 @@
 // Routines: messages and commands the workbench runs on a schedule
 // (internal/workbench/routine.go, docs/architecture.md#routines). Types and the pure parts of
 // the form.
+import type { AgentId } from "../lib/agents";
 import type { Options } from "../AgentControls";
 
 export type When =
@@ -14,7 +15,7 @@ export type RoutineTarget =
   | { kind: "assistant"; assistant: string; background?: boolean }
   | {
       kind: "new";
-      agent: "claude" | "codex" | "agy" | "dsh";
+      agent: AgentId;
       cwd: string;
       options?: Options;
     };
@@ -170,7 +171,7 @@ export type Draft = {
   session?: string;
   // The assistant's folder name (lib/assistants.ts).
   assistant: string;
-  agent: "claude" | "codex" | "agy" | "dsh";
+  agent: AgentId;
   cwd: string;
   whenKind: When["kind"];
   at: string;

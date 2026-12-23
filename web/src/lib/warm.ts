@@ -14,7 +14,7 @@ export function warm(
   now = Date.now(),
 ) {
   // Claude starts in an instant.
-  if (agent !== "codex" && agent !== "agy") return;
+  if (agent === "claude") return;
   const key = path + JSON.stringify(body ?? "");
   if (last.key === key && now - last.at < EVERY) return;
   last = { key, at: now };

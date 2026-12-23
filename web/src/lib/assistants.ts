@@ -76,10 +76,7 @@ export const UPDATE_RESULT: Record<string, string> = {
   conflict: "changed there and here: choose",
 };
 
-// Assistants are limited to the three generally supported agents; DSH is
-// chat-only in M1.
-export type AssistantAgent = Exclude<AgentId, "dsh">;
-type Agent = AssistantAgent;
+type Agent = AgentId;
 
 // An assistant a catalog offers (docs/architecture.md#catalogs).
 export type CatalogEntry = {
@@ -109,9 +106,9 @@ export type MigrationItem = {
 };
 
 // The agents an assistant can be installed for: its author's choice, or
-// both.
+// all.
 export const agentsOf = (e: { agents?: Agent[] }): Agent[] =>
-  e.agents?.length ? e.agents : ([...AGENT_IDS] as Agent[]);
+  e.agents?.length ? e.agents : AGENT_IDS;
 
 // A catalog's address as people say it: owner/name for GitHub.
 export const catalogName = (url: string) =>

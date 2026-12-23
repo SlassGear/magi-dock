@@ -4,7 +4,8 @@ import { api } from "../../lib/api";
 import {
   LOGIN_METHODS,
   automaticHome,
-  enabledAgentIds,
+  AGENT_IDS,
+  agentName,
   loginActive,
   loginText,
   sameSetup,
@@ -17,7 +18,6 @@ import {
   type AgentsView,
   type LoginState,
 } from "../../lib/agents";
-import { AGENT_NAMES } from "../../lib/about";
 import { copyField } from "../../lib/copy";
 import { DirBrowser } from "../../newsession/DirBrowser";
 import { Button } from "../ui/button";
@@ -29,16 +29,13 @@ type Custom = Record<AgentId, { path: boolean; home: boolean }>;
 
 const customOf = (s: AgentsSetup): Custom =>
   Object.fromEntries(
-      enabledAgentIds().map((id) => [
-      id,
-      { path: !!s[id]?.path, home: !!s[id]?.home },
-    ]),
+    AGENT_IDS.map((id) => [id, { path: !!s[id]?.path, home: !!s[id]?.home }]),
   ) as Custom;
 
 // What a draft saves: a field left on Automatic saves nothing.
 function effective(draft: AgentsSetup, custom: Custom): AgentsSetup {
   return Object.fromEntries(
-      enabledAgentIds().map((id) => [
+    AGENT_IDS.map((id) => [
       id,
       {
         path: custom[id].path ? (draft[id]?.path ?? "").trim() : "",
@@ -93,7 +90,7 @@ export function AgentsTab({
   const nextKey = next ? JSON.stringify(next) : "";
   useEffect(() => {
     if (!next || !view) return;
-    const timers = enabledAgentIds().map((id) => {
+    const timers = AGENT_IDS.map((id) => {
       const saved = setupOf(view)[id];
       if (
         (next[id].path ?? "") === (saved.path ?? "") &&
@@ -154,7 +151,7 @@ export function AgentsTab({
           login and conversations in. Automatic uses this computer's PATH and
           the CLI's own default. Changes apply to sessions as they start.
         </p>
-        {enabledAgentIds().map((id) => (
+        {AGENT_IDS.map((id) => (
           <AgentBlock
             key={id}
             id={id}
@@ -216,7 +213,7 @@ function AgentBlock({
   onCustom: (c: Partial<{ path: boolean; home: boolean }>) => void;
   onSignedIn: () => void;
 }) {
-  const name = AGENT_NAMES[id];
+  const name = agentName(id);
   const [browsing, setBrowsing] = useState(false);
   // What is shown is the draft's check while editing, else the saved view.
   const shown = check ?? view;
@@ -327,9 +324,7 @@ function AgentBlock({
                     aria-label={`${name} home folder`}
                     spellCheck={false}
                     autoCapitalize="off"
-                    placeholder={
-                      id === "codex" ? "~/.codex-work" : "~/.claude-work"
-                    }
+                    placeholder={`~/.${id}-work`}
                     value={draft.home ?? ""}
                     onChange={(e) => onDraft({ home: e.target.value })}
                   />
@@ -374,7 +369,12 @@ function AgentBlock({
           </>
         )}
       </fieldset>
-      {id !== "dsh" && (
+      {id === "dsh" ? (
+        <p className="subtle">
+          Sign in to DeepSeek, or add an API key, in dsh itself: run{" "}
+          <code>dsh</code> in a terminal.
+        </p>
+      ) : (
         <SignInRow
           id={id}
           view={view}

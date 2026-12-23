@@ -52,7 +52,7 @@ export function findModel<M extends ModelRef>(
 // Short display name for a model; the "Default" alias shows what it resolves to.
 export function modelName(models: ModelRef[] | undefined, id: string): string {
   const m = findModel(models, id);
-  if (!m) return readableModelId(id);
+  if (!m) return id;
   const name = m.displayName.replace(/\s*\(recommended\)/i, "");
   if (/^default$/i.test(name) && m.resolvedModel) {
     const named = models?.find(
@@ -61,29 +61,6 @@ export function modelName(models: ModelRef[] | undefined, id: string): string {
     if (named) return named.displayName;
   }
   return name;
-}
-
-// DSH option values are opaque JSON strings such as
-// ["deepseek-account","deepseek-flash"]. Normally metadata supplies their
-// displayName; if a provider is temporarily missing from a partial catalog,
-// use the model segment for display only (never send it back or rewrite the
-// stored value). Other agents' unknown ids are unchanged.
-function readableModelId(id: string): string {
-  if (!id.startsWith("[")) return id;
-  try {
-    const parts: unknown = JSON.parse(id);
-    if (
-      Array.isArray(parts) &&
-      parts.length > 0 &&
-      parts.every((p) => typeof p === "string")
-    ) {
-      const name = (parts[parts.length - 1] as string).trim();
-      if (name) return name;
-    }
-  } catch {
-    // Not an opaque DSH value; show the caller's id as before.
-  }
-  return id;
 }
 
 const NAMES: Partial<Record<keyof Options, Record<string, string>>> = {

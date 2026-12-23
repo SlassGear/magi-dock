@@ -15,6 +15,7 @@ type Result = {
   automated: number;
   claude: number;
   agy?: number;
+  dsh?: number;
   skipped: Skip[];
   failed: Skip[];
 };
@@ -61,7 +62,11 @@ export function FolderDialog({
   };
   const verb = op === "delete" ? "Delete" : "Archive";
   const nothing =
-    plan && plan.codex === 0 && plan.claude === 0 && (plan.agy ?? 0) === 0;
+    plan &&
+    plan.codex === 0 &&
+    plan.claude === 0 &&
+    (plan.agy ?? 0) === 0 &&
+    (plan.dsh ?? 0) === 0;
   return (
     <Dialog
       open
@@ -103,6 +108,12 @@ export function FolderDialog({
                     from Antigravity. This cannot be undone.
                   </li>
                 )}
+                {(plan.dsh ?? 0) > 0 && (
+                  <li>
+                    {count(plan.dsh!, "DSH session")} will be deleted from
+                    DeepSeek Harness. This cannot be undone.
+                  </li>
+                )}
                 {plan.claude > 0 && (
                   <li>
                     {count(plan.claude, "Claude session")} will be hidden from
@@ -127,11 +138,16 @@ export function FolderDialog({
                 `${op === "delete" ? "Deleted" : "Archived"} ${count(done.codex, "Codex session")}${done.automated > 0 ? ` (${done.automated.toLocaleString()} codex exec runs)` : ""}. `}
               {(done.agy ?? 0) > 0 &&
                 `Deleted ${count(done.agy!, "Antigravity session")}. `}
-              {done.claude > 0 &&
-                `Hid ${count(done.claude, "session")}. `}
+              {(done.dsh ?? 0) > 0 &&
+                `Deleted ${count(done.dsh!, "DSH session")}. `}
+              {done.claude > 0 && `Hid ${count(done.claude, "session")}. `}
               {done.skipped.length > 0 &&
                 `Skipped ${count(done.skipped.length, "session")} at work or in another client.`}
-              {done.codex + (done.agy ?? 0) + done.claude + done.skipped.length ===
+              {done.codex +
+                (done.agy ?? 0) +
+                (done.dsh ?? 0) +
+                done.claude +
+                done.skipped.length ===
                 0 && "Nothing changed."}
             </p>
             {done.failed.length > 0 && (

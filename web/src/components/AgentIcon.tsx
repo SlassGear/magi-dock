@@ -1,4 +1,5 @@
 import { ATTENTION_LABEL } from "../attention";
+import { agentLabel, isAgent, type AgentId } from "../lib/agents";
 import {
   ALERT,
   DOT,
@@ -73,27 +74,31 @@ export const AGY_ICON = [
   "................",
   "................",
 ];
-// DSH (DeepSeek Harness): a solid whale, reduced to 16px from DSH's own
-// application icon. At HUD size the earlier hollow "D" read as a broken box;
-// the filled silhouette stays recognizable in both themes.
+// DeepSeek's whale, tail up.
 export const DSH_ICON = [
-  ".......D...D....",
-  "...DDDDD...D....",
-  ".DDDDDDDD..DDDDD",
-  ".DDDDDDDD..DDDDD",
-  "DDDDDDDDDD.DDDD.",
-  "DDDDDDDDDDD.DD..",
-  "D...DDDDDDDDDD..",
-  "D....DDDD.DDDD..",
-  "D.....DDD..DD...",
-  "DD.....DDDDDD...",
-  "DD.....DDDDDD...",
-  ".DD.....DDDD....",
-  ".DD..DD.DDDD....",
-  "..DDDDDD.DDDD...",
-  "...DDDDDDDDDD...",
-  "....DDDDD.......",
+  "................",
+  "................",
+  "..........D...D.",
+  "..........DD.DD.",
+  "...........DDD..",
+  "....DDDDD...DD..",
+  "..DDDDDDDDD.DD..",
+  ".DDDDDDDDDDDDD..",
+  ".DDD.DDDDDDDDD..",
+  ".DDDDDDDDDDDDD..",
+  ".DDDDDDDDDDDD...",
+  "..DDDDDDDDDD....",
+  "...DDDDDDDD.....",
+  "......DD........",
+  "................",
+  "................",
 ];
+const GRIDS: Record<AgentId, string[]> = {
+  claude: CLAUDE_ICON,
+  codex: CODEX_ICON,
+  agy: AGY_ICON,
+  dsh: DSH_ICON,
+};
 const AGENT_COLORS = {
   C: "var(--agent-claude)",
   X: "var(--agent-codex)",
@@ -114,39 +119,16 @@ export function AgentIcon({
   // Next to a visible agent name the icon adds nothing for screen readers.
   decorative?: boolean;
 }) {
-  const kind =
-    agent === "codex"
-      ? "codex"
-      : agent === "agy"
-        ? "agy"
-        : agent === "dsh"
-          ? "dsh"
-          : "claude";
-  const name =
-    kind === "codex"
-      ? "Codex"
-      : kind === "agy"
-        ? "Antigravity"
-        : kind === "dsh"
-          ? "DSH"
-          : "Claude";
-  const grid =
-    kind === "codex"
-      ? CODEX_ICON
-      : kind === "agy"
-        ? AGY_ICON
-        : kind === "dsh"
-          ? DSH_ICON
-          : CLAUDE_ICON;
+  const kind = isAgent(agent) ? agent : "claude";
   return (
     <PixelSvg
       w={16}
       h={16}
       scale={size / 16}
-      label={decorative ? undefined : (title ?? name)}
+      label={decorative ? undefined : (title ?? agentLabel(kind))}
       className={"agent-icon " + kind}
     >
-      <Pixels grid={grid} palette={AGENT_COLORS} />
+      <Pixels grid={GRIDS[kind]} palette={AGENT_COLORS} />
     </PixelSvg>
   );
 }

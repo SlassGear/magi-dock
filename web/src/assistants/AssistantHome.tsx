@@ -1,3 +1,4 @@
+import { agentLabel, isAgent } from "../lib/agents";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -133,17 +134,12 @@ export function AssistantHome({
     reports.length +
     waiting.reduce((n, r) => n + (r.waiting?.length ?? 0), 0);
   const now = useNow(!!routines?.some(underWay));
-  const agent =
-    a.agent === "codex"
-      ? "Codex"
-      : a.agent === "agy"
-        ? "Antigravity"
-        : "Claude";
+  const agent = agentLabel(a.agent);
   return (
     <section className="assistant-home" aria-label={`${a.name}: about`}>
       <header className="assistant-home-head">
         {/* Its icon, its agent as a badge (docs/architecture.md#files-and-settings). */}
-        {(a.agent === "claude" || a.agent === "codex" || a.agent === "agy") && (
+        {isAgent(a.agent) && (
           <AssistantIcon
             {...iconOf(a)}
             agent={a.agent}

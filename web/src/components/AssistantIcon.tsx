@@ -1,3 +1,4 @@
+import { isAgent } from "../lib/agents";
 import { AgentIcon } from "./AgentIcon";
 import { MOSS_CLAUDE_16, MOSS_CLAUDE_32, MOSS_COLORS } from "./MossIcon";
 import { ICON_COLORS, ICON_DRAWINGS } from "./assistantIcons";
@@ -87,14 +88,11 @@ export function AssistantIcon({
       ) : (
         <Drawing icon={icon ?? DEFAULT_ICON} size={size} />
       )}
-      {showBadge &&
-        (agent === "claude" || agent === "codex" || agent === "agy") && (
-          <span className={`assistant-badge ${agent}`} aria-hidden>
-            {badge === "mark" && (
-              <AgentIcon agent={agent} size={16} decorative />
-            )}
-          </span>
-        )}
+      {showBadge && isAgent(agent) && (
+        <span className={`assistant-badge ${agent}`} aria-hidden>
+          {badge === "mark" && <AgentIcon agent={agent} size={16} decorative />}
+        </span>
+      )}
     </span>
   );
 }

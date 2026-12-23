@@ -3,41 +3,24 @@
 
 export type AgentId = "claude" | "codex" | "agy" | "dsh";
 
-export const BASE_AGENT_IDS: AgentId[] = ["claude", "codex", "agy"];
+// Every agent, in the order lists show them: a short name for buttons and
+// rows, and the product's own.
+const AGENTS: Record<AgentId, { label: string; name: string }> = {
+  claude: { label: "Claude", name: "Claude Code" },
+  codex: { label: "Codex", name: "Codex" },
+  agy: { label: "Antigravity", name: "Antigravity" },
+  dsh: { label: "DSH", name: "DeepSeek Harness" },
+};
+export const AGENT_IDS = Object.keys(AGENTS) as AgentId[];
 
-// M1 is an internal experiment. The running backend gates DSH with
-// MAGI_DOCK_EXPERIMENTAL_DSH; its auth/status response is the single source
-// of truth for the page. The bundle itself always knows how to render DSH.
-export function agentIds(experimental: boolean): AgentId[] {
-  return experimental ? [...BASE_AGENT_IDS, "dsh"] : [...BASE_AGENT_IDS];
-}
+export const isAgent = (v: string | undefined): v is AgentId =>
+  !!v && Object.hasOwn(AGENTS, v);
 
-let dshExperimental = false;
+export const agentLabel = (agent: string): string =>
+  isAgent(agent) ? AGENTS[agent].label : agent;
 
-export function setExperimentalDsh(enabled: boolean) {
-  dshExperimental = enabled;
-}
-
-export function enabledAgentIds(): AgentId[] {
-  return agentIds(dshExperimental);
-}
-
-// Features that remain limited to the three generally supported agents
-// (assistants, quotas, routines) use AGENT_IDS and never see experimental DSH.
-export const AGENT_IDS: AgentId[] = [...BASE_AGENT_IDS];
-
-export function agentLabel(agent: AgentId): string {
-  switch (agent) {
-    case "claude":
-      return "Claude";
-    case "codex":
-      return "Codex";
-    case "agy":
-      return "Antigravity";
-    case "dsh":
-      return "DSH";
-  }
-}
+export const agentName = (agent: string): string =>
+  isAgent(agent) ? AGENTS[agent].name : agent;
 
 export type SignIn = {
   checked: boolean;
@@ -96,7 +79,7 @@ export type AgentsSetup = Record<AgentId, AgentSetup>;
 // What Settings saved, as the form edits it.
 export function setupOf(view: AgentsView): AgentsSetup {
   return Object.fromEntries(
-      enabledAgentIds().map((id) => [
+    AGENT_IDS.map((id) => [
       id,
       {
         path: view[id]?.program.value ?? "",
@@ -109,10 +92,10 @@ export function setupOf(view: AgentsView): AgentsSetup {
 const trim = (s?: string) => (s ?? "").trim();
 
 export function sameSetup(a: AgentsSetup, b: AgentsSetup): boolean {
-  return enabledAgentIds().every(
+  return AGENT_IDS.every(
     (id) =>
-      trim(a[id].path) === trim(b[id].path) &&
-      trim(a[id].home) === trim(b[id].home),
+      trim(a[id]?.path) === trim(b[id]?.path) &&
+      trim(a[id]?.home) === trim(b[id]?.home),
   );
 }
 

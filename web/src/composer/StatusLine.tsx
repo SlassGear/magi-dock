@@ -1,3 +1,4 @@
+import { agentLabel } from "../lib/agents";
 import { useEffect, useState } from "react";
 import { formatDuration } from "../transcript/Timeline";
 import { toolTitle } from "../transcript/summarize";
@@ -50,13 +51,9 @@ export function startingMcp(mcp: {
 }
 // What an agent does while it starts, before any turn.
 export const startingVerb = (agent?: string) =>
-  agent === "codex"
-    ? "Starting Codex"
-    : agent === "agy"
-      ? "Starting Antigravity · signing in, reading its models"
-      : agent === "dsh"
-        ? "Starting DSH"
-        : "Starting Claude";
+  agent === "agy"
+    ? "Starting Antigravity · signing in, reading its models"
+    : `Starting ${agentLabel(agent ?? "claude")}`;
 
 // A specific verb (a running tool, streaming text) wins over the phase;
 // waiting for MCP servers is shown whatever the local guess.

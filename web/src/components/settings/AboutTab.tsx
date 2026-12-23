@@ -1,8 +1,8 @@
+import { agentName } from "../../lib/agents";
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Check, Copy, RefreshCw } from "lucide-react";
 import { api } from "../../lib/api";
 import {
-  AGENT_NAMES,
   ENGINES,
   bytes,
   diagnostics,
@@ -54,9 +54,9 @@ export function UnitNameplate({
             <span className="about-nameplate-ver">{version}</span>
           </div>
           <p className="subtle">
-            Local-first command dock for Claude Code, Codex and Antigravity.
-            Drives your official CLIs directly and keeps logins and session
-            records on this machine.
+            Local-first command dock for Claude Code, Codex, Antigravity and
+            DeepSeek Harness. Drives your official CLIs directly and keeps
+            logins and session records on this machine.
           </p>
           <p className="about-nameplate-meta">{license} · Offline-First</p>
         </div>
@@ -116,7 +116,7 @@ export function CopyValue({ id, value }: { id: string; value: string }) {
 
 // Exported for tests.
 export function AgentRow({ agent }: { agent: AboutAgent }) {
-  const name = AGENT_NAMES[agent.name] ?? agent.name;
+  const name = agentName(agent.name);
   return (
     <div className="about-agent">
       <div className="about-agent-head">
@@ -438,7 +438,7 @@ export function AboutTab({ active }: { active: boolean }) {
           <dt>Sessions</dt>
           <dd>
             Claude {sessions.claude ?? 0} · Codex {sessions.codex ?? 0} ·
-            Antigravity {sessions.agy ?? 0}
+            Antigravity {sessions.agy ?? 0} · DSH {sessions.dsh ?? 0}
             {sessions.subagents ? ` · subagents ${sessions.subagents}` : ""}
           </dd>
         </dl>

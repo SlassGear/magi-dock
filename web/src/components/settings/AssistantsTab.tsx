@@ -29,17 +29,11 @@ import {
 import { shortTime } from "../../routines/when";
 import { CatalogSection } from "../../assistants/CatalogSection";
 import { Button } from "../ui/button";
-import { AGENT_IDS, type AgentId } from "../../lib/agents";
+import { AGENT_IDS, agentLabel, isAgent, type AgentId } from "../../lib/agents";
 import { Input } from "../ui/input";
 import { SettingsDisclosure } from "./SettingsDisclosure";
 
 type Agent = AgentId;
-const SHORT_NAME: Record<AgentId, string> = {
-  claude: "Claude",
-  codex: "Codex",
-  agy: "Antigravity",
-  dsh: "DSH",
-};
 
 function AgentChoice({
   value,
@@ -59,7 +53,7 @@ function AgentChoice({
           className={value === a ? "on" : ""}
           onClick={() => onChange(a)}
         >
-          {SHORT_NAME[a]}
+          {agentLabel(a)}
         </button>
       ))}
     </div>
@@ -331,9 +325,7 @@ function AssistantItem({
       setBusy(false);
     }
   };
-  const agentOK =
-    !a.error &&
-    (a.agent === "claude" || a.agent === "codex" || a.agent === "agy");
+  const agentOK = !a.error && isAgent(a.agent);
   return (
     <li className="routine-item">
       <div className="routine-head">
@@ -354,7 +346,7 @@ function AssistantItem({
             </span>
             {agentOK && (
               <span className="assistant-agent-mark">
-                {SHORT_NAME[a.agent as AgentId]}
+                {agentLabel(a.agent)}
               </span>
             )}
           </button>

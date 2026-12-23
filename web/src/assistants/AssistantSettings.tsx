@@ -1,3 +1,4 @@
+import { AGENT_IDS, agentLabel, isAgent, type AgentId } from "../lib/agents";
 import { useEffect, useState } from "react";
 import { FileText, Loader2, X } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
@@ -20,7 +21,7 @@ import { IconPicker } from "./IconPicker";
 import { CatalogUpdatePanel } from "./CatalogUpdatePanel";
 import { DEFAULT_ICON } from "../components/AssistantIcon";
 
-type Agent = "claude" | "codex" | "agy";
+type Agent = AgentId;
 
 // A table as assistant.toml keeps it: only the keys that are set.
 const table = (o?: Options) => {
@@ -46,7 +47,7 @@ export function AssistantSettings({
   onOpenFile,
 }: {
   assistant: Assistant;
-  installed?: { claude?: boolean; codex?: boolean; agy?: boolean };
+  installed?: Partial<Record<Agent, boolean>>;
   onClose: () => void;
   onOpenFile?: (path: string) => void;
 }) {
@@ -58,7 +59,7 @@ export function AssistantSettings({
   const [examples, setExamples] = useState((a.examples ?? []).join("\n"));
   const [requires, setRequires] = useState((a.requires ?? []).join("\n"));
   const [agent, setAgent] = useState<Agent>(
-    a.agent === "codex" ? "codex" : a.agent === "agy" ? "agy" : "claude",
+    isAgent(a.agent) ? a.agent : "claude",
   );
   const [sessions, setSessions] = useState<Assistant["sessions"]>(
     a.sessions || "per-task",
@@ -68,12 +69,8 @@ export function AssistantSettings({
   const [icon, setIcon] = useState(a.icon || DEFAULT_ICON);
   // Its own session settings, per agent (docs/architecture.md#files-and-settings), and what an unset one
   // falls back to (Settings → Agents).
-  const [options, setOptions] = useState<Partial<Record<Agent, Options>>>(
-    () => ({
-      claude: table(a.options?.claude),
-      codex: table(a.options?.codex),
-      agy: table(a.options?.agy),
-    }),
+  const [options, setOptions] = useState<Partial<Record<Agent, Options>>>(() =>
+    Object.fromEntries(AGENT_IDS.map((v) => [v, table(a.options?.[v])])),
   );
   const [fallbacks, setFallbacks] = useState<Options>({});
   useEffect(() => {
@@ -115,7 +112,7 @@ export function AssistantSettings({
     if (icon !== (a.icon || DEFAULT_ICON))
       patch.icon = icon === "file" ? "icon.png" : icon;
     const changedOptions: Partial<Record<Agent, Options>> = {};
-    for (const v of ["claude", "codex", "agy"] as Agent[])
+    for (const v of AGENT_IDS)
       if (!sameTable(options[v], a.options?.[v]))
         changedOptions[v] = table(options[v]);
     if (Object.keys(changedOptions).length) patch.options = changedOptions;
@@ -224,7 +221,7 @@ export function AssistantSettings({
               role="radiogroup"
               aria-label="Default agent"
             >
-              {(["claude", "codex", "agy"] as Agent[]).map((v) => (
+              {AGENT_IDS.map((v) => (
                 <button
                   type="button"
                   role="radio"
@@ -235,24 +232,14 @@ export function AssistantSettings({
                   title={installed?.[v] === false ? "Not installed" : undefined}
                   onClick={() => setAgent(v)}
                 >
-                  {v === "claude"
-                    ? "Claude"
-                    : v === "codex"
-                      ? "Codex"
-                      : "Antigravity"}
+                  {agentLabel(v)}
                 </button>
               ))}
             </div>
           </div>
           <div className="assistant-settings-block">
             <span className="routine-label">
-              Its{" "}
-              {agent === "claude"
-                ? "Claude"
-                : agent === "codex"
-                  ? "Codex"
-                  : "Antigravity"}{" "}
-              sessions start with
+              Its {agentLabel(agent)} sessions start with
             </span>
             <NewSessionOptions
               agent={agent}
@@ -268,6 +255,8 @@ export function AssistantSettings({
               its own agent and settings for the session it starts; sessions
               routines start and background runs use the default agent, and
               background runs take only the model and effort.
+              {agent === "dsh" &&
+                " DeepSeek Harness does no background runs: it cannot keep its commands off the network."}
             </span>
           </div>
           <div className="routine-row">

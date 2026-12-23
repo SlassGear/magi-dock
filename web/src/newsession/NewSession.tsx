@@ -35,7 +35,7 @@ import {
   type Assistant,
 } from "../lib/assistants";
 import { OPTION_KEYS } from "../agentOptions";
-import { agentLabel, enabledAgentIds, type AgentId } from "../lib/agents";
+import { AGENT_IDS, agentLabel, agentName, type AgentId } from "../lib/agents";
 import { QuickStart } from "../assistants/QuickStart";
 import { AssistantHome } from "../assistants/lazy";
 import { CommandMenu } from "../composer/CommandMenu";
@@ -134,9 +134,7 @@ export function NewSession({
   const unavailable = (a: Agent): string | undefined =>
     !assistant
       ? undefined
-      : a === "dsh"
-        ? "DSH is not available for assistants yet"
-        : !agentsOf(assistant).includes(a)
+      : !agentsOf(assistant).includes(a)
         ? `${assistant.name} is not made for it`
         : installed?.[a] === false
           ? "not installed"
@@ -380,7 +378,6 @@ export function NewSession({
     if (writing) warmNew();
   }, [writing, agent, cwd, options.permissions]);
   const start = useEngineStart(busy, agent, cwd);
-  const agentName = agent === "claude" ? "Claude Code" : agentLabel(agent);
   return (
     <div className="new-session">
       <div className="new-hero">
@@ -393,7 +390,7 @@ export function NewSession({
                   : "A fresh conversation"
                 : "A new request"}
               {" · "}
-              {agentName}
+              {agentName(agent)}
             </p>
           </>
         ) : (
@@ -405,7 +402,7 @@ export function NewSession({
                   ? cwd.split("/").filter(Boolean).pop()
                   : "Choose a project")}
               {" · "}
-              {agentName}
+              {agentName(agent)}
             </p>
           </>
         )}
@@ -454,7 +451,7 @@ export function NewSession({
           rows={2}
           autoFocus
           aria-label="First message"
-          placeholder={`Describe a task for ${agentName}…`}
+          placeholder={`Describe a task for ${agentName(agent)}…`}
           value={text}
           disabled={busy}
           onChange={(e) => {
@@ -505,7 +502,7 @@ export function NewSession({
         <div className="composer-bottom">
           <AddFiles disabled={busy} onFiles={images.add} />
           <div className="agent-switch" role="radiogroup" aria-label="Agent">
-            {enabledAgentIds().map((a) => {
+            {AGENT_IDS.map((a) => {
               const name = agentLabel(a);
               const why = agent === a ? undefined : unavailable(a);
               return (

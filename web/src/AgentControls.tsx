@@ -51,6 +51,7 @@ type Model = {
   value?: string;
   displayName: string;
   supportedReasoningEfforts?: { reasoningEffort: string }[];
+  defaultReasoningEffort?: string;
   supportedEffortLevels?: string[];
   serviceTiers?: {
     id?: string;
@@ -310,9 +311,12 @@ export function useAgentControls({
     // Choosing Default hands the setting back to the CLI. Live values already
     // include applied overrides, so an overridden setting falls back to the
     // configured default instead.
-    const fallback = override
-      ? resolveOption(key, meta.defaults)
-      : resolveOption(key, live, meta.defaults);
+    const fallback =
+      (override
+        ? resolveOption(key, meta.defaults)
+        : resolveOption(key, live, meta.defaults)) ||
+      (key === "effort" && chosenModel?.defaultReasoningEffort) ||
+      "";
     const name = (v: string) =>
       key === "model" ? modelName(meta.models, v) : optionName(key, v, items);
     return (
@@ -483,24 +487,22 @@ export function AgentSelectors({ ctl, session }: Part) {
                   "Standard",
               })),
         )}
-      {session.agent !== "dsh" &&
-        select(
-          "Mode",
-          "mode",
-          (meta.modes ?? []).map((v) => ({ value: v.mode, label: v.name })),
-        )}
-      {session.agent !== "dsh" &&
-        select(
-          "Permissions",
-          "permissions",
-          (meta.permissions ?? []).map((v) => ({
-            value: v.id,
-            label: optionName("permissions", v.id, [
-              { value: v.id, label: v.displayName ?? v.name ?? v.id },
-            ]),
-            disabled: v.allowed === false,
-          })),
-        )}
+      {select(
+        "Mode",
+        "mode",
+        (meta.modes ?? []).map((v) => ({ value: v.mode, label: v.name })),
+      )}
+      {select(
+        "Permissions",
+        "permissions",
+        (meta.permissions ?? []).map((v) => ({
+          value: v.id,
+          label: optionName("permissions", v.id, [
+            { value: v.id, label: v.displayName ?? v.name ?? v.id },
+          ]),
+          disabled: v.allowed === false,
+        })),
+      )}
       {data?.pending && <span className="subtle">Pending — next turn</span>}
     </div>
   );
@@ -776,16 +778,14 @@ export function NewSessionOptions({
       )
         .filter(([, key, items]) => {
           if (key === "effort") return loading || items.length > 0;
-          if (
-            agent === "dsh" &&
-            (key === "mode" || key === "permissions")
-          )
-            return false;
           return true;
         })
         .map(([label, key, items]) => {
           const override = value[key] ?? "";
-          const fallback = resolveOption(key, fallbacks, meta.defaults);
+          const fallback =
+            resolveOption(key, fallbacks, meta.defaults) ||
+            (key === "effort" && model?.defaultReasoningEffort) ||
+            "";
           const name = (v: string) =>
             key === "model"
               ? modelName(meta.models, v)

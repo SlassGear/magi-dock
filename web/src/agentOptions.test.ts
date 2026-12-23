@@ -54,16 +54,6 @@ describe("models", () => {
     expect(modelName(codex, "gpt-a")).toBe("GPT-A");
     expect(modelName(codex, "gpt-z")).toBe("gpt-z");
   });
-  it("makes an unlisted DSH opaque model value readable for display", () => {
-    // DSH owns the value. Other agents' unknown ids stay untouched; only a
-    // string that is a JSON array is abbreviated to its model name.
-    const opaque = '["deepseek-account","deepseek-flash"]';
-    expect(modelName([], opaque)).toBe("deepseek-flash");
-    expect(modelName([], '["deepseek-account","deepseek-v4-pro"]')).toBe(
-      "deepseek-v4-pro",
-    );
-    expect(modelName([], '["not-json"')).toBe('["not-json"');
-  });
 });
 
 describe("optionName", () => {

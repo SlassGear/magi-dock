@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { quotaSummary, resetTime, QUOTA_EVERY, quotaDue } from "./quota";
+import {
+  dshBalance,
+  quotaSummary,
+  resetTime,
+  QUOTA_EVERY,
+  quotaDue,
+} from "./quota";
 const now = Date.parse("2026-11-14T00:00:00Z");
 const reset = (now + 1570 * 60000) / 1000;
 const window = (minutes: number, used = 18) => ({
@@ -114,7 +120,9 @@ describe("quota summaries", () => {
       { label: "5h", left: 92 },
       { label: "Weekly", left: 75 },
     ]);
-    expect(summary.every((q) => q.reset?.endsWith("(in 1d 2h 10m)"))).toBe(true);
+    expect(summary.every((q) => q.reset?.endsWith("(in 1d 2h 10m)"))).toBe(
+      true,
+    );
   });
   it("hides absent, invalid and expired windows", () => {
     expect(quotaSummary("codex", undefined, now)).toEqual([]);
@@ -169,4 +177,17 @@ describe("when quotas are read again", () => {
     expect(quotaDue(undefined, 2000, 0, t)).toBe(false);
     expect(quotaDue(2000, undefined, 0, t)).toBe(false);
   });
+});
+
+it("reads a DeepSeek account's balance", () => {
+  expect(dshBalance(undefined)).toBe("");
+  expect(dshBalance({ balance: [{ currency: "CNY", balance: "12.50" }] })).toBe(
+    "CNY 12.50",
+  );
+  expect(
+    dshBalance({
+      balance: [{ currency: "CNY", balance: "12.50" }],
+      bonus: [{ currency: "CNY", balance: "3.00" }],
+    }),
+  ).toBe("CNY 12.50, plus CNY 3.00 granted");
 });

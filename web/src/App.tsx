@@ -140,7 +140,7 @@ import {
   startingVerb,
   turnClock,
 } from "./composer/StatusLine";
-import { agentLabel, setExperimentalDsh } from "./lib/agents";
+import { agentName } from "./lib/agents";
 import { GoalBar } from "./composer/GoalBar";
 import { goalChanged, useGoal } from "./composer/goal";
 import { BackgroundTray } from "./composer/BackgroundTray";
@@ -454,9 +454,7 @@ export default function App() {
         thisComputer?: boolean;
         local?: boolean;
         method?: string;
-        experimentalDsh?: boolean;
       }>("auth/status");
-      setExperimentalDsh(status.experimentalDsh === true);
       setHere(status.thisComputer !== false);
       setSignin({ open: !!status.local, method: status.method });
       if (status.authenticated) {
@@ -1455,8 +1453,8 @@ export default function App() {
         const id =
           current?.agent === "claude" && agentId
             ? `${current.id}:agent-${agentId}`
-            : current?.agent === "codex" && threadId
-              ? `codex:${threadId}`
+            : threadId && current
+              ? `${current.agent}:${threadId}`
               : "";
         return id && childKey.split("\n").includes(id) ? id : undefined;
       },
@@ -2202,11 +2200,7 @@ export default function App() {
                   <AgentIcon agent={current.agent} size={48} />
                   <h1>Start here.</h1>
                   <p>
-                    Send a task to start{" "}
-                    {current.agent === "claude"
-                      ? "Claude Code"
-                      : agentLabel(current.agent)}
-                    .
+                    Send a task to start {agentName(current.agent)}.
                     <br />
                     Context and settings are managed by the local CLI.
                   </p>
@@ -2755,8 +2749,8 @@ export default function App() {
               </DialogTitle>
               <p>
                 <strong>{displayTitle(deleting, sidebarPrefs.prefs)}</strong>{" "}
-                {deleting.agent === "agy"
-                  ? "will be deleted from Antigravity. This cannot be undone."
+                {deleting.agent === "agy" || deleting.agent === "dsh"
+                  ? `will be deleted from ${agentName(deleting.agent)}. This cannot be undone.`
                   : "will be deleted from Codex, including the Codex app and CLI. This cannot be undone."}
               </p>
               {!deleting.archived && (

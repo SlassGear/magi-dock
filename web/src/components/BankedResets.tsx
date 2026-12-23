@@ -97,7 +97,7 @@ export function BankedResets({
       setBusy(false);
     }
   };
-  if (agent === "agy") return null;
+  if (agent === "agy" || agent === "dsh") return null;
   if (agent === "claude")
     return (
       <section className="banked-resets">
