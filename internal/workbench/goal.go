@@ -308,20 +308,3 @@ func compactTokens(n float64) string {
 	}
 	return strings.TrimSuffix(fmt.Sprintf("%.1f", n/1_000_000), ".0") + "M"
 }
-
-// keptGoal is a copy of the session's goal as the page has it, also while no
-// engine has said it since the workbench started.
-func (m *Manager) keptGoal(id string) *Goal {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if r := m.find(id); r != nil {
-		if r.goal != nil {
-			g := *r.goal
-			return &g
-		}
-		id = r.session.ID
-	}
-	var g *Goal
-	m.store.readSetting("goal:"+id, &g)
-	return g
-}

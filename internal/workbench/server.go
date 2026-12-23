@@ -1314,10 +1314,10 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			}
 			err = endErr
 		case "command":
-			var v struct{ Name, Args string }
+			var v struct{ Name, Args, Replaces string }
 			if err = decode(w, r, &v); err == nil {
 				var res CommandResult
-				if res, err = m.RunCommand(id, v.Name, v.Args); err == nil {
+				if res, err = m.runCommand(id, v.Name, v.Args, v.Replaces); err == nil {
 					writeJSON(w, res)
 					return
 				}

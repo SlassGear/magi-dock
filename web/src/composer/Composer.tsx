@@ -116,7 +116,12 @@ export function Composer({
     attached?: Attached,
   ) => Promise<unknown>;
   // A workbench (or Codex) "/" command.
-  onCommand: (name: string, args: string) => Promise<unknown>;
+  // replaces: the goal the user agreed to replace.
+  onCommand: (
+    name: string,
+    args: string,
+    replaces?: string,
+  ) => Promise<unknown>;
   // A command the page carries out, such as /new.
   onAction: (action: string, args: string) => void;
   onInterrupt: () => void;
@@ -456,7 +461,9 @@ export function Composer({
               onClick={() => {
                 const { args, text } = replace;
                 setReplace(null);
-                onCommand("goal", args).catch(() => setPrompt(text));
+                onCommand("goal", args, goal.objective).catch(() =>
+                  setPrompt(text),
+                );
               }}
             >
               Replace goal

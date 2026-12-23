@@ -98,7 +98,8 @@ func (m *Manager) dshReceive(r *runtime, v map[string]any) {
 			// a subagent reports.
 			if !r.turn {
 				m.beginTurn(r)
-				r.selfTurn = !r.dshGoal
+				// Not the goal's turn while it is paused.
+				r.selfTurn = !r.dshGoal || r.goal != nil && r.goal.Status != "active"
 			}
 			r.dshTurn, r.dshGoal = true, false
 			return
@@ -242,6 +243,7 @@ func (m *Manager) dshAnswered(r *runtime, id string, v map[string]any) {
 		}
 		m.flushDelta(r)
 		if failure != "" {
+			r.dshGoal = false
 			m.emit(r.session.ID, "error", map[string]any{"message": failure})
 		}
 		// A command that made dsh work (/goal) ends with that turn.
@@ -327,6 +329,9 @@ func (m *Manager) dshTurnEnded(r *runtime, p map[string]any) {
 	// kept until dsh answers.
 	reason := str(p["reason"])
 	r.dshStopped = reason != "completed" || r.interrupted
+	if r.dshStopped {
+		r.dshGoal = false
+	}
 	if u := obj(p["usage"]); len(u) > 0 {
 		r.usage = map[string]any{
 			"input_tokens":                u["inputTokens"],
@@ -516,10 +521,9 @@ func dshGoalControl(args string) bool {
 }
 
 // dshSetGoal sets a goal. Over an unfinished one, which dsh does not replace
-// by itself (the page asked), and during a turn, it is a command dsh runs at
-// once; else it is sent like a message.
-func (m *Manager) dshSetGoal(id, line string) (sent bool, err error) {
-	shown := m.keptGoal(id)
+// by itself, and during a turn, it is a command dsh runs at once; else it is
+// sent like a message. replaces is the objective the user agreed to replace.
+func (m *Manager) dshSetGoal(id, line, replaces string) (sent bool, err error) {
 	// The engine knows of a goal changed in dsh itself.
 	if _, err := m.readyEngine(id); err != nil {
 		return false, err
@@ -531,10 +535,10 @@ func (m *Manager) dshSetGoal(id, line string) (sent bool, err error) {
 		return false, errors.New("session not found")
 	}
 	unfinished, working := r.goal != nil && r.goal.Status != "complete", r.turn
-	if unfinished && (shown == nil || shown.Objective != r.goal.Objective) {
-		// Set in dsh itself: the page did not know to ask.
+	if unfinished && replaces != r.goal.Objective {
+		// Say, set in dsh itself: the page did not know to ask.
 		defer m.mu.Unlock()
-		return false, fmt.Errorf("the session already has a goal, set in dsh: %q. Send the new one again to replace it", r.goal.Objective)
+		return false, fmt.Errorf("the session already has a goal: %q. Send the new one again to replace it", r.goal.Objective)
 	}
 	// The turn dsh starts for it is the user's.
 	r.dshGoal = true

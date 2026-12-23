@@ -94,37 +94,48 @@ func (m *Manager) options(id string) Options {
 	return o
 }
 func (m *Manager) SetOptions(id string, o Options) error {
-	return m.setOptions(id, o, true)
+	_, err := m.changeOptions(id, func(now *Options) { *now = o }, true)
+	return err
 }
 
-// setOptions keeps the session's settings. A running Codex engine gets them
-// at once (see codexSyncSettings); with pursue, an active goal held back by
-// Plan mode starts when the mode leaves Plan, which Codex does not do by
-// itself. "/default <task>" sends a task instead, after which Codex goes on
-// with the goal anyway.
-func (m *Manager) setOptions(id string, o Options, pursue bool) error {
+// changeOptions changes the session's settings and returns those now kept,
+// one change at a time: reading dsh's defaults takes a while, and a later
+// choice must start from the earlier one's result. A running Codex engine
+// gets them at once (see codexSyncSettings); with pursue, an active goal
+// held back by Plan mode starts when the mode leaves Plan, which Codex does
+// not do by itself. "/default <task>" sends a task instead, after which
+// Codex goes on with the goal anyway.
+func (m *Manager) changeOptions(id string, change func(*Options), pursue bool) (Options, error) {
 	if err := m.Attach(id); err != nil {
-		return err
+		return Options{}, err
 	}
 	m.mu.Lock()
 	r := m.find(id)
-	r.optionsAsked++
-	asked, was := r.optionsAsked, m.options(r.session.ID)
 	m.mu.Unlock()
+	r.optionsMu.Lock()
+	defer r.optionsMu.Unlock()
+	m.mu.Lock()
+	was := m.options(r.session.ID)
+	m.mu.Unlock()
+	o := was
+	change(&o)
+	kept := o.Mode == was.Mode
 	o, err := m.dshCleared(id, was, o)
 	if err != nil {
-		return err
+		return was, err
 	}
 	m.mu.Lock()
-	r = m.find(id)
-	o = mergeChoice(was, m.options(r.session.ID), o, r.optionsAsked == asked)
+	if now := m.options(r.session.ID); kept && now.Mode != was.Mode {
+		// dsh left plan mode meanwhile.
+		o.Mode = now.Mode
+	}
 	if r.session.ReadOnly || m.catalog.Busy(r.session) && r.proc == nil {
 		m.mu.Unlock()
-		return errors.New("session is active in another client; read-only")
+		return was, errors.New("session is active in another client; read-only")
 	}
 	if err := m.store.setting("options:"+r.session.ID, o); err != nil {
 		m.mu.Unlock()
-		return err
+		return was, err
 	}
 	if r.session.Agent == "agy" && o.Permissions == agyFullAccess {
 		m.agyAllowWaiting(r)
@@ -141,27 +152,7 @@ func (m *Manager) setOptions(id string, o Options, pursue bool) error {
 	} else if liveDsh {
 		go m.dshSyncOptions(key)
 	}
-	return nil
-}
-
-// mergeChoice puts a choice of settings, made when they were was, into the
-// settings now: reading dsh's defaults takes a while, and others can be
-// chosen meanwhile. Only what the choice changed counts, and of two for the
-// same setting the latest.
-func mergeChoice(was, now, choice Options, latest bool) Options {
-	pick := func(was, now, choice string) string {
-		if choice != was && (latest || now == was) {
-			return choice
-		}
-		return now
-	}
-	return Options{
-		Model:       pick(was.Model, now.Model, choice.Model),
-		Effort:      pick(was.Effort, now.Effort, choice.Effort),
-		Speed:       pick(was.Speed, now.Speed, choice.Speed),
-		Mode:        pick(was.Mode, now.Mode, choice.Mode),
-		Permissions: pick(was.Permissions, now.Permissions, choice.Permissions),
-	}
+	return o, nil
 }
 
 // codexApplyOptions gives a running Codex engine the chosen settings and,

@@ -263,6 +263,12 @@ type CommandResult struct {
 
 // RunCommand runs a workbench command (see workbenchCommands).
 func (m *Manager) RunCommand(id, name, args string) (CommandResult, error) {
+	return m.runCommand(id, name, args, "")
+}
+
+// runCommand is RunCommand from the page, where the user agreed to replace
+// the goal with the objective replaces, if any.
+func (m *Manager) runCommand(id, name, args, replaces string) (CommandResult, error) {
 	var res CommandResult
 	if err := m.Attach(id); err != nil {
 		return res, err
@@ -297,9 +303,8 @@ func (m *Manager) RunCommand(id, name, args string) (CommandResult, error) {
 		return res, err
 	}
 	setOption := func(change func(*Options)) error {
-		o := m.options(id)
-		change(&o)
-		if err := m.SetOptions(id, o); err != nil {
+		o, err := m.changeOptions(id, change, true)
+		if err != nil {
 			return err
 		}
 		res.Options = &o
@@ -313,9 +318,8 @@ func (m *Manager) RunCommand(id, name, args string) (CommandResult, error) {
 	}
 	switch cmd.Name {
 	case "plan", "default":
-		o := m.options(id)
-		o.Mode = cmd.Name
-		if err := m.setOptions(id, o, args == ""); err != nil {
+		o, err := m.changeOptions(id, func(o *Options) { o.Mode = cmd.Name }, args == "")
+		if err != nil {
 			return res, err
 		}
 		res.Options = &o
@@ -364,10 +368,15 @@ func (m *Manager) RunCommand(id, name, args string) (CommandResult, error) {
 		line := strings.TrimSpace("/" + cmd.Name + " " + args)
 		if cmd.Name == "goal" && dshGoalControl(args) {
 			// Also while dsh pursues it; dsh says what came of it.
+			if a := strings.ToLower(args); a == "clear" || a == "pause" {
+				m.mu.Lock()
+				r.dshGoal = false
+				m.mu.Unlock()
+			}
 			return res, m.dshCommand(id, line)
 		}
 		if cmd.Name == "goal" {
-			sent, err := m.dshSetGoal(id, line)
+			sent, err := m.dshSetGoal(id, line, replaces)
 			res.Sent = sent
 			return res, err
 		}

@@ -760,65 +760,77 @@ func TestDshRefusedSteerAfterStop(t *testing.T) {
 	}
 }
 
-// A choice made while an earlier one still waits for dsh's defaults holds.
+// A choice made while an earlier one still waits for dsh's defaults holds,
+// also one that goes back, and a command changes only its own setting.
 func TestDshLaterChoiceHolds(t *testing.T) {
-	m, r, _ := dshTestManager(t)
-	r.proc, r.ready = nil, false
-	asked, answer := make(chan bool), make(chan bool)
-	m.probeMeta = func(string, string, bool) metadata {
-		asked <- true
-		<-answer
-		return metadata{Defaults: Options{Permissions: "workspace-write"}}
+	const full = "danger-full-access"
+	later := map[string]struct {
+		choose func(m *Manager) error
+		want   Options
+	}{
+		"other": {func(m *Manager) error { return m.SetOptions("dsh:s1", Options{Permissions: "read-only"}) }, Options{Permissions: "read-only"}},
+		"back":  {func(m *Manager) error { return m.SetOptions("dsh:s1", Options{Permissions: full}) }, Options{Permissions: full}},
+		"command": {func(m *Manager) error {
+			_, err := m.RunCommand("dsh:s1", "model", "p/m")
+			return err
+		}, Options{Permissions: "workspace-write", Model: "p/m"}},
 	}
-	_ = m.store.setting("options:dsh:s1", Options{Permissions: "danger-full-access"})
-	first := make(chan error)
-	go func() { first <- m.SetOptions("dsh:s1", Options{}) }()
-	<-asked
-	if err := m.SetOptions("dsh:s1", Options{Permissions: "read-only"}); err != nil {
-		t.Fatal(err)
-	}
-	close(answer)
-	if err := <-first; err != nil {
-		t.Fatal(err)
-	}
-	if got := m.options("dsh:s1").Permissions; got != "read-only" {
-		t.Errorf("permissions %q", got)
+	for name, c := range later {
+		t.Run(name, func(t *testing.T) {
+			m, r, _ := dshTestManager(t)
+			r.proc, r.ready = nil, false
+			asked, answer := make(chan bool, 9), make(chan bool)
+			m.probeMeta = func(string, string, bool) metadata {
+				asked <- true
+				<-answer
+				return metadata{Defaults: Options{Permissions: "workspace-write"}}
+			}
+			_ = m.store.setting("options:dsh:s1", Options{Permissions: full})
+			first, second := make(chan error, 1), make(chan error, 1)
+			go func() { first <- m.SetOptions("dsh:s1", Options{}) }()
+			<-asked
+			go func() { second <- c.choose(m) }()
+			time.Sleep(50 * time.Millisecond)
+			close(answer)
+			for _, done := range []chan error{first, second} {
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := m.options("dsh:s1"); got != c.want {
+				t.Errorf("settings %+v", got)
+			}
+		})
 	}
 }
 
-func TestMergeChoice(t *testing.T) {
-	full := Options{Permissions: "danger-full-access", Mode: "plan"}
-	taken := Options{Permissions: "workspace-write", Mode: "plan"}
-	// "/model" and a plan approved meanwhile keep what they did not touch.
-	now := Options{Permissions: "danger-full-access", Mode: "default", Model: "p/m"}
-	if got := mergeChoice(full, now, taken, false); got != (Options{Permissions: "workspace-write", Mode: "default", Model: "p/m"}) {
-		t.Errorf("%+v", got)
-	}
-	now.Permissions = "read-only"
-	if got := mergeChoice(full, now, taken, false).Permissions; got != "read-only" {
-		t.Errorf("a later choice gave way: %s", got)
-	}
-	if got := mergeChoice(full, now, taken, true).Permissions; got != "workspace-write" {
-		t.Errorf("the latest choice gave way: %s", got)
-	}
-}
-
-// A goal set in dsh itself, which the page learns of as the engine opens the
-// session, is not replaced without asking.
+// An unfinished goal is replaced only if the user agreed to replace that one:
+// the page may not know yet of a goal set in dsh itself.
 func TestDshGoalNotShown(t *testing.T) {
 	m, r, p := dshTestManager(t)
-	r.ready = false
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		m.mu.Lock()
-		r.goal, r.ready = &Goal{Objective: "from dsh", Status: "paused"}, true
-		m.mu.Unlock()
-	}()
-	if _, err := m.dshSetGoal("dsh:s1", "/goal new"); err == nil || !strings.Contains(err.Error(), "from dsh") {
-		t.Errorf("answered %v", err)
+	r.goal = &Goal{Objective: "from dsh", Status: "paused"}
+	for _, replaces := range []string{"", "an older one"} {
+		if _, err := m.dshSetGoal("dsh:s1", "/goal new", replaces); err == nil || !strings.Contains(err.Error(), "from dsh") {
+			t.Errorf("answered %v", err)
+		}
 	}
-	if len(p.sent) != 0 {
+	if len(p.sent) != 0 || r.dshGoal {
 		t.Errorf("sent %v", p.sent)
+	}
+}
+
+// The turn dsh starts for the user's goal is the user's; one it starts while
+// that goal is paused is its own.
+func TestDshGoalTurn(t *testing.T) {
+	for status, own := range map[string]bool{"active": false, "paused": true} {
+		m, r, _ := dshTestManager(t)
+		m.mu.Lock()
+		r.dshGoal, r.goal = true, &Goal{Objective: "ship", Status: status}
+		m.dshReceive(r, map[string]any{"method": "dsh/turn", "params": map[string]any{"state": "started"}})
+		if r.selfTurn != own || r.dshGoal {
+			t.Errorf("%s: own turn %v", status, r.selfTurn)
+		}
+		m.mu.Unlock()
 	}
 }
 

@@ -1342,7 +1342,7 @@ export default function App() {
   const answerRef = useRef<(text: string) => Promise<void>>(async () => {});
   answerRef.current = (text) => sendMessage(text, running ? "steer" : "send");
   // Workbench "/" commands from the composer, and the plan choices.
-  const runCommand = async (name: string, args: string) => {
+  const runCommand = async (name: string, args: string, replaces?: string) => {
     if (!current) return;
     setError("");
     try {
@@ -1353,6 +1353,7 @@ export default function App() {
       }>(`sessions/${encodeURIComponent(current.id)}/command`, "POST", {
         name,
         args,
+        replaces,
       });
       // Settings commands show in the pills right away.
       if (res.options)
@@ -1373,6 +1374,8 @@ export default function App() {
       // /fork opens the new session.
       if (res.session) selectSession(res.session);
     } catch (e) {
+      // Refused over a goal the page did not know of: asked next time.
+      if (name === "goal") goalChanged(current.id);
       catchError(e);
       throw e;
     }

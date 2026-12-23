@@ -76,8 +76,8 @@ type runtime struct {
 	// started on.
 	dshPrompt           string
 	dshStopped, dshGoal bool
-	// How often settings were chosen: the latest choice holds.
-	optionsAsked int
+	// Changes of the settings go one at a time (changeOptions).
+	optionsMu sync.Mutex
 	// A queued message is on its way to the engine.
 	dispatching bool
 	// dsh: the side chats opened in this engine, whose records are deleted
