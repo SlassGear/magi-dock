@@ -7,7 +7,7 @@
 <h1 align="center">SG-00 Magi Dock</h1>
 
 <p align="center">
-  <strong>Local-first Web Dock for Claude Code, Codex &amp; Antigravity CLIs</strong><br />
+  <strong>Local-first Web Dock for Claude Code, Codex, Antigravity &amp; DeepSeek Harness CLIs</strong><br />
   <sub>Part of the <a href="https://slassgear.com">SlassGear</a> toolkit · formerly <strong>Agent Workbench</strong></sub>
 </p>
 
@@ -22,11 +22,11 @@
   <img alt="Magi Dock: a Claude Code session with tool calls and a diff, the project sidebar and the files panel" src="docs/screenshots/hero-light.png">
 </picture>
 
-**SG-00 Magi Dock** runs on your machine next to `claude`, `codex` and `agy` and gives them a fast browser command dock. It drives the official CLIs through their own protocols, so your logins, settings, MCP servers, skills and project rules keep working, and every conversation stays in each CLI's own records. Use it locally at `http://magi.localhost:17880`, or sign in from your phone or another device.
+**SG-00 Magi Dock** runs on your machine next to `claude`, `codex`, `agy` and `dsh` and gives them a fast browser command dock. It drives the official CLIs through their own protocols, so your logins, settings, MCP servers, skills and project rules keep working, and every conversation stays in each CLI's own records. Use it locally at `http://magi.localhost:17880`, or sign in from your phone or another device.
 
 ## Highlights
 
-- **Your CLIs, not a replacement.** Every Claude Code, Codex and Antigravity session on the machine, grouped by project. Continue any of them here or in a terminal.
+- **Your CLIs, not a replacement.** Every Claude Code, Codex, Antigravity and DeepSeek Harness session on the machine, grouped by project. Continue any of them here or in a terminal.
 - **Many agents at a glance.** See which session is working, which one waits for you, and what each changed. Approvals and questions arrive as cards, with desktop notifications.
 - **Full control of a turn.** Steer it while it runs, queue follow-ups, interrupt; choose model, effort, plan mode and permissions per session; `/goal`, side chats, background tasks in a tray.
 - **Moss and your assistants.** Moss is a personal assistant that carries on day to day and keeps a wiki from your conversations. Its conversation shows what you asked and what it answered, with the work in between folded. Ask it to set up assistants for recurring jobs; each is a folder in a git repository, and every change it makes in the background is a commit you can undo.
@@ -52,7 +52,7 @@ It is a single-user tool for your own machine, not a hosted service for a team.
 
 ## Quick start
 
-**Requirements:** the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI and/or the [Codex](https://github.com/openai/codex) CLI and/or the Antigravity CLI (`agy`), installed and logged in. On Windows, Claude Code also needs Git for Windows.
+**Requirements:** the [Claude Code](https://docs.anthropic.com/en/docs/claude-code) CLI and/or the [Codex](https://github.com/openai/codex) CLI and/or the Antigravity CLI (`agy`) and/or DeepSeek Harness (`dsh`), installed and logged in. On Windows, Claude Code also needs Git for Windows.
 
 Download the archive for your platform from [Releases](https://github.com/SlassGear/magi-dock/releases), unpack it, and run `install` from your usual shell:
 
@@ -72,7 +72,7 @@ xattr -dr com.apple.quarantine magi-dock
 .\magi-dock.exe install
 ```
 
-Open **http://magi.localhost:17880**. `install` starts Magi Dock now and at every login, moves an Agent Workbench install over ([docs/migration.md](docs/migration.md)), and records your `PATH` so it can find `claude`, `codex` and `agy`. To upgrade later, run `magi-dock update`; it restarts Magi Dock and ends running sessions. See [docs/install.md](docs/install.md) for service details, upgrades and uninstalling.
+Open **http://magi.localhost:17880**. `install` starts Magi Dock now and at every login, moves an Agent Workbench install over ([docs/migration.md](docs/migration.md)), and records your `PATH` so it can find `claude`, `codex`, `agy` and `dsh`. To upgrade later, run `magi-dock update`; it restarts Magi Dock and ends running sessions. See [docs/install.md](docs/install.md) for service details, upgrades and uninstalling.
 
 **From source** (Go 1.24+, Node.js 22+): `make build`, then `./bin/magi-dock install`.
 
@@ -93,7 +93,7 @@ magi-dock install     start at login and now (also upgrades, and moves Agent Wor
 magi-dock update      install the newest release and restart (--to vX.Y.Z for another)
 magi-dock start|stop|status
 magi-dock uninstall   remove the login start (--purge also deletes data)
-magi-dock doctor      check claude, codex, agy, data directory and the platform
+magi-dock doctor      check claude, codex, agy, dsh, data directory and the platform
 magi-dock routine     add, list or remove routines
 magi-dock assistant   send an assistant a message, make or reload assistants
 magi-dock session     session new: an assistant starts a session you asked for
@@ -119,7 +119,7 @@ See [SECURITY.md](SECURITY.md) and the [security model](docs/architecture.md#sec
 - [Architecture, API and security model](docs/architecture.md)
 - [Contributing](CONTRIBUTING.md) and [verification notes](docs/verification.md)
 
-Works with Claude Code 2.1.330+, Codex 0.170+ and Antigravity CLI 1.5.25+.
+Works with Claude Code 2.1.330+, Codex 0.170+, Antigravity CLI 1.5.25+ and DeepSeek Harness 0.3 (0.3.0-rc.4+).
 
 ## License
 

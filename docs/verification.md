@@ -1703,3 +1703,12 @@ These are maintainer notes on how each feature of Magi Dock (Agent Workbench bef
 - Go (`TestAgyLogHistoryIsNotCut`): the whole text during a turn here, with another client's turn, and when the replay fails; the short log when there is no full one; the full log written after the short one is not missed, by the history's cache or by a page following the session. `go test ./...`, `go vet` for Windows and macOS.
 - Read-only counts over 161 real conversations: the same events with the same keys from both logs, and no record of the full log cut by agy. What still ends early is the workbench's own limit of 32 KB for one text.
 - Not tried: a real agent's turn.
+
+## DeepSeek Harness as an agent (after v0.12.0)
+
+- dsh 0.3.0-rc.4 itself, in a folder of its own (`DSH_HOME`), with a script standing in for the model: a loopback server that streams text and asks for the tools it is told to. No DeepSeek account and no real model.
+- Go (`dsh_test.go`): a session recorded from that dsh, made anonymous, is replayed through the adapter: text and thinking as they stream, a command allowed and one refused, a question, a plan kept and approved, a steer, a subagent, a background command and an interrupt; the rows seen live are the rows read from the record. Also a record cut in the middle of a write, resuming, versions, other record formats, side chats kept off the list, deleting only what no dsh holds, and goals. `go test ./...`, `go vet` for Windows and macOS.
+- Through the page's API on an isolated instance: approvals and a standing approval, questions, plan, steer and queue, model, effort and permissions, `/goal`, `/compact`, rename, fork, side chat (steer, stop, close), images, background commands (output, stop, keeping the engine awake), sleep and wake, a session held by another dsh, delete.
+- Playwright at 1200×860, light and dark, and 390×844: the conversation, each request card, the goal bar, the background tray, a new session, the side chat, Moss, Settings → Agents, Usage and About. Stand-in Claude, Codex and Antigravity still start, stream and end turns. No page errors.
+- Measured: a new session in about 1.2 s, 1.3 s from a message to a sleeping session to its first text, about 207 MB for an idle engine, nothing left after sleep.
+- Not tried: a real DeepSeek model or account (so neither the balance), Windows and macOS.
