@@ -364,6 +364,43 @@ func TestDshM1ConfiguredTextTurn(t *testing.T) {
 	}
 }
 
+func TestDshHistoryComesFromOwnEventCache(t *testing.T) {
+	store, err := OpenStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	m := &Manager{store: store}
+	id := "dsh:history-test"
+	for _, rec := range []struct {
+		kind string
+		data map[string]any
+	}{
+		{"user", map[string]any{"text": "hello"}},
+		{"delta", map[string]any{"channel": "text", "text": "world"}},
+		{"status", map[string]any{"status": "idle"}},
+	} {
+		if _, err := store.Append(id, rec.kind, rec.data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := Session{ID: id, Agent: "dsh"}
+	page, err := m.dshHistory(s, "", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Events) != 2 || page.Events[0].Kind != "delta" || page.Events[1].Kind != "status" || !page.HasMore || page.Before == "" {
+		t.Fatalf("newest dsh history page = %#v", page)
+	}
+	older, err := m.dshHistory(s, page.Before, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(older.Events) != 1 || older.Events[0].Kind != "user" || older.HasMore {
+		t.Fatalf("older dsh history page = %#v", older)
+	}
+}
+
 func joinStrings(parts []string) string {
 	out := ""
 	for _, p := range parts {
