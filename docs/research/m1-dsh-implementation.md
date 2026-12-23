@@ -2,31 +2,31 @@
 
 - 日期：2026-12-23
 - 分支：`feat/dsh-agent`
-- 状态：M1 实验性核心路径已实现并做真实 DSH / 浏览器验收；默认构建不显示 DSH，M2 工具与审批尚未实现。
-- 背景与证据：[M0 验证记录](m0-dsh-acp-validation.md)、[ADR-0001](adr-0001-dsh-acp.md)、[TDD 策略](dsh-tdd-strategy.md)
+- 状态：M1 实验性核心路径已实现并做真实 DSH / 浏览器验收；默认运行不显示 DSH，M2 工具与审批尚未实现。
+- 背景与证据：[M0 验证记录](m0-dsh-acp-validation.md)、[ADR-0001](adr-0001-dsh-acp.md)、[TDD 策略](dsh-tdd-strategy.md)、[M1 review 跟进与问题归档](dsh-m1-review-followup.md)
 
 ## 1. 已交付范围
 
-- 新 Agent id：`dsh`。后端用 `MAGI_DOCK_EXPERIMENTAL_DSH=1`（或 true/yes/on）启用；前端在构建时用 `VITE_MAGI_DOCK_EXPERIMENTAL_DSH=1` 显示。两者都关闭时保持原三 Agent 页面和接口行为。
+- 新 Agent id：`dsh`。只有后端环境变量 `MAGI_DOCK_EXPERIMENTAL_DSH=1`（或 true/yes/on）是开关；页面启动时读 `/api/auth/status` 的 `experimentalDsh` 决定是否显示。同一份普通前端构建不会出现前后端开关不一致；关闭时保持原三 Agent 页面和接口行为。
 - DSH ACP 子进程启动：`<configured dsh> --profile acp`，发送 JSON-RPC initialize、session/new（已有 native id 时 session/resume）、session/set_config_option、session/prompt、session/cancel；处理响应、文本/思考已提交增量、usage 和 stopReason。
 - DSH 配置：`AgentsSetup`/`AgentsView` 在启用时包含 DSH；`DSH_HOME` 可作为 home 设置；`versionLooksRight` 仅接受 M0 实测的 `0.3.0-rc.4`；`defaultHome("dsh")` 为 `~/.dsh`；DSH 不继承 Claude/Codex/agy 的默认权限，也不显示他们的登录入口。
 - 模型/推理强度：从 ACP `session/new`/`set_config_option` 的公开 `configOptions` 读模型（含分组选项）与 `reasoning_effort`，映射到现有 `Meta.models`/`Options`。`model` 的值原样保存在 Options，不解析其 JSON 数组内容；workbench 活着的引擎可 PATCH options 并通过 `session/set_config_option` 应用。
-- 前端：实验构建的新会话页有独立 DSH 字符图标和 DSH radio；模型/effort 选择器可显示真实 DSH 选项；不显示不支持的 Mode/Permissions（以及 Speed）。发送后实时显示用户消息和助手文本，轮次结束保持两者；页面在**同一 Magi Dock 进程仍运行时**重新打开，会用工作台事件缓存重建该轮状态/用户/回复。
-- DSH 能力元数据：`GET /api/agents/dsh/capabilities` 用短命 ACP 子进程做 initialize + session/new 并映射 configOptions；没有 quota/mode/permission/command 探测，`usageOnly` 返回空结果。
+- 前端：新会话页有独立 DSH 鲸鱼标识和 DSH radio（由运行时门控显示）；模型/effort 选择器可显示真实 DSH 选项；不显示不支持的 Mode/Permissions（以及 Speed）。发送后实时显示用户消息和助手文本，轮次结束保持两者；页面在**同一 Magi Dock 进程仍运行时**重新打开，会用工作台事件缓存重建该轮状态/用户/回复。
+- DSH 能力元数据：`GET /api/agents/dsh/capabilities` 用短命 ACP 子进程做 initialize + session/new 并映射 configOptions；没有 quota/mode/permission/command 探测，`usageOnly` 返回空结果。probe 的 session/storage 持久化根由临时 `--patch` 重定向并在结束后删除，不再向真实 DSH home 写入探测会话。
 
 ## 2. 改动地图
 
 | 文件 | 作用 |
 |---|---|
-| [`internal/workbench/dsh.go`](../../internal/workbench/dsh.go) | DSH 启用门、ACP 请求构造、configOptions 映射、dshReceive 文本状态机、选项应用、短命元数据探测、工作台事件历史分页 |
-| [`internal/workbench/dsh_test.go`](../../internal/workbench/dsh_test.go) | 首批记录型红测试：门控/注册、命令与版本、真实 fixture config、Manager 假进程配置+文本回合、自有事件历史分页 |
-| [`internal/workbench/manager.go`](../../internal/workbench/manager.go) | dsh 启动参数/初始化；send 的 DSH prompt；receive 分发；Interrupt 的 `session/cancel`；图片在前端限制前被后端拒绝 |
+| [`internal/workbench/dsh.go`](../../internal/workbench/dsh.go) | DSH 启用门、ACP 请求构造、configOptions 映射、dshReceive 文本状态机、选项应用、短命隔离元数据探测、工作台事件历史分页 |
+| [`internal/workbench/dsh_test.go`](../../internal/workbench/dsh_test.go) | DSH 门控/注册、命令与版本、fixture config、配置+文本假进程回合、自有事件历史、选项校验、foreign sessionId、probe patch 与权限协议边界 |
+| [`internal/workbench/manager.go`](../../internal/workbench/manager.go) | dsh 启动参数/初始化；send 的 DSH prompt；按 sessionId 过滤 DSH 更新并分发；Interrupt 的 `session/cancel`；图片在前端限制前被后端拒绝 |
 | [`internal/workbench/agents_setup.go`](../../internal/workbench/agents_setup.go) | Dsh AgentSetup、DSH_HOME、默认 home、activeAgents 动态列表 |
 | [`internal/workbench/agents_api.go`](../../internal/workbench/agents_api.go) / [`about.go`](../../internal/workbench/about.go) | 仅启用时列 DSH；名称、版本门、无登录命令/状态；Settings agents/about 列表 |
-| [`internal/workbench/telemetry.go`](../../internal/workbench/telemetry.go) | DSH capability 映射、rpc 的 JSON-RPC 信封、live options 应用、默认 Options |
-| [`internal/workbench/options.go`](../../internal/workbench/options.go) | DSH builtin defaults 为空（不借用其他 Agent 的权限模式） |
+| [`internal/workbench/telemetry.go`](../../internal/workbench/telemetry.go) | DSH capability 映射、rpc 的 JSON-RPC 信封、live options 应用、SetOptions 的 DSH 字段校验、默认 Options |
+| [`internal/workbench/options.go`](../../internal/workbench/options.go) | DSH builtin defaults 为空；拒绝不支持的字段并清洗旧 defaults |
 | [`internal/workbench/native.go`](../../internal/workbench/native.go) | DSH 不误走 Claude Busy/历史读取；原生历史 M1 为空 |
-| [`internal/workbench/server.go`](../../internal/workbench/server.go) | `/api/history` 对 DSH 分支使用工作台事件缓存 |
+| [`internal/workbench/server.go`](../../internal/workbench/server.go) | `/api/history` 对 DSH 分支使用工作台事件缓存；`/api/auth/status` 暴露唯一实验门；defaults PUT 校验 DSH 字段 |
 | [`web/src/lib/agents.ts`](../../web/src/lib/agents.ts) | AgentId 加 dsh；`agentIds(experimental)`；AGENT_IDS 仍三 Agent 供助手/额度等使用，ENABLED_AGENT_IDS 供聊天和 Agents 设置；DSH label |
 | [`web/src/components/settings/AgentsTab.tsx`](../../web/src/components/settings/AgentsTab.tsx) | 实验启用时显示 DSH 程序与 home；DSH 不显示 Sign in |
 | [`web/src/newsession/NewSession.tsx`](../../web/src/newsession/NewSession.tsx) | DSH 新会话按钮、项目/输入框/标题用 DSH 标签；DSH 不加入辅助助手选项 |
@@ -79,27 +79,26 @@
 
 ## 5. 自动化测试结果
 
-- DSH 后端：`go test ./internal/workbench -run '^TestDsh' -count=1 -v` → 5 tests PASS（门控/注册、命令/版本、真实 fixture config、配置+文本假进程回合、事件缓存历史分页）。
-- Go 回归：`go test ./internal/workbench -skip '^TestGlobalRulesAreCopiedOnlyWhereAsked$' -count=1` → `ok` 134.216s；`go vet ./...` 通过；`go test ./cmd/magi-dock -count=1` → `ok` 5.855s。
+- DSH 后端：`go test ./internal/workbench -run '^TestDsh' -count=1 -v` → 8 tests PASS（门控/注册、命令/版本、真实 fixture config、配置+文本假进程回合、事件缓存历史分页、Options 校验、probe patch、权限协议边界）。
+- Go 回归：`go test ./internal/workbench -skip '^TestGlobalRulesAreCopiedOnlyWhereAsked$' -count=1` → `ok` 128.827s；`go vet ./...` 通过；`go test ./cmd/magi-dock -count=1` → `ok` 5.582s。
 - 一个未跳过时失败的是 `TestGlobalRulesAreCopiedOnlyWhereAsked`：在本机 Windows 的 `os.Symlink` 后通过链接读取未看到复制结果（`private_test.go:92`）。本任务未修改该测试/全局规则代码，也没有自动修复权限/符号链接环境；该失败仍为未解决的环境/基线限制，不应被本文隐去。
-- 前端：`tsc -b --pretty false` 通过；`vitest run` → **94 文件、650 测试全部通过**（含新增 DSH 注册/图标/启动文案/空历史 reconcile 测试）。
+- 前端：`tsc -b --pretty false` 通过；`vitest run` → **94 文件、652 测试全部通过**（含新增 DSH 注册/图标/启动文案/空历史 reconcile/运行时实验门测试）。
 - 真实 DSH 验收非默认 CI 测试，需要安装的 DSH、可用凭据；不把真实模型输出断言写进普通单测。
 
 ## 6. M1 明确未做 / 进入 M2 前应知道
 
 1. **工具、权限、提问、plan/goal、子代理、后台任务等未实现。** DSH 若发出 `session/request_permission` 等 server-to-client 请求，M1 适配器返回 JSON-RPC -32601，不会挂起，但该操作不会成功。工具 `session/update` 的专用展示/状态机留 M2；M1 验收只用纯文本无工具。
 2. **没有 DSH 原生历史。** `/api/history` 对 DSH 只读工作台自己的事件缓存（existing retention: 7 天 / 每会话 2000 条，见 `store.go`）；它不是 DSH 原生日志，也不是 M3 的持久契约。Magi Dock 进程完全重启后，目前 DSH 会话不会通过 native catalog 重新列出/恢复；只保证进程存活期间的页面刷新/实时。
-3. **没有外部 DSH 会话发现、busy 持有者检查、标题同步、归档/删除、fork/侧聊。** M1 只管 Magi Dock 自己新建的 DSH 会话；`native.go` 对 dsh 的 Busy 返回 false 是临时保守实现，不是完整占用检测。
+3. **没有外部 DSH 会话发现、busy 持有者检查、标题同步、归档/删除、fork/侧聊。** M1 只管 Magi Dock 自己新建的 DSH 会话；`native.go` 对 dsh 的 Busy 返回 false 是临时保守实现，不是完整占用检测。已知缺口：侧聊按钮在 M1 仍可见且会落入 Codex `thread/fork` 分支，复制恢复命令也会显示 Claude 命令；统一 capability 表与裁剪归 M2.4，见 [review 跟进](dsh-m1-review-followup.md)。
 4. **版本门仅 `0.3.0-rc.4`。** 升级前要重录/调整 fixtures 并评审。ACP `agentInfo.version` 是 `0.0.1`，不是运行时版本。
 5. **分发仍是缺口。** 本机没有 PATH 的 `dsh`；验收包装器固定了本机 Desktop 路径，不提交、不适合用户。M4 前必须确定独立 CLI 的安装与版本检测，不在 M1 里把 asar 内文件当公开支持路径。
 6. DSH 默认 `deepseek-official` 路由在本机缺 API key。Magi Dock 现在能列出该选项与账号选项，但不会替用户存储/复制 DSH 凭据；测试用默认值仅写入一次性隔离 Magi 数据库。正式 UX 仍需决定如何引导用户选择可用 DSH 路由。
-7. 元数据探测每次 `session/new` 会在 DSH home 留下会话文件（M0 已观察），当前无害但应在 M3 记录/清理策略中处理；M1 未实现配额、登录状态或外部 provider 账户管理。
+7. 元数据探测仍调用一次 `session/new`（ACP 没有更便宜的只读元数据接口），但已通过临时 `--patch` 将 session/storage 持久化重定向到临时目录并清理，不再污染真实 DSH home。M1 未实现配额、登录状态或外部 provider 账户管理。
 
 ## 7. 复现命令（开发环境）
 
 ```powershell
-# 在仓库根：实验前端 + Go 二进制（默认构建不含 DSH）
-$env:VITE_MAGI_DOCK_EXPERIMENTAL_DSH = "1"
+# 在仓库根：普通前端构建（由后端运行时开关决定是否显示 DSH）
 npm --prefix web run build
 go build -buildvcs=false -trimpath -ldflags "-X main.version=m1-dsh-local" -o ..\.tools\bin\magi-dock-m1.exe ./cmd/magi-dock
 

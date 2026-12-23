@@ -457,6 +457,33 @@ func TestDshHistoryComesFromOwnEventCache(t *testing.T) {
 	}
 }
 
+func TestDshPermissionRequestDoesNotHangM1(t *testing.T) {
+	proc := &fakeDshProc{}
+	r := &runtime{
+		session: Session{ID: "dsh:permission-boundary", Agent: "dsh", NativeID: "native-id"},
+		pending: map[string]any{},
+		turn:    true,
+		proc:    proc,
+	}
+	m := &Manager{}
+	m.dshReceive(r, map[string]any{
+		"jsonrpc": "2.0",
+		"id":      float64(0),
+		"method":  "session/request_permission",
+		"params":  map[string]any{"sessionId": "native-id", "toolCall": map[string]any{"toolCallId": "tc1"}},
+	})
+	if proc.countInputs() != 1 {
+		t.Fatalf("permission request replies = %d, want one protocol error", proc.countInputs())
+	}
+	reply := proc.input(0)
+	if reply["id"] != float64(0) || num(obj(reply["error"])["code"]) != -32601 {
+		t.Fatalf("permission request reply = %#v", reply)
+	}
+	if !r.turn {
+		t.Fatal("rejecting an approval request must not silently complete the turn")
+	}
+}
+
 func joinStrings(parts []string) string {
 	out := ""
 	for _, p := range parts {

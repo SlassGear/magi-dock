@@ -140,7 +140,7 @@ import {
   startingVerb,
   turnClock,
 } from "./composer/StatusLine";
-import { agentLabel } from "./lib/agents";
+import { agentLabel, setExperimentalDsh } from "./lib/agents";
 import { GoalBar } from "./composer/GoalBar";
 import { goalChanged, useGoal } from "./composer/goal";
 import { BackgroundTray } from "./composer/BackgroundTray";
@@ -454,7 +454,9 @@ export default function App() {
         thisComputer?: boolean;
         local?: boolean;
         method?: string;
+        experimentalDsh?: boolean;
       }>("auth/status");
+      setExperimentalDsh(status.experimentalDsh === true);
       setHere(status.thisComputer !== false);
       setSignin({ open: !!status.local, method: status.method });
       if (status.authenticated) {

@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // mergeOptions overlays the user's overrides on the values the CLI reports;
@@ -74,11 +76,43 @@ func builtinDefaults(agent string) Options {
 	return Options{Permissions: "auto"}
 }
 
+// validateAgentOptions rejects settings an agent cannot apply. Writing an
+// ignored value would make Options differ from what the agent has effective,
+// leaving telemetry pending forever. DSH M1 has only model and effort.
+func validateAgentOptions(agent string, o Options) error {
+	if agent != "dsh" {
+		return nil
+	}
+	var unsupported []string
+	if o.Speed != "" {
+		unsupported = append(unsupported, "speed")
+	}
+	if o.Mode != "" {
+		unsupported = append(unsupported, "mode")
+	}
+	if o.Permissions != "" {
+		unsupported = append(unsupported, "permissions")
+	}
+	if len(unsupported) > 0 {
+		return fmt.Errorf("DSH only supports model and effort; unsupported options: %s", strings.Join(unsupported, ", "))
+	}
+	return nil
+}
+
+// supportedAgentOptions drops stale settings written before validation
+// existed (or by an older build) when choosing defaults for a new session.
+func supportedAgentOptions(agent string, o Options) Options {
+	if agent == "dsh" {
+		return Options{Model: o.Model, Effort: o.Effort}
+	}
+	return o
+}
+
 // newSessionDefaults are the built-in defaults with the user's saved ones on top.
 func (m *Manager) newSessionDefaults(agent string) Options {
 	var saved Options
 	m.store.readSetting("defaults:"+agent, &saved)
-	return mergeOptions(builtinDefaults(agent), saved)
+	return supportedAgentOptions(agent, mergeOptions(builtinDefaults(agent), saved))
 }
 
 // codexTurnOptions reads the settings a Codex turn ran with from a rollout

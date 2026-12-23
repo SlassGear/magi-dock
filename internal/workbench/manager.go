@@ -302,6 +302,9 @@ func (m *Manager) createSession(agent, cwd, title, first string, sp *spare) (Ses
 // newSession creates a session with its settings, on the engine started while
 // its message was written if spared allows and there is one (warm.go).
 func (m *Manager) newSession(agent, cwd, title, named string, options Options, spared bool) (Session, error) {
+	if err := validateAgentOptions(agent, options); err != nil {
+		return Session{}, err
+	}
 	var sp *spare
 	if spared {
 		sp = m.takeSpare(agent, cwd, options.Permissions)
@@ -856,6 +859,14 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 	}
 	if m.sideReceive(r, v) {
 		return
+	}
+	// DSH can speak for more than one session on a process. Updates for a
+	// child/foreign session must not become this transcript's deltas or usage.
+	// Resume and other replies carry no session/update method and still flow.
+	if r.session.Agent == "dsh" && str(v["method"]) == "session/update" {
+		if str(obj(v["params"])["sessionId"]) != r.session.NativeID {
+			return
+		}
 	}
 	if r.session.Agent == "agy" && agyRejectClosedFork(r, v) {
 		return

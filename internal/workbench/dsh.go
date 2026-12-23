@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -53,6 +54,18 @@ func dshInitializeRequest() map[string]any {
 // prompt capability on the verified route). Images are rejected before send.
 func dshPromptBlocks(text string) []any {
 	return []any{map[string]any{"type": "text", "text": text}}
+}
+
+// dshProbePatchYAML redirects the two DSH roots that persist a session and
+// its query/projection cache. Credentials and the profile still come from
+// the real DSH_HOME; only this short-lived metadata child writes elsewhere.
+func dshProbePatchYAML(dir string) []byte {
+	root := func(name string) string {
+		p := filepath.ToSlash(filepath.Join(dir, name))
+		return "'" + strings.ReplaceAll(p, "'", "''") + "'"
+	}
+	return []byte("- id: session-persistence-jsonl\n  config:\n    root: " + root("sessions") +
+		"\n- id: storage-json\n  config:\n    root: " + root("storages") + "\n")
 }
 
 // dshConfigOptions maps the opaque public select values of configOptions to
@@ -367,10 +380,26 @@ func (m *Manager) dshReceive(r *runtime, v map[string]any) {
 }
 
 // probeDshConfigOptions starts a short-lived DSH ACP profile, performs the
-// read-only configuration discovery (initialize + session/new), and returns
-// the published configOptions. ACP has no cheaper metadata endpoint.
+// configuration discovery (initialize + session/new), and returns the
+// published configOptions. ACP has no metadata-only endpoint, so session/new
+// still runs; a temporary --patch redirects session/storage persistence to a
+// directory removed with the child, keeping the user's DSH home clean.
 func probeDshConfigOptions(ctx context.Context, run agentRun, cwd string) ([]any, error) {
-	cmd := run.commandContext(ctx, "--profile", "acp")
+	probeDir, err := os.MkdirTemp("", "magi-dock-dsh-probe-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(probeDir)
+	for _, sub := range []string{"sessions", "storages"} {
+		if err := os.MkdirAll(filepath.Join(probeDir, sub), 0o700); err != nil {
+			return nil, err
+		}
+	}
+	patchPath := filepath.Join(probeDir, "probe.patch.yml")
+	if err := os.WriteFile(patchPath, dshProbePatchYAML(probeDir), 0o600); err != nil {
+		return nil, err
+	}
+	cmd := run.commandContext(ctx, "--patch", patchPath, "--profile", "acp")
 	cmd.Dir = cwd
 	in, err := cmd.StdinPipe()
 	if err != nil {

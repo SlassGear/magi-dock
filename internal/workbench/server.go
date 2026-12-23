@@ -251,7 +251,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		// thisComputer: a browser on the workbench computer, where "Show in
 		// Files" opens; elsewhere paths download.
-		writeJSON(w, map[string]any{"authenticated": authenticated, "local": access == hostLocal, "thisComputer": thisComputer(r), "method": mode})
+		writeJSON(w, map[string]any{"authenticated": authenticated, "local": access == hostLocal, "thisComputer": thisComputer(r), "method": mode, "experimentalDsh": dshEnabled()})
 		return
 	}
 	if r.URL.Path == "/api/login" && r.Method == "POST" {
@@ -508,6 +508,10 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			if r.Method == "PUT" {
 				var o Options
 				if err := decode(w, r, &o); err != nil {
+					bad(w, err)
+					return
+				}
+				if err := validateAgentOptions(agent, o); err != nil {
 					bad(w, err)
 					return
 				}

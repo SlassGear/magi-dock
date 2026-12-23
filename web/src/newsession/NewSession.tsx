@@ -35,7 +35,7 @@ import {
   type Assistant,
 } from "../lib/assistants";
 import { OPTION_KEYS } from "../agentOptions";
-import { ENABLED_AGENT_IDS, agentLabel, type AgentId } from "../lib/agents";
+import { agentLabel, enabledAgentIds, type AgentId } from "../lib/agents";
 import { QuickStart } from "../assistants/QuickStart";
 import { AssistantHome } from "../assistants/lazy";
 import { CommandMenu } from "../composer/CommandMenu";
@@ -505,7 +505,7 @@ export function NewSession({
         <div className="composer-bottom">
           <AddFiles disabled={busy} onFiles={images.add} />
           <div className="agent-switch" role="radiogroup" aria-label="Agent">
-            {ENABLED_AGENT_IDS.map((a) => {
+            {enabledAgentIds().map((a) => {
               const name = agentLabel(a);
               const why = agent === a ? undefined : unavailable(a);
               return (

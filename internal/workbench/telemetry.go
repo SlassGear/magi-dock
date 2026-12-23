@@ -112,6 +112,10 @@ func (m *Manager) setOptions(id string, o Options, pursue bool) error {
 		m.mu.Unlock()
 		return errors.New("session is active in another client; read-only")
 	}
+	if err := validateAgentOptions(r.session.Agent, o); err != nil {
+		m.mu.Unlock()
+		return err
+	}
 	if err := m.store.setting("options:"+r.session.ID, o); err != nil {
 		m.mu.Unlock()
 		return err
