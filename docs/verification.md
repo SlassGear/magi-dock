@@ -1711,8 +1711,8 @@ These are maintainer notes on how each feature of Magi Dock (Agent Workbench bef
 - Through the page's API on an isolated instance: approvals and a standing approval, questions, plan, steer and queue, model, effort and permissions, `/goal`, `/compact`, rename, fork, side chat (steer, stop, close), images, background commands (output, stop, keeping the engine awake), sleep and wake, a session held by another dsh, delete.
 - Playwright at 1200×860, light and dark, and 390×844: the conversation, each request card, the goal bar, the background tray, a new session, the side chat, Moss, Settings → Agents, Usage and About. Stand-in Claude, Codex and Antigravity still start, stream and end turns. No page errors.
 - Measured: a new session in about 1.2 s, 1.3 s from a message to a sleeping session to its first text, about 207 MB for an idle engine, nothing left after sleep.
-- With a real DeepSeek account and model on Linux, through the page's API: streamed text and thinking, an approval in read-only, a question, a steer, a plan approved and carried out, a side chat, sleep and wake, and a turn that went on after a restart as for an update. Fixed: the balance shown as it came (`0E-16`, 16 decimals).
-- Not tried: a real model's subagents, goals and images; Windows and macOS.
+- With a real DeepSeek account and model on Linux, through the page's API: streamed text and thinking, an approval in read-only, a question, a steer, a plan approved and carried out, a side chat, sleep and wake, a turn that went on after a restart as for an update, a subagent and its transcript, a goal pursued to its end, and an image. Fixed: the balance shown as it came (`0E-16`, 16 decimals).
+- Not tried: Windows and macOS with dsh itself.
 
 ## Continuing sessions after an update (after v0.12.0)
 
