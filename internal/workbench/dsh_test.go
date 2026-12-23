@@ -3,6 +3,8 @@ package workbench
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -770,6 +772,14 @@ func TestDshLaterChoiceHolds(t *testing.T) {
 	}{
 		"other": {func(m *Manager) error { return m.SetOptions("dsh:s1", Options{Permissions: "read-only"}) }, Options{Permissions: "read-only"}},
 		"back":  {func(m *Manager) error { return m.SetOptions("dsh:s1", Options{Permissions: full}) }, Options{Permissions: full}},
+		"page": {func(m *Manager) error {
+			w := httptest.NewRecorder()
+			(&Server{Manager: m}).api(w, httptest.NewRequest("PATCH", "/api/sessions/dsh:s1/options", strings.NewReader(`{"mode":"plan"}`)))
+			if w.Code != 200 {
+				return errors.New(w.Body.String())
+			}
+			return nil
+		}, Options{Permissions: "workspace-write", Mode: "plan"}},
 		"command": {func(m *Manager) error {
 			_, err := m.RunCommand("dsh:s1", "model", "p/m")
 			return err
@@ -825,7 +835,10 @@ func TestDshGoalTurn(t *testing.T) {
 	for status, own := range map[string]bool{"active": false, "paused": true} {
 		m, r, _ := dshTestManager(t)
 		m.mu.Lock()
+		// Set during a turn the user then stopped.
+		r.turn, r.dshTurn, r.interrupted = true, true, true
 		r.dshGoal, r.goal = true, &Goal{Objective: "ship", Status: status}
+		m.dshReceive(r, map[string]any{"method": "dsh/turn", "params": map[string]any{"state": "ended", "reason": "aborted"}})
 		m.dshReceive(r, map[string]any{"method": "dsh/turn", "params": map[string]any{"state": "started"}})
 		if r.selfTurn != own || r.dshGoal {
 			t.Errorf("%s: own turn %v", status, r.selfTurn)

@@ -329,9 +329,6 @@ func (m *Manager) dshTurnEnded(r *runtime, p map[string]any) {
 	// kept until dsh answers.
 	reason := str(p["reason"])
 	r.dshStopped = reason != "completed" || r.interrupted
-	if r.dshStopped {
-		r.dshGoal = false
-	}
 	if u := obj(p["usage"]); len(u) > 0 {
 		r.usage = map[string]any{
 			"input_tokens":                u["inputTokens"],

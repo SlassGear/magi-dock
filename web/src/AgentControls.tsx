@@ -275,14 +275,14 @@ export function useAgentControls({
         .then(setData)
         .catch(() => {});
   }, [session.id, session.status]);
-  const save = async (next: Options) => {
+  const save = async (change: Options) => {
     setSaving(true);
     setError("");
     try {
       const v = await request<Usage>(
         `sessions/${session.id}/options`,
         "PATCH",
-        next,
+        change,
       );
       setData(v);
       setOptions(v.options);
@@ -331,7 +331,6 @@ export function useAgentControls({
         disabled={saving || session.readOnly || session.archived}
         onChange={(value) =>
           void save({
-            ...options,
             ...(key === "model" ? { effort: "", speed: "" } : {}),
             [key]: value,
           })
