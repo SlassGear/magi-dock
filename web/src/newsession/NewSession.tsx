@@ -510,7 +510,7 @@ export function NewSession({
                   type="button"
                   role="radio"
                   aria-checked={agent === a}
-                  // Narrow screens show only the icon of agents not chosen.
+                  // Agents not chosen show only their icon.
                   aria-label={name}
                   title={why ? `${name}: ${why}` : name}
                   key={a}
