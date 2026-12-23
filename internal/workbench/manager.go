@@ -199,6 +199,8 @@ type Manager struct {
 	codexThreads func(method string, threads []string) map[string]error
 	// agyClean deletes Antigravity conversations on disk; replaced in tests.
 	agyClean func(ids []string) error
+	// rpcLimit, when set, replaces the control limit (tests).
+	rpcLimit time.Duration
 
 	// Incremental readers of native records other clients are writing.
 	usageMu sync.Mutex

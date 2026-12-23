@@ -497,6 +497,10 @@ func (m *Manager) rpcContext(ctx context.Context, id, method string, params map[
 	case "dsh":
 		v = map[string]any{"jsonrpc": "2.0", "id": key, "method": method, "params": params}
 	}
+	limit := rpcTimeout(method)
+	if limit == rpcLimit && m.rpcLimit > 0 {
+		limit = m.rpcLimit
+	}
 	err := r.proc.Input(v)
 	m.mu.Unlock()
 	defer func() { m.mu.Lock(); delete(r.rpc, key); m.mu.Unlock() }()
@@ -511,7 +515,7 @@ func (m *Manager) rpcContext(ctx context.Context, id, method string, params map[
 		return obj(v["result"]), nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
-	case <-time.After(rpcTimeout(method)):
+	case <-time.After(limit):
 		return nil, errors.New("CLI control timed out")
 	}
 }
@@ -1277,7 +1281,7 @@ func (m *Manager) claudeModeReported(r *runtime, mode string) {
 }
 
 // rpcLimit bounds the wait for a control reply that should come at once.
-var rpcLimit = 20 * time.Second
+const rpcLimit = 20 * time.Second
 
 func rpcTimeout(method string) time.Duration {
 	if method == "side_question" {

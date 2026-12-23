@@ -8,6 +8,9 @@ import (
 	"time"
 )
 
+// shortLimit is the control limit of these tests' managers.
+const shortLimit = 100 * time.Millisecond
+
 // agySide is a side chat of a fake agy that answers a prompt only when told.
 type agySide struct {
 	*testing.T
@@ -25,10 +28,10 @@ type agySide struct {
 // newAgySide opens it with a control limit short enough to pass in a test.
 func newAgySide(t *testing.T) *agySide {
 	t.Helper()
-	old := rpcLimit
-	rpcLimit = 100 * time.Millisecond
-	t.Cleanup(func() { rpcLimit = old })
 	m, p, parent := sideFixture(t, "agy")
+	m.mu.Lock()
+	m.rpcLimit = shortLimit
+	m.mu.Unlock()
 	m.agyClean = func([]string) error { return nil }
 	a := &agySide{T: t, m: m, parent: parent}
 	p.reply = func(v map[string]any) {
@@ -129,7 +132,7 @@ func TestLongAgySideAnswerOutlivesTheControlLimit(t *testing.T) {
 	a := newAgySide(t)
 	prompt := a.ask(1)
 	a.says("first part")
-	time.Sleep(3 * rpcLimit)
+	time.Sleep(3 * shortLimit)
 	if s, _ := a.m.Side(a.id); s.Status != "running" || s.Error != "" {
 		a.says(", late part")
 		time.Sleep(60 * time.Millisecond)
@@ -137,7 +140,7 @@ func TestLongAgySideAnswerOutlivesTheControlLimit(t *testing.T) {
 		t.Fatalf("past the control limit: %+v; a second prompt went out beside the first\n%s", s, a.transcript())
 	}
 	a.receive(map[string]any{"id": 7, "method": "session/request_permission", "params": map[string]any{"sessionId": "fork", "options": []any{map[string]any{"optionId": "yes", "kind": "allow_once"}}}})
-	time.Sleep(2 * rpcLimit)
+	time.Sleep(2 * shortLimit)
 	if err := a.m.ReplySide(a.id, "7", "allow", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +165,7 @@ func TestStopEndsALongAgySideAnswer(t *testing.T) {
 	a := newAgySide(t)
 	a.onCancel = func(prompt any) { a.ends(prompt, "cancelled") }
 	a.ask(1)
-	time.Sleep(2 * rpcLimit)
+	time.Sleep(2 * shortLimit)
 	start := time.Now()
 	if err := a.m.InterruptSide(a.id); err != nil {
 		t.Fatal(err)
@@ -184,7 +187,7 @@ func TestStopEndsALongAgySideAnswer(t *testing.T) {
 func TestCloseEndsALongAgySideAnswer(t *testing.T) {
 	a := newAgySide(t)
 	a.ask(1)
-	time.Sleep(2 * rpcLimit)
+	time.Sleep(2 * shortLimit)
 	start := time.Now()
 	if err := a.m.CloseSide(a.id, true); err != nil {
 		t.Fatal(err)
@@ -205,7 +208,7 @@ func TestCloseEndsALongAgySideAnswer(t *testing.T) {
 func TestEngineExitEndsALongAgySideAnswer(t *testing.T) {
 	a := newAgySide(t)
 	a.ask(1)
-	time.Sleep(2 * rpcLimit)
+	time.Sleep(2 * shortLimit)
 	a.m.mu.Lock()
 	sc := a.m.sides[a.id]
 	a.m.mu.Unlock()
