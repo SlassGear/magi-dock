@@ -10,4 +10,27 @@ describe("DSH agent mark", () => {
     expect(html).toContain("agent-icon dsh");
     expect(html).toContain('aria-label="DSH"');
   });
+
+  it("draws the solid whale silhouette instead of the hollow D outline", () => {
+    // Kept as a compact snapshot: pixel art changes must be deliberate.
+    // The mark is a 16px reduction of DSH's own application icon.
+    expect(DSH_ICON).toEqual([
+      ".......D...D....",
+      "...DDDDD...D....",
+      ".DDDDDDDD..DDDDD",
+      ".DDDDDDDD..DDDDD",
+      "DDDDDDDDDD.DDDD.",
+      "DDDDDDDDDDD.DD..",
+      "D...DDDDDDDDDD..",
+      "D....DDDD.DDDD..",
+      "D.....DDD..DD...",
+      "DD.....DDDDDD...",
+      "DD.....DDDDDD...",
+      ".DD.....DDDD....",
+      ".DD..DD.DDDD....",
+      "..DDDDDD.DDDD...",
+      "...DDDDDDDDDD...",
+      "....DDDDD.......",
+    ]);
+  });
 });
