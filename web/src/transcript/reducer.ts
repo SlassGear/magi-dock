@@ -467,10 +467,6 @@ export function settled(s: State): State {
 // Replace the live region with the native history tail written by the CLI.
 // Returns null when the tail does not yet contain the latest live record.
 export function reconcile(s: State, tail: State): State | null {
-  // DSH ACP has no transcript replay in M1: its history stays empty while the
-  // live turn is the only copy on the page. Never erase that live copy just
-  // because the native record cannot confirm it yet (M3 adds owned history).
-  if (!tail.keys.length) return s;
   const live = s.keys.slice(s.liveStart);
   // (A reply Codex cut off is in no record: not one to wait for.)
   const lastNative = [...live].reverse().find((k) => {

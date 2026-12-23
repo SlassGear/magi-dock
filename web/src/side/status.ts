@@ -1,5 +1,5 @@
 import type { State } from "../transcript/reducer";
-import { agentLabel, type AgentId } from "../lib/agents";
+import { agentLabel } from "../lib/agents";
 
 export type SideStatus = {
   id: string;
@@ -18,17 +18,21 @@ export function liveSide<T extends SideStatus>(list: T[]): T | undefined {
 
 // What a running side question waits on, as the status line says it.
 export function sideVerb(agent: string, phase?: string): string {
-  const name = agentLabel(agent as AgentId);
+  const name = agentLabel(agent);
   if (phase === "waking") return `Waking ${name}`;
-  return agent === "codex"
-    ? "Codex is working"
+  return agent === "codex" || agent === "dsh"
+    ? `${name} is working`
     : `Waiting for ${name}'s answer`;
 }
 
-// Whether a message sent now steers the running answer: Codex takes it into
-// its turn once it answers; Claude answers a side question in one piece.
+// Whether a message sent now steers the running answer: Codex and DSH take it
+// into their turn once they answer; Claude answers a side question in one piece.
 export function canSteer(agent: string, status?: string, phase?: string) {
-  return agent === "codex" && status === "running" && phase !== "waking";
+  return (
+    (agent === "codex" || agent === "dsh") &&
+    status === "running" &&
+    phase !== "waking"
+  );
 }
 
 // Whether the server's copy of a message sent from the page has arrived:

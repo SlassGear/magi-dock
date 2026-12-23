@@ -88,7 +88,8 @@ type Question = {
 type Parsed =
   | { kind: "tool"; tool: Tool; reason?: string; always: boolean }
   | { kind: "questions"; questions: Question[]; format: "claude" | "codex" }
-  | { kind: "plan"; plan: string }
+  // choices: dsh's, which has no modes to continue in.
+  | { kind: "plan"; plan: string; choices?: { label: string; hint?: string }[] }
   // Codex asks for access beyond its sandbox (network, paths).
   | { kind: "permissions"; items: string[]; reason?: string }
   // An MCP server asks for input.
@@ -169,6 +170,51 @@ export function parseRequest(
       tool: { name, input: req.input, status: "running", raw: req },
       reason: text(req.decision_reason || req.blocked_path) || undefined,
       always: list(req.permission_suggestions).length > 0,
+    };
+  }
+  if (agent === "dsh") {
+    const p = record(v.params);
+    if (v.method === "dsh/plan")
+      return {
+        kind: "plan",
+        plan: text(p.plan),
+        choices: [
+          { label: "Yes, carry it out" },
+          { label: "No, keep planning", hint: "tell DSH what to change" },
+        ],
+      };
+    if (v.method === "dsh/questions")
+      return {
+        kind: "questions",
+        format: "codex",
+        questions: list(p.questions)
+          .map(record)
+          .map((q) => ({
+            id: text(q.id),
+            header: text(q.header) || undefined,
+            question: text(q.question),
+            options: list(q.options)
+              .map(record)
+              .map((o) => ({
+                label: text(o.label),
+                description: text(o.description) || undefined,
+              })),
+            multi: q.multiSelect === true,
+            other: true,
+          })),
+      };
+    if (v.method !== "session/request_permission") return { kind: "unknown" };
+    const tc = record(p.toolCall);
+    return {
+      kind: "tool",
+      tool: {
+        name: text(tc.name) || "Tool",
+        input: tc.rawInput,
+        status: "running",
+        raw: tc,
+      },
+      reason: text(p.reason) || undefined,
+      always: false,
     };
   }
   if (agent === "agy") {
@@ -530,7 +576,7 @@ export function ApprovalCard({
   const planModes = plan.modes;
   const toolOptions =
     parsed.kind === "plan"
-      ? plan.options
+      ? (parsed.choices ?? plan.options)
       : parsed.kind === "permissions"
         ? [
             { label: "Yes, for this turn" },
@@ -563,7 +609,12 @@ export function ApprovalCard({
       return void send("deny", feedback.trim() || undefined);
     }
     if (parsed.kind === "plan")
-      return void send("allow", undefined, undefined, planModes[i]);
+      return void send(
+        "allow",
+        undefined,
+        undefined,
+        parsed.choices ? undefined : planModes[i],
+      );
     if (standing && i === denyIndex - 1) return void send("allowStanding");
     void send(i === 0 ? "allow" : "allowAlways");
   };

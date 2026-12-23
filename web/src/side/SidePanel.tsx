@@ -18,6 +18,7 @@ import {
   emptyState,
   prepend,
   fromHistory,
+  settled,
   withSending,
   type State,
 } from "../transcript/reducer";
@@ -326,6 +327,8 @@ function SideView({
           const v = JSON.parse((e as MessageEvent).data) as SideChat;
           setSide(v);
           onStatus(v);
+          // The answer's end is no event of its own here.
+          if (v.status === "idle" || terminal(v.status)) setState(settled);
           if (terminal(v.status)) {
             source?.close();
             setPending([]);
