@@ -43,6 +43,7 @@ import { Button } from "../components/ui/button";
 import { ManualCopyDialog } from "../components/ManualCopyDialog";
 import { copyText } from "../lib/copy";
 import { AgentIcon, StatusIcon, statusLabel } from "../components/AgentIcon";
+import { agentLabel } from "../lib/agents";
 import { AssistantIcon, iconOf } from "../components/AssistantIcon";
 import { LogoLockup } from "../components/Logo";
 import { ATTENTION_LABEL } from "../attention";
@@ -374,7 +375,7 @@ const SessionRow = memo(function SessionRow({
             type="button"
             className="session-main"
             aria-current={selected ? "page" : undefined}
-            title={`${node.title} · ${s.agent === "codex" ? "Codex" : s.agent === "agy" ? "Antigravity" : "Claude"} · ${(s.attention && ATTENTION_LABEL[s.attention]) || statusLabels[s.status] || s.status}`}
+            title={`${node.title} · ${agentLabel(s.agent)} · ${(s.attention && ATTENTION_LABEL[s.attention]) || statusLabels[s.status] || s.status}`}
             onClick={() => actions.onSelect(s.id)}
           >
             <AgentIcon agent={s.agent} size={16} />

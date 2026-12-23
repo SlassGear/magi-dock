@@ -1,4 +1,5 @@
 import type { State } from "../transcript/reducer";
+import { agentLabel, type AgentId } from "../lib/agents";
 
 export type SideStatus = {
   id: string;
@@ -17,12 +18,7 @@ export function liveSide<T extends SideStatus>(list: T[]): T | undefined {
 
 // What a running side question waits on, as the status line says it.
 export function sideVerb(agent: string, phase?: string): string {
-  const name =
-    agent === "codex"
-      ? "Codex"
-      : agent === "agy"
-        ? "Antigravity"
-        : "Claude";
+  const name = agentLabel(agent as AgentId);
   if (phase === "waking") return `Waking ${name}`;
   return agent === "codex"
     ? "Codex is working"

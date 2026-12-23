@@ -380,12 +380,7 @@ export function NewSession({
     if (writing) warmNew();
   }, [writing, agent, cwd, options.permissions]);
   const start = useEngineStart(busy, agent, cwd);
-  const agentName =
-    agent === "claude"
-      ? "Claude Code"
-      : agent === "codex"
-        ? "Codex"
-        : "Antigravity";
+  const agentName = agent === "claude" ? "Claude Code" : agentLabel(agent);
   return (
     <div className="new-session">
       <div className="new-hero">

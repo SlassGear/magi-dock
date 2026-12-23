@@ -476,22 +476,24 @@ export function AgentSelectors({ ctl, session }: Part) {
                   "Standard",
               })),
         )}
-      {select(
-        "Mode",
-        "mode",
-        (meta.modes ?? []).map((v) => ({ value: v.mode, label: v.name })),
-      )}
-      {select(
-        "Permissions",
-        "permissions",
-        (meta.permissions ?? []).map((v) => ({
-          value: v.id,
-          label: optionName("permissions", v.id, [
-            { value: v.id, label: v.displayName ?? v.name ?? v.id },
-          ]),
-          disabled: v.allowed === false,
-        })),
-      )}
+      {session.agent !== "dsh" &&
+        select(
+          "Mode",
+          "mode",
+          (meta.modes ?? []).map((v) => ({ value: v.mode, label: v.name })),
+        )}
+      {session.agent !== "dsh" &&
+        select(
+          "Permissions",
+          "permissions",
+          (meta.permissions ?? []).map((v) => ({
+            value: v.id,
+            label: optionName("permissions", v.id, [
+              { value: v.id, label: v.displayName ?? v.name ?? v.id },
+            ]),
+            disabled: v.allowed === false,
+          })),
+        )}
       {data?.pending && <span className="subtle">Pending — next turn</span>}
     </div>
   );
@@ -765,9 +767,15 @@ export function NewSessionOptions({
           ],
         ] as [string, keyof Options, OptionItem[]][]
       )
-        .filter(
-          ([, key, items]) => key !== "effort" || loading || items.length > 0,
-        )
+        .filter(([, key, items]) => {
+          if (key === "effort") return loading || items.length > 0;
+          if (
+            agent === "dsh" &&
+            (key === "mode" || key === "permissions")
+          )
+            return false;
+          return true;
+        })
         .map(([label, key, items]) => {
           const override = value[key] ?? "";
           const fallback = resolveOption(key, fallbacks, meta.defaults);
