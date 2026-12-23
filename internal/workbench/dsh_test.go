@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -254,7 +255,15 @@ func TestDshM1ConfiguredTextTurn(t *testing.T) {
 				"sessionId": sid, "update": map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg-2", "content": map[string]any{"type": "text", "text": " world"}},
 			}})
 			onMsg(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
-				"sessionId": sid, "update": map[string]any{"sessionUpdate": "usage_update", "used": 42, "size": 1000},
+				"sessionId": sid, "update": map[string]any{"sessionUpdate": "usage_update", "used": float64(42), "size": float64(1000)},
+			}})
+			// Another session on the same process must not leak text or usage
+			// into this managed session (M1 scoping review, finding 7).
+			onMsg(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
+				"sessionId": "foreign-session", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "foreign-msg", "content": map[string]any{"type": "text", "text": " LEAK"}},
+			}})
+			onMsg(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
+				"sessionId": "foreign-session", "update": map[string]any{"sessionUpdate": "usage_update", "used": float64(99999), "size": float64(5000)},
 			}})
 			onMsg(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"stopReason": "end_turn"}})
 		}
@@ -299,12 +308,16 @@ func TestDshM1ConfiguredTextTurn(t *testing.T) {
 	r := m.find(session.ID)
 	effective := r.effective
 	nativeID := r.session.ID
+	used, window := num(r.context["used"]), num(r.context["window"])
 	m.mu.Unlock()
 	if effective.Model != wantModel || effective.Effort != "low" {
 		t.Fatalf("effective options after turn = %#v", effective)
 	}
 	if nativeID != nativeKey("dsh", sid) {
 		t.Fatalf("native session id = %q", nativeID)
+	}
+	if used != 42 || window != 1000 {
+		t.Fatalf("foreign usage leaked into context: used=%v window=%v", used, window)
 	}
 
 	count := proc.countInputs()
@@ -361,6 +374,49 @@ func TestDshM1ConfiguredTextTurn(t *testing.T) {
 	}
 	if !sawUser || joinStrings(thought) != "considering" || joinStrings(reply) != "Hello world" {
 		t.Fatalf("events user=%v thought=%q reply=%q", sawUser, joinStrings(thought), joinStrings(reply))
+	}
+}
+
+func TestDshRejectsUnsupportedOptionsAndCleansOldDefaults(t *testing.T) {
+	t.Setenv("MAGI_DOCK_EXPERIMENTAL_DSH", "1")
+	m, _ := fixture(t)
+	session, err := m.Create("dsh", t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []Options{
+		{Model: "ok", Mode: "plan"},
+		{Model: "ok", Permissions: "auto"},
+		{Model: "ok", Speed: "fast"},
+	} {
+		if err := m.SetOptions(session.ID, bad); err == nil {
+			t.Fatalf("SetOptions accepted unsupported DSH option %#v", bad)
+		}
+	}
+	if err := m.SetOptions(session.ID, Options{Model: "ok", Effort: "low"}); err != nil {
+		t.Fatalf("supported DSH options rejected: %v", err)
+	}
+	if _, err := m.newSession("dsh", t.TempDir(), "", "", Options{Permissions: "auto"}, false); err == nil {
+		t.Fatal("new DSH session accepted unsupported permissions")
+	}
+	if err := m.store.setting("defaults:dsh", Options{Model: "ok", Effort: "low", Mode: "plan", Permissions: "auto", Speed: "fast"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.newSessionDefaults("dsh"); got != (Options{Model: "ok", Effort: "low"}) {
+		t.Fatalf("stale saved DSH defaults not cleaned: %#v", got)
+	}
+}
+
+func TestDshProbePatchRedirectsPersistentState(t *testing.T) {
+	dir := t.TempDir()
+	patch := string(dshProbePatchYAML(dir))
+	for _, want := range []string{"id: session-persistence-jsonl", "id: storage-json", filepath.ToSlash(filepath.Join(dir, "sessions")), filepath.ToSlash(filepath.Join(dir, "storages"))} {
+		if !strings.Contains(patch, want) {
+			t.Fatalf("probe patch missing %q:\n%s", want, patch)
+		}
+	}
+	if strings.Contains(patch, "DSH_HOME") || strings.Contains(patch, "${") {
+		t.Fatalf("probe patch is not rooted in the ephemeral dir:\n%s", patch)
 	}
 }
 
