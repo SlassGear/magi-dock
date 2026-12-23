@@ -190,4 +190,13 @@ it("reads a DeepSeek account's balance", () => {
       bonus: [{ currency: "CNY", balance: "3.00" }],
     }),
   ).toBe("CNY 12.50, plus CNY 3.00 granted");
+  // As a real account gives them.
+  const none = { currency: "USD", balance: "0E-16" };
+  expect(
+    dshBalance({
+      balance: [none, { currency: "CNY", balance: "7.1234567800000000" }],
+      bonus: [{ currency: "USD", balance: "0" }],
+    }),
+  ).toBe("CNY 7.12");
+  expect(dshBalance({ balance: [none] })).toBe("USD 0.00");
 });

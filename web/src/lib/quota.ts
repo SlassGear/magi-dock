@@ -20,10 +20,23 @@ export function resetTime(
 
 // What is left on a DeepSeek account ("CNY 12.30"), with what was given.
 export function dshBalance(usage?: Record<string, any>): string {
-  const wallets = (v: unknown) =>
-    (Array.isArray(v) ? v : []).map((w) => `${w?.currency} ${w?.balance}`);
+  // The amounts come as DeepSeek keeps them: "0E-16", 16 decimals.
+  const amount = (v: unknown) =>
+    v != null && v !== "" && Number.isFinite(Number(v))
+      ? Number(v).toFixed(2)
+      : String(v);
+  const all = (v: unknown): any[] => (Array.isArray(v) ? v : []);
+  // An empty wallet says nothing beside one with money in it.
+  const wallets = (v: unknown) => {
+    const filled = all(v).filter((w) => Number(w?.balance) !== 0);
+    return (filled.length ? filled : all(v).slice(0, 1)).map(
+      (w) => `${w?.currency} ${amount(w?.balance)}`,
+    );
+  };
   const paid = wallets(usage?.balance);
-  const bonus = wallets(usage?.bonus);
+  const bonus = wallets(
+    all(usage?.bonus).filter((w) => Number(w?.balance) !== 0),
+  );
   return [paid.join(" · "), bonus.length ? `${bonus.join(" · ")} granted` : ""]
     .filter(Boolean)
     .join(", plus ");
