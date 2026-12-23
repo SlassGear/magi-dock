@@ -4,7 +4,7 @@
 - 仓库：`F:\WorkSpace\dsh-research\magi-dock\magi-dock`
 - M1 代码基线：`feat/dsh-agent`，最后代码提交 `e74b7db`（其后仅有本交接和能力表文档提交）
 - 基线 `main`：`34dd0f0`
-- 里程碑计划：研究分支 `research/dsh-integration-feasibility` 的 `docs/research/dsh-integration-development-plan.md`（已含 M1 review 调整与各 milestone capability archive）
+- 里程碑计划：研究分支 `research/dsh-integration-feasibility` 的 `docs/research/dsh-integration-development-plan.md`，归档提交 `0e6b735`（已含 M1 review 调整与各 milestone capability archive）
 
 ## 1. 新 session 如何继承上下文
 
@@ -24,7 +24,7 @@ git switch -c feat/dsh-m2
 1. 仓库路径、当前分支 `feat/dsh-m2` 和 M1 基线 `e74b7db`；
 2. 必读文档（见 §2）；
 3. TDD 约束（先提交 red，后 green，不把真实模型调用写进普通单测）；
-4. 初始边界（先做 M2.1/M2.2/ M2.3，或由人指定第一项；不得顺手做 M3）。
+4. 初始边界（先做 M2.1/M2.2/M2.3，或由人指定第一项；不得顺手做 M3）。
 
 ## 2. 新 session 必读顺序
 
