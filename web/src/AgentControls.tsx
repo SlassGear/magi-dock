@@ -394,6 +394,13 @@ function OptionPill({
         </select>
       </label>
     );
+  // A saved value can be absent from a temporarily partial catalog (DSH
+  // session/new sometimes omits a busy provider). Keep the selected value in
+  // its own dropdown rather than rendering a blank/native mismatch.
+  const choices =
+    override && !items.some((i) => i.value === override)
+      ? [...items, { value: override, label: shown }]
+      : items;
   return (
     <label
       className={"agent-option " + (override ? "is-set" : "is-default")}
@@ -411,7 +418,7 @@ function OptionPill({
         onChange={(e) => onChange(e.target.value)}
       >
         <option value="">{defaultLabel(fallback)}</option>
-        {items.map((i) => (
+        {choices.map((i) => (
           <option key={i.value} value={i.value} disabled={i.disabled}>
             {i.label}
           </option>

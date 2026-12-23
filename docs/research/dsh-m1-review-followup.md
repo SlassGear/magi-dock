@@ -88,3 +88,21 @@ M1 的 `/api/history` 对 DSH 使用 `dshHistory` 读工作台事件缓存（现
 - 默认构建（不带任何 `VITE_MAGI_DOCK_EXPERIMENTAL_DSH`）：后端 `MAGI_DOCK_EXPERIMENTAL_DSH=1` 时 `/api/auth/status` 返回 `experimentalDsh:true`，同一构建的前端出现 DSH 新会话与真实回合；后端未开时同一构建 `/api/auth/status` 返回 `experimentalDsh:false`，浏览器 radio 仅 Claude/Codex/Antigravity，无 pageerror，DSH capabilities 为 404。
 - 真实 `/api/agents/dsh/capabilities` 仍返回 3 个模型（含 DeepSeek-V4.1-Flash / V4-Pro 账号路由）；probe 前后隔离 `DSH_HOME` 的 `sessions|storages` 文件数均为 46，未新增；系统临时目录无 `magi-dock-dsh-probe-*` 残留。
 - `go test ./internal/workbench -run '^TestDsh' -count=1`：8 个 DSH 测试通过；`go test ./internal/workbench -skip '^TestGlobalRulesAreCopiedOnlyWhereAsked$' -count=1` → ok 128.827s；`go vet ./...` 与 `go test ./cmd/magi-dock -count=1` 通过；`tsc -b --pretty false` 通过；`vitest run` → 94 文件、652 测试全部通过。
+
+## 6. 追加修复：DSH 模型选择框显示原始不透明值（2026-12-23）
+
+**现象**：DSH 新会话的 Model 下拉显示 `["deepseek-account","deepseek-flash"]` 作为按钮文字与 Default 选项，且已保存的模型不在候选中，只残留一个 official 模型。
+
+**根因**：DSH 的 `session/new` 在某些时刻只返回部分 provider（临时凭据/账号路由不可用时只返回 official）。已有能力刷新逻辑用这次部分结果整体替换内存/SQLite 中的模型目录，之前学到的 DeepSeek-V4.1-Flash 等名称与条目被抹掉。前端对“已保存但不在当前 metadata”的模型直接回退到原始不透明 id，并且 `<select>` 的 value 不在 option 中，出现错位显示。
+
+**修复（只针对该问题）**：
+
+- 后端 `refreshCapabilities` 对 DSH 用 `dshMergeModels` 合并新旧 catalog：新的条目优先，旧的缺失条目只补没有的 id，并重新标记默认项。这样一次部分刷新不会丢掉已知显示名和 effort 能力；合并结果仍写入 store，重启后保留。
+- 前端 `modelName` 对未列出的 DSH 不透明 JSON 字符串只做**显示用**缩写：取数组最后一段（例如 `deepseek-flash`），绝不改写或回传原值；其他 Agent 的未知 id 行为不变。
+- `OptionPill` 在当前保存值不在候选中时把它加入自己的下拉选项，使用同样的可读 label，避免 value/option 不匹配导致显示空白或错误 Default。
+
+**TDD/验证**：
+
+- Red `b54e03c`：`TestDshModelCatalogSurvivesIncompleteRefresh` 在部分刷新后模型从 2 变 1，测试失败；Green 后通过且跨 Manager 重启保留。
+- Red `3c2d60a`：`agentOptions.test.ts` 断言 opaque id 不应原样成为 label；Green 后通过。
+- 真实浏览器复现条件（当前账号路由元数据只剩 official）：Model 按钮显示 `deepseek-flash`（不再是 JSON），下拉中已保存的模型作为选中项存在，Default 为 `Default (deepseek-v4-flash)`，Effort 仍为 low；页面无 console/pageerror。截图：`F:\WorkSpace\dsh-research\magi-dock\.tools\m1\artifacts\m1-model-selector-fixed-zoom.png`。

@@ -79,10 +79,10 @@
 
 ## 5. 自动化测试结果
 
-- DSH 后端：`go test ./internal/workbench -run '^TestDsh' -count=1 -v` → 8 tests PASS（门控/注册、命令/版本、真实 fixture config、配置+文本假进程回合、事件缓存历史分页、Options 校验、probe patch、权限协议边界）。
+- DSH 后端：`go test ./internal/workbench -run '^TestDsh' -count=1 -v` → 9 tests PASS（门控/注册、命令/版本、真实 fixture config、配置+文本假进程回合、事件缓存历史分页、Options 校验、probe patch、权限协议边界、部分刷新模型目录保留）。
 - Go 回归：`go test ./internal/workbench -skip '^TestGlobalRulesAreCopiedOnlyWhereAsked$' -count=1` → `ok` 128.827s；`go vet ./...` 通过；`go test ./cmd/magi-dock -count=1` → `ok` 5.582s。
 - 一个未跳过时失败的是 `TestGlobalRulesAreCopiedOnlyWhereAsked`：在本机 Windows 的 `os.Symlink` 后通过链接读取未看到复制结果（`private_test.go:92`）。本任务未修改该测试/全局规则代码，也没有自动修复权限/符号链接环境；该失败仍为未解决的环境/基线限制，不应被本文隐去。
-- 前端：`tsc -b --pretty false` 通过；`vitest run` → **94 文件、652 测试全部通过**（含新增 DSH 注册/图标/启动文案/空历史 reconcile/运行时实验门测试）。
+- 前端：`tsc -b --pretty false` 通过；`vitest run` → **94 文件、653 测试全部通过**（含新增 DSH 注册/图标/启动文案/空历史 reconcile/运行时实验门/不透明模型 id 可读回退测试）。
 - 真实 DSH 验收非默认 CI 测试，需要安装的 DSH、可用凭据；不把真实模型输出断言写进普通单测。
 
 ## 6. M1 明确未做 / 进入 M2 前应知道

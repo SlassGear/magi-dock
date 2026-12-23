@@ -149,6 +149,39 @@ func dshModelsFromConfig(opts []any) []any {
 	return out
 }
 
+// dshMergeModels keeps model labels that an earlier probe learned when a
+// later DSH session/new only publishes a subset of its routes (observed while
+// another DSH engine is alive). Fresh entries win; older entries fill only
+// IDs the fresh response omitted, so a saved model never renders as its
+// opaque JSON option value.
+func dshMergeModels(previous, fresh []any, current string) []any {
+	out := []any{}
+	seen := map[string]bool{}
+	add := func(raw any) {
+		o := obj(raw)
+		id := str(o["id"])
+		if id == "" || seen[id] {
+			return
+		}
+		seen[id] = true
+		copy := make(map[string]any, len(o))
+		for k, v := range o {
+			copy[k] = v
+		}
+		if current != "" {
+			copy["isDefault"] = id == current
+		}
+		out = append(out, copy)
+	}
+	for _, raw := range fresh {
+		add(raw)
+	}
+	for _, raw := range previous {
+		add(raw)
+	}
+	return out
+}
+
 // dshApplyOptions sends only settings the live ACP session does not already
 // have. The M1 wire mapping is model -> "model" and effort -> "reasoning_effort".
 func (m *Manager) dshApplyOptions(id, native string) error {
