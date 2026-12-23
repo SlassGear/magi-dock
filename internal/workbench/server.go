@@ -1083,7 +1083,15 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		live := rt.turn
 		own := rt.proc != nil
 		m.mu.Unlock()
-		v, err := m.catalog.HistoryWithState(native, r.URL.Query().Get("before"), limit, own, live)
+		var v HistoryPage
+		var err error
+		if native.Agent == "dsh" {
+			// M1 has no native replay; use the workbench's own live event
+			// cache so a new page still sees the turn that just began.
+			v, err = m.dshHistory(native, r.URL.Query().Get("before"), limit)
+		} else {
+			v, err = m.catalog.HistoryWithState(native, r.URL.Query().Get("before"), limit, own, live)
+		}
 		if errors.Is(err, errNoTranscript) && (own || rt.fork != nil) {
 			// A new session's engine runs here but Claude has not written
 			// its transcript yet: nothing to show before the live events.

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -200,6 +201,42 @@ func dshServerError(v any) string {
 		return msg
 	}
 	return fmt.Sprint(v)
+}
+
+// dshHistory is the M1 history source for a managed DSH session: the
+// workbench's own persisted live events (status/user/delta). DSH ACP has no
+// transcript replay, but the event cache lets a page opened or refreshed
+// while the engine is alive reconstruct this session's turn. It is not the
+// native history: retention still applies and M3 replaces this with an owned
+// durable transcript.
+func (m *Manager) dshHistory(s Session, before string, limit int) (HistoryPage, error) {
+	if limit <= 0 || limit > eventsPerSession {
+		limit = 200
+	}
+	events, err := m.store.Events(s.ID, 0, eventsPerSession)
+	if err != nil {
+		return HistoryPage{}, err
+	}
+	end := len(events)
+	if before != "" {
+		if cursor, err := strconv.ParseInt(before, 10, 64); err == nil {
+			for i, e := range events {
+				if e.Seq >= cursor {
+					end = i
+					break
+				}
+			}
+		}
+	}
+	start := end - limit
+	if start < 0 {
+		start = 0
+	}
+	page := HistoryPage{Events: append([]Event{}, events[start:end]...), HasMore: start > 0}
+	if start > 0 {
+		page.Before = strconv.FormatInt(events[start].Seq, 10)
+	}
+	return page, nil
 }
 
 // dshReceive is the M1 ACP state machine for DSH. M1 supports initialize,
