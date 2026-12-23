@@ -240,7 +240,7 @@ func (m *Manager) SendSide(id, text, requestID string) (SideSendResult, error) {
 		m.mu.Unlock()
 		return SideSendResult{}, errors.New("side chat is busy or closing")
 	}
-	// No deadline on the whole answer: a Codex side turn may run tools and
+	// No deadline on the whole answer: a Codex or agy side turn may run tools and
 	// wait on your approvals for as long as it needs (runSide limits only
 	// the start). Closing the side chat cancels it.
 	ctx, cancel := context.WithCancel(context.Background())
@@ -400,7 +400,8 @@ func (m *Manager) InterruptSide(id string) error {
 // waking the parent session and starting the side turn (for Claude, the
 // whole answer, which its CLI gives in one request). A Codex side turn that
 // has started ends with turn/completed, an interrupt or a close, never on a
-// clock: it may run tools and wait on approvals.
+// clock: it may run tools and wait on approvals. So does an agy side prompt,
+// which ends with its reply.
 var sideStartLimit = 12 * time.Minute
 
 func (m *Manager) runSide(ctx context.Context, sc *sideRuntime, text string) error {

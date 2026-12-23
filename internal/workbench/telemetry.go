@@ -1276,12 +1276,16 @@ func (m *Manager) claudeModeReported(r *runtime, mode string) {
 	m.emit(r.session.ID, "notice", map[string]any{"text": "Claude Code left auto mode; approvals will ask you."})
 }
 
+// rpcLimit bounds the wait for a control reply that should come at once.
+var rpcLimit = 20 * time.Second
+
 func rpcTimeout(method string) time.Duration {
 	if method == "side_question" {
 		return 12 * time.Minute
 	}
-	// Answered when the side answer ends, which no clock decides (side.go).
-	if method == "side/prompt" {
+	// Answered when the side answer ends, which no clock decides (side.go):
+	// dsh's and agy's.
+	if method == "side/prompt" || method == "session/prompt" {
 		return 24 * time.Hour
 	}
 	// Only an early start for settings the next turn carries anyway; a CLI
@@ -1289,5 +1293,5 @@ func rpcTimeout(method string) time.Duration {
 	if method == "thread/settings/update" {
 		return 5 * time.Second
 	}
-	return 20 * time.Second
+	return rpcLimit
 }
