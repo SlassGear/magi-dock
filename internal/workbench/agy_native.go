@@ -260,7 +260,10 @@ func (c *NativeCatalog) agyRowsLocked() (bool, error) {
 }
 
 type agyCachedHistory struct {
-	stamp  string
+	stamp string
+	// The log the events were read from (agyHistoryStamp of the full one),
+	// for the sources other than "acp".
+	log    string
 	source string
 	events []Event
 	used   time.Time
@@ -309,6 +312,18 @@ type agyLoad struct {
 	err    error
 }
 
+// agyFullTranscript is the log to read a conversation from. agy cuts long
+// texts and tool arguments in transcript.jsonl and writes the same records
+// whole to transcript_full.jsonl beside it, a moment later; versions without
+// that file leave only the short one.
+func agyFullTranscript(path string) string {
+	full := filepath.Join(filepath.Dir(path), "transcript_full.jsonl")
+	if path != "" && regularFile(full) {
+		return full
+	}
+	return path
+}
+
 func agyHistoryStamp(transcriptPath, updated string) string {
 	stamp := updated
 	if transcriptPath != "" {
@@ -322,7 +337,7 @@ func agyHistoryStamp(transcriptPath, updated string) string {
 // agyHistory reads an Antigravity session's history.
 // When a turn is actively running in this workbench (own && running) or the
 // session is held by an external client (!own && c.Busy(s)), it reads
-// transcript.jsonl directly instead of spawning a second agy acp process.
+// agy's log directly instead of spawning a second agy acp process.
 // When idle (including when this workbench holds an idle agy acp engine, which
 // owns the presence lock itself), it runs a single session/load (without
 // session/close) and caches the result so turn-end reconciliation, page
@@ -337,13 +352,15 @@ func (c *NativeCatalog) agyHistory(s Session, before string, limit int, own, run
 		path = filepath.Join(c.AgyHome, "brain", s.NativeID, ".system_generated", "logs", "transcript.jsonl")
 	}
 	stamp := agyHistoryStamp(path, s.Updated)
+	// Not part of stamp: kept replays compare that one.
+	log := agyHistoryStamp(agyFullTranscript(path), "")
 	preferTranscript := (own && running) || (!own && c.Busy(s))
 	if c.agyHistoryCache != nil {
 		if entry, ok := c.agyHistoryCache[s.ID]; ok {
 			// Paginating backwards always serves from the cached snapshot so
 			// historyIndex and toolCallId stay consistent across pages.
-			fresh := entry.stamp == stamp && (entry.source == "acp" || preferTranscript ||
-				(entry.source == "fallback" && time.Since(entry.loaded) < agyFallbackReuse))
+			fresh := entry.stamp == stamp && (entry.source == "acp" || (entry.log == log &&
+				(preferTranscript || (entry.source == "fallback" && time.Since(entry.loaded) < agyFallbackReuse))))
 			if before != "" || fresh {
 				entry.used = time.Now()
 				c.agyHistoryCache[s.ID] = entry
@@ -357,7 +374,7 @@ func (c *NativeCatalog) agyHistory(s Session, before string, limit int, own, run
 	c.mu.Unlock()
 	if kept != nil && !preferTranscript {
 		if h, ok := kept.keptAgyHistory(s.ID); ok && h.Stamp == stamp {
-			c.rememberAgyHistory(s.ID, stamp, "acp", h.Events)
+			c.rememberAgyHistory(s.ID, stamp, log, "acp", h.Events)
 			return sliceAgyHistory(h.Events, before, limit), nil
 		}
 	}
@@ -368,7 +385,7 @@ func (c *NativeCatalog) agyHistory(s Session, before string, limit int, own, run
 	if source == "acp" && kept != nil {
 		kept.keepAgyHistory(s.ID, agyKeptHistory{Stamp: stamp, Events: events})
 	}
-	c.rememberAgyHistory(s.ID, stamp, source, events)
+	c.rememberAgyHistory(s.ID, stamp, log, source, events)
 	return sliceAgyHistory(events, before, limit), nil
 }
 
@@ -430,8 +447,8 @@ func (c *NativeCatalog) loadAgyHistory(s Session, path string, preferTranscript 
 	return l.events, l.source, l.err
 }
 
-// readAgyHistory reads a history: transcript.jsonl when agy is busy with
-// the session, else a session/load replay (the transcript when that fails).
+// readAgyHistory reads a history: agy's log when agy is busy with the
+// session, else a session/load replay (the log when that fails).
 func (c *NativeCatalog) readAgyHistory(s Session, path string, preferTranscript bool) ([]Event, string, error) {
 	var events []Event
 	source := ""
@@ -464,7 +481,7 @@ func (c *NativeCatalog) readAgyHistory(s Session, path string, preferTranscript 
 			return nil
 		})
 		if err != nil {
-			// Offline or unauthenticated fallback: read transcript.jsonl directly.
+			// Offline or unauthenticated fallback: read the log directly.
 			if fallback, ferr := readAgyTranscriptHistory(path, s); ferr == nil {
 				events = fallback
 				source = "fallback"
@@ -479,7 +496,7 @@ func (c *NativeCatalog) readAgyHistory(s Session, path string, preferTranscript 
 
 // rememberAgyHistory keeps a history in memory (the latest
 // agyHistoryCacheMax sessions).
-func (c *NativeCatalog) rememberAgyHistory(id, stamp, source string, events []Event) {
+func (c *NativeCatalog) rememberAgyHistory(id, stamp, log, source string, events []Event) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.agyHistoryCache == nil {
@@ -496,7 +513,7 @@ func (c *NativeCatalog) rememberAgyHistory(id, stamp, source string, events []Ev
 		delete(c.agyHistoryCache, oldestKey)
 	}
 	now := time.Now()
-	c.agyHistoryCache[id] = agyCachedHistory{stamp: stamp, source: source, events: events, used: now, loaded: now}
+	c.agyHistoryCache[id] = agyCachedHistory{stamp: stamp, log: log, source: source, events: events, used: now, loaded: now}
 }
 
 func sliceAgyHistory(events []Event, before string, limit int) HistoryPage {
@@ -595,10 +612,11 @@ func stripAgyUserTags(text string) string {
 	return strings.TrimSpace(text)
 }
 
-// readAgyTranscriptHistory converts brain/<id>/.system_generated/logs/transcript.jsonl
-// into ACP-shaped session/update events when agy acp session/load is unavailable.
+// readAgyTranscriptHistory converts agy's log (path is its transcript.jsonl;
+// the full one beside it is read when there is one) into ACP-shaped
+// session/update events when agy acp session/load is unavailable.
 func readAgyTranscriptHistory(path string, s Session) ([]Event, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(agyFullTranscript(path))
 	if err != nil {
 		return nil, err
 	}

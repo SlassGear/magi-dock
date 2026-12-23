@@ -294,6 +294,10 @@ func (t *externalTail) poll() *externalUpdate {
 		return nil
 	}
 	path := file.Path
+	if s.Agent == "agy" {
+		// The file tail reads: it is written after the short one.
+		path = agyFullTranscript(path)
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil
