@@ -291,10 +291,8 @@ func describeDshRequest(v map[string]any) approvalRequest {
 			r.command = str(in["command"])
 			place = new(string)
 			*place = str(in["workdir"])
-			if filepath.IsAbs(*place) {
-				r.cwd = *place
-			} else if *place != "" {
-				r.cwd = filepath.Join(r.cwd, *place)
+			if r.cwd != "" {
+				r.cwd = absUnder(*place, r.cwd)
 			}
 		case "Grep", "Glob":
 			// The pattern can reach outside the folder.
@@ -586,7 +584,7 @@ func absUnder(p, dir string) string {
 	}
 	// On Windows, \x and /x are on the folder's drive, not in the folder.
 	if !filepath.IsAbs(p) && filepath.VolumeName(p) == "" && (strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`)) {
-		p = filepath.VolumeName(dir) + p
+		return filepath.Clean(filepath.VolumeName(dir) + p)
 	}
 	if !filepath.IsAbs(p) {
 		p = filepath.Join(dir, p)

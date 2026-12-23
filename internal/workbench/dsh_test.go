@@ -614,6 +614,10 @@ func TestDshRequestsForRules(t *testing.T) {
 	if req := ask("bash", map[string]any{"command": "ls", "workdir": "web"}); req.cwd != filepath.Join("/work/app", "web") || req.byHand {
 		t.Errorf("a folder in the session's reads as %+v", req)
 	}
+	// On Windows too, where it is on the session's drive.
+	if req := ask("bash", map[string]any{"command": "ls", "workdir": "/work/other"}); req.cwd != filepath.Clean("/work/other") {
+		t.Errorf("a folder outside the session's reads as %+v", req)
+	}
 	// Kept in the log all the same.
 	req := describeRequest("dsh", map[string]any{"method": "session/request_permission", "params": map[string]any{"toolCall": map[string]any{
 		"name": "Shell", "title": "bash", "rawInput": map[string]any{"command": "ls"}}}})
