@@ -140,6 +140,7 @@ import {
   startingVerb,
   turnClock,
 } from "./composer/StatusLine";
+import { agentLabel } from "./lib/agents";
 import { GoalBar } from "./composer/GoalBar";
 import { goalChanged, useGoal } from "./composer/goal";
 import { BackgroundTray } from "./composer/BackgroundTray";
@@ -2202,9 +2203,7 @@ export default function App() {
                     Send a task to start{" "}
                     {current.agent === "claude"
                       ? "Claude Code"
-                      : current.agent === "codex"
-                        ? "Codex"
-                        : "Antigravity"}
+                      : agentLabel(current.agent)}
                     .
                     <br />
                     Context and settings are managed by the local CLI.

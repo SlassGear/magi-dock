@@ -54,7 +54,9 @@ export const startingVerb = (agent?: string) =>
     ? "Starting Codex"
     : agent === "agy"
       ? "Starting Antigravity · signing in, reading its models"
-      : "Starting Claude";
+      : agent === "dsh"
+        ? "Starting DSH"
+        : "Starting Claude";
 
 // A specific verb (a running tool, streaming text) wins over the phase;
 // waiting for MCP servers is shown whatever the local guess.
