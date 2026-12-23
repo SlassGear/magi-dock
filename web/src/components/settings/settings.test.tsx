@@ -203,13 +203,12 @@ describe("settings tabs", () => {
     const html = renderToStaticMarkup(
       <UnitNameplate version="v0.8.0" license="MIT" />,
     );
-    expect(html).toContain("[SG-00]");
     expect(html).toContain("SG-00 Magi Dock");
-    expect(html).toContain('width="128"');
-    expect(html).toContain('height="128"');
+    expect(html).toContain('data-testid="about-unit-plate"');
     expect(html).toContain("MIT · Offline-First");
     expect(html).toContain("SlassGear Toolkit · Made by winkidney");
     expect(html).toContain("slassgear.com");
     expect(html).toContain("SG-01 Rift Frame");
+    expect(html).toContain("SG-06 Beat Cel");
   });
 });
