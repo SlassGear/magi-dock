@@ -63,6 +63,7 @@ export const AGENT_NAMES: Record<string, string> = {
   claude: "Claude Code",
   codex: "Codex",
   agy: "Antigravity",
+  dsh: "DSH",
 };
 
 // How long the workbench has run: "3d 4h", "2h 5m", "4m".

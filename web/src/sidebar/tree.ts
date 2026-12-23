@@ -12,7 +12,7 @@ export type Session = {
   recordMissing?: boolean;
   source?: string;
   id: string;
-  agent: "claude" | "codex" | "agy";
+  agent: "claude" | "codex" | "agy" | "dsh";
   cwd: string;
   title: string;
   nativeId: string;

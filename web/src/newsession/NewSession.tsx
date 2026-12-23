@@ -35,7 +35,7 @@ import {
   type Assistant,
 } from "../lib/assistants";
 import { OPTION_KEYS } from "../agentOptions";
-import type { AgentId } from "../lib/agents";
+import { ENABLED_AGENT_IDS, agentLabel, type AgentId } from "../lib/agents";
 import { QuickStart } from "../assistants/QuickStart";
 import { AssistantHome } from "../assistants/lazy";
 import { CommandMenu } from "../composer/CommandMenu";
@@ -57,7 +57,7 @@ import {
 } from "../composer/snippets";
 import { apiUrl, storageKey } from "../lib/base";
 
-type Agent = "claude" | "codex" | "agy";
+type Agent = AgentId;
 const STORE = "workbench-new";
 
 function remembered(): { agent?: Agent; cwd?: string } {
@@ -134,7 +134,9 @@ export function NewSession({
   const unavailable = (a: Agent): string | undefined =>
     !assistant
       ? undefined
-      : !agentsOf(assistant).includes(a)
+      : a === "dsh"
+        ? "DSH is not available for assistants yet"
+        : !agentsOf(assistant).includes(a)
         ? `${assistant.name} is not made for it`
         : installed?.[a] === false
           ? "not installed"
@@ -508,13 +510,8 @@ export function NewSession({
         <div className="composer-bottom">
           <AddFiles disabled={busy} onFiles={images.add} />
           <div className="agent-switch" role="radiogroup" aria-label="Agent">
-            {(["claude", "codex", "agy"] as Agent[]).map((a) => {
-              const name =
-                a === "claude"
-                  ? "Claude"
-                  : a === "codex"
-                    ? "Codex"
-                    : "Antigravity";
+            {ENABLED_AGENT_IDS.map((a) => {
+              const name = agentLabel(a);
               const why = agent === a ? undefined : unavailable(a);
               return (
                 <button

@@ -14,7 +14,7 @@ export type RoutineTarget =
   | { kind: "assistant"; assistant: string; background?: boolean }
   | {
       kind: "new";
-      agent: "claude" | "codex" | "agy";
+      agent: "claude" | "codex" | "agy" | "dsh";
       cwd: string;
       options?: Options;
     };
@@ -170,7 +170,7 @@ export type Draft = {
   session?: string;
   // The assistant's folder name (lib/assistants.ts).
   assistant: string;
-  agent: "claude" | "codex" | "agy";
+  agent: "claude" | "codex" | "agy" | "dsh";
   cwd: string;
   whenKind: When["kind"];
   at: string;

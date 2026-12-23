@@ -38,6 +38,7 @@ const SHORT_NAME: Record<AgentId, string> = {
   claude: "Claude",
   codex: "Codex",
   agy: "Antigravity",
+  dsh: "DSH",
 };
 
 function AgentChoice({

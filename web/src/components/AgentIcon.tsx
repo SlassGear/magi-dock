@@ -73,10 +73,31 @@ export const AGY_ICON = [
   "................",
   "................",
 ];
+// DSH (DeepSeek Harness): a tall D mark. M1 is experimental; it still gets
+// its own mark so it is not mistaken for Claude, Codex or Antigravity.
+export const DSH_ICON = [
+  "................",
+  "..DDDDDDDDDD....",
+  "..DD.......DDD..",
+  "..DD........DD..",
+  "..DD........DD..",
+  "..DD........DD..",
+  "..DD........DD..",
+  "..DD........DD..",
+  "..DD........DD..",
+  "..DD........DD..",
+  "..DD........DD..",
+  "..DD........DD..",
+  "..DD........DD..",
+  "..DD.......DDD..",
+  "..DDDDDDDDDD....",
+  "................",
+];
 const AGENT_COLORS = {
   C: "var(--agent-claude)",
   X: "var(--agent-codex)",
   A: "var(--agent-agy)",
+  D: "var(--agent-dsh)",
 };
 
 export function AgentIcon({
@@ -92,11 +113,30 @@ export function AgentIcon({
   // Next to a visible agent name the icon adds nothing for screen readers.
   decorative?: boolean;
 }) {
-  const kind = agent === "codex" ? "codex" : agent === "agy" ? "agy" : "claude";
+  const kind =
+    agent === "codex"
+      ? "codex"
+      : agent === "agy"
+        ? "agy"
+        : agent === "dsh"
+          ? "dsh"
+          : "claude";
   const name =
-    kind === "codex" ? "Codex" : kind === "agy" ? "Antigravity" : "Claude";
+    kind === "codex"
+      ? "Codex"
+      : kind === "agy"
+        ? "Antigravity"
+        : kind === "dsh"
+          ? "DSH"
+          : "Claude";
   const grid =
-    kind === "codex" ? CODEX_ICON : kind === "agy" ? AGY_ICON : CLAUDE_ICON;
+    kind === "codex"
+      ? CODEX_ICON
+      : kind === "agy"
+        ? AGY_ICON
+        : kind === "dsh"
+          ? DSH_ICON
+          : CLAUDE_ICON;
   return (
     <PixelSvg
       w={16}

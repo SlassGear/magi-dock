@@ -33,6 +33,7 @@ describe("agents settings", () => {
       claude: view({ value: "/x/claude", source: "setting" }, "/bin/c"),
       codex: view(),
       agy: view({ readOnly: true }),
+      dsh: view({ path: "/home/u/.dsh" }),
     };
     const s = setupOf(v);
     expect(s).toEqual({

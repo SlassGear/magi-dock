@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, Copy, FolderOpen } from "lucide-react";
 import { api } from "../../lib/api";
 import {
-  AGENT_IDS,
+  ENABLED_AGENT_IDS,
   LOGIN_METHODS,
   automaticHome,
   loginActive,
@@ -29,13 +29,16 @@ type Custom = Record<AgentId, { path: boolean; home: boolean }>;
 
 const customOf = (s: AgentsSetup): Custom =>
   Object.fromEntries(
-    AGENT_IDS.map((id) => [id, { path: !!s[id]?.path, home: !!s[id]?.home }]),
+    ENABLED_AGENT_IDS.map((id) => [
+      id,
+      { path: !!s[id]?.path, home: !!s[id]?.home },
+    ]),
   ) as Custom;
 
 // What a draft saves: a field left on Automatic saves nothing.
 function effective(draft: AgentsSetup, custom: Custom): AgentsSetup {
   return Object.fromEntries(
-    AGENT_IDS.map((id) => [
+    ENABLED_AGENT_IDS.map((id) => [
       id,
       {
         path: custom[id].path ? (draft[id]?.path ?? "").trim() : "",
@@ -90,7 +93,7 @@ export function AgentsTab({
   const nextKey = next ? JSON.stringify(next) : "";
   useEffect(() => {
     if (!next || !view) return;
-    const timers = AGENT_IDS.map((id) => {
+    const timers = ENABLED_AGENT_IDS.map((id) => {
       const saved = setupOf(view)[id];
       if (
         (next[id].path ?? "") === (saved.path ?? "") &&
@@ -151,7 +154,7 @@ export function AgentsTab({
           login and conversations in. Automatic uses this computer's PATH and
           the CLI's own default. Changes apply to sessions as they start.
         </p>
-        {AGENT_IDS.map((id) => (
+        {ENABLED_AGENT_IDS.map((id) => (
           <AgentBlock
             key={id}
             id={id}
@@ -371,13 +374,15 @@ function AgentBlock({
           </>
         )}
       </fieldset>
-      <SignInRow
-        id={id}
-        view={view}
-        shown={shown}
-        dirty={dirty}
-        onSignedIn={onSignedIn}
-      />
+      {id !== "dsh" && (
+        <SignInRow
+          id={id}
+          view={view}
+          shown={shown}
+          dirty={dirty}
+          onSignedIn={onSignedIn}
+        />
+      )}
     </section>
   );
 }

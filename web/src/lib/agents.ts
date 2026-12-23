@@ -1,8 +1,39 @@
 // The Agents settings (internal/workbench/agents_api.go): which program runs
 // each agent and where it keeps its data, and signing a CLI in from here.
 
-export type AgentId = "claude" | "codex" | "agy";
-export const AGENT_IDS: AgentId[] = ["claude", "codex", "agy"];
+export type AgentId = "claude" | "codex" | "agy" | "dsh";
+
+export const BASE_AGENT_IDS: AgentId[] = ["claude", "codex", "agy"];
+
+// M1 is an internal experiment. The backend gates DSH with
+// MAGI_DOCK_EXPERIMENTAL_DSH=1; a matching build flag keeps it out of the
+// ordinary page and settings until it is explicitly enabled.
+export function agentIds(experimental: boolean): AgentId[] {
+  return experimental ? [...BASE_AGENT_IDS, "dsh"] : [...BASE_AGENT_IDS];
+}
+
+// Features that remain limited to the three generally supported agents
+// (assistants, quotas, routines) use AGENT_IDS and never see experimental DSH.
+export const AGENT_IDS: AgentId[] = [...BASE_AGENT_IDS];
+
+// Chat and Agents settings use this list; DSH appears only in a matching
+// experimental build.
+export const ENABLED_AGENT_IDS: AgentId[] = agentIds(
+  import.meta.env.VITE_MAGI_DOCK_EXPERIMENTAL_DSH === "1",
+);
+
+export function agentLabel(agent: AgentId): string {
+  switch (agent) {
+    case "claude":
+      return "Claude";
+    case "codex":
+      return "Codex";
+    case "agy":
+      return "Antigravity";
+    case "dsh":
+      return "DSH";
+  }
+}
 
 export type SignIn = {
   checked: boolean;
@@ -61,7 +92,7 @@ export type AgentsSetup = Record<AgentId, AgentSetup>;
 // What Settings saved, as the form edits it.
 export function setupOf(view: AgentsView): AgentsSetup {
   return Object.fromEntries(
-    AGENT_IDS.map((id) => [
+      ENABLED_AGENT_IDS.map((id) => [
       id,
       {
         path: view[id]?.program.value ?? "",
@@ -74,7 +105,7 @@ export function setupOf(view: AgentsView): AgentsSetup {
 const trim = (s?: string) => (s ?? "").trim();
 
 export function sameSetup(a: AgentsSetup, b: AgentsSetup): boolean {
-  return AGENT_IDS.every(
+  return ENABLED_AGENT_IDS.every(
     (id) =>
       trim(a[id].path) === trim(b[id].path) &&
       trim(a[id].home) === trim(b[id].home),
