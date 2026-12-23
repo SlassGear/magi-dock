@@ -112,10 +112,6 @@ func (m *Manager) setOptions(id string, o Options, pursue bool) error {
 		m.mu.Unlock()
 		return errors.New("session is active in another client; read-only")
 	}
-	if err := validateAgentOptions(r.session.Agent, o); err != nil {
-		m.mu.Unlock()
-		return err
-	}
 	if err := m.store.setting("options:"+r.session.ID, o); err != nil {
 		m.mu.Unlock()
 		return err
@@ -133,30 +129,9 @@ func (m *Manager) setOptions(id string, o Options, pursue bool) error {
 	} else if liveAgy {
 		go m.agySyncOptions(key, thread)
 	} else if liveDsh {
-		go m.dshSyncOptions(key, thread)
+		go m.dshSyncOptions(key)
 	}
 	return nil
-}
-
-// dshSyncOptions applies options changed while a DSH engine is live, one
-// change at a time, and reports the error to the page rather than dropping it.
-func (m *Manager) dshSyncOptions(id, native string) {
-	m.mu.Lock()
-	r := m.find(id)
-	if r == nil {
-		m.mu.Unlock()
-		return
-	}
-	r.syncMu.Lock()
-	m.mu.Unlock()
-	defer r.syncMu.Unlock()
-	if err := m.dshApplyOptions(id, native); err != nil {
-		m.mu.Lock()
-		if live := m.find(id); live != nil {
-			m.emit(live.session.ID, "error", map[string]any{"message": err.Error()})
-		}
-		m.mu.Unlock()
-	}
 }
 
 // codexApplyOptions gives a running Codex engine the chosen settings and,
@@ -330,20 +305,21 @@ func (m *Manager) probeMetadata(agent, cwd string, usageOnly bool) metadata {
 		return result
 	}
 	if agent == "dsh" {
-		// DSH ACP discovers model/reasoning choices from session/new; it has
-		// no account quota or metadata endpoint in M1.
 		if usageOnly {
+			usage, err := m.dshBalance(cwd)
+			if err != nil {
+				result.UsageError = err.Error()
+			}
+			result.Usage = usage
 			return result
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		opts, err := probeDshConfigOptions(ctx, run, cwd)
+		offered, err := m.probeDsh(cwd)
 		if err != nil {
 			result.Error = err.Error()
 			return result
 		}
-		result.Models = dshModelsFromConfig(opts)
-		result.Defaults = dshConfigOptions(opts)
+		result.Models, result.Permissions, result.Modes = offered.Models, offered.Permissions, offered.Modes
+		result.Defaults, result.Commands, result.Skills = offered.Defaults, offered.Commands, offered.Skills
 		return result
 	}
 	if agent == "agy" {
@@ -532,7 +508,7 @@ func (m *Manager) applyOptions(id string) error {
 		return m.agyApplyOptions(id, "")
 	}
 	if agent == "dsh" {
-		return m.dshApplyOptions(id, "")
+		return m.dshApplyOptions(id)
 	}
 	if agent == "claude" {
 		if o.Model == "" && previous.Model != "" {
@@ -1029,6 +1005,12 @@ func (m *Manager) nativeUsage(id string) Telemetry {
 	if !ok {
 		return t
 	}
+	if s.Agent == "dsh" {
+		if usage, err := m.catalog.dshUsage(s); err == nil {
+			return usage
+		}
+		return t
+	}
 	file, ok := m.catalog.record(id)
 	if !ok {
 		return t
@@ -1276,6 +1258,10 @@ func (m *Manager) claudeModeReported(r *runtime, mode string) {
 func rpcTimeout(method string) time.Duration {
 	if method == "side_question" {
 		return 12 * time.Minute
+	}
+	// Answered when the side answer ends, which no clock decides (side.go).
+	if method == "side/prompt" {
+		return 24 * time.Hour
 	}
 	// Only an early start for settings the next turn carries anyway; a CLI
 	// that does not answer must not hold up /goal.

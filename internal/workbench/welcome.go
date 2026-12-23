@@ -38,7 +38,7 @@ func welcomeText(lang string, others []Assistant) string {
 			fmt.Fprintf(&b, "  - %s (%s/)\n", a.Name, a.Dir)
 		}
 	}
-	b.WriteString("- **Settings:** Settings → Assistants changes your name, your agent (Claude, Codex or Antigravity), the language, and where the repository is backed up (a private GitHub repository).\n")
+	b.WriteString("- **Settings:** Settings → Assistants changes your name, your agent (Claude, Codex, Antigravity or DeepSeek Harness), the language, and where the repository is backed up (a private GitHub repository).\n")
 	return workbenchText("Welcome", b.String())
 }
 

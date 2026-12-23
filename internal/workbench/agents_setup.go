@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -27,12 +28,11 @@ type AgentSetup struct {
 	Home string `json:"home,omitempty"`
 }
 
-// allAgents is the canonical list of generally supported agent CLI identifiers.
-// activeAgents adds the experimental dsh agent only when its gate is enabled.
-var allAgents = []string{"claude", "codex", "agy"}
+// allAgents are the agent CLIs, by the name of their program.
+var allAgents = []string{"claude", "codex", "agy", "dsh"}
 
 func validAgent(agent string) bool {
-	return agent == "claude" || agent == "codex" || agent == "agy" || agent == "dsh" && dshEnabled()
+	return slices.Contains(allAgents, agent)
 }
 
 // AgentsSetup is what Settings chose, per agent.
@@ -79,6 +79,12 @@ var defaultAgyHome = func() string {
 	return filepath.Join(home, ".gemini", "antigravity-cli")
 }
 
+// defaultDshHome is dsh's; replaced in tests too.
+var defaultDshHome = func() string {
+	home, _ := os.UserHomeDir()
+	return filepath.Join(home, ".dsh")
+}
+
 // defaultHome is where a CLI keeps its data with no variable set.
 func defaultHome(agent string) string {
 	home, _ := os.UserHomeDir()
@@ -88,7 +94,7 @@ func defaultHome(agent string) string {
 	case "agy":
 		return defaultAgyHome()
 	case "dsh":
-		return filepath.Join(home, ".dsh")
+		return defaultDshHome()
 	default:
 		return filepath.Join(home, ".claude")
 	}
@@ -99,6 +105,8 @@ func defaultHome(agent string) string {
 type agentRun struct {
 	Binary string
 	Env    []string
+	// dsh: the overlay its engines start with (dsh.go).
+	Patch string
 }
 
 func (r agentRun) command(args ...string) *exec.Cmd {
@@ -182,7 +190,11 @@ func (m *Manager) agentHome(agent string) (string, string) {
 
 // cli is how to start an agent's CLI now.
 func (m *Manager) cli(agent string) (agentRun, error) {
-	return runFor(agent, m.Agents().of(agent))
+	run, err := runFor(agent, m.Agents().of(agent))
+	if err == nil && agent == "dsh" {
+		run.Patch, err = dshPatch(m.store.dir)
+	}
+	return run, err
 }
 
 func runFor(agent string, s AgentSetup) (agentRun, error) {
@@ -214,21 +226,22 @@ func (m *Manager) applyHomes() {
 	claude, _ := m.agentHome("claude")
 	codex, _ := m.agentHome("codex")
 	agy, _ := m.agentHome("agy")
-	m.catalog.SetHomes(claude, codex, agy)
+	dsh, _ := m.agentHome("dsh")
+	m.catalog.SetHomes(claude, codex, agy, dsh)
 	m.metaMu.Lock()
 	m.metadata = nil
 	m.metaMu.Unlock()
 }
 
 // SetHomes changes where the catalog reads native records.
-func (c *NativeCatalog) SetHomes(claude, codex, agy string) {
+func (c *NativeCatalog) SetHomes(claude, codex, agy, dsh string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.ClaudeHome == claude && c.CodexHome == codex && c.AgyHome == agy {
+	if c.ClaudeHome == claude && c.CodexHome == codex && c.AgyHome == agy && c.DshHome == dsh {
 		return
 	}
-	c.ClaudeHome, c.CodexHome, c.AgyHome = claude, codex, agy
-	c.agyHistoryCache = nil
+	c.ClaudeHome, c.CodexHome, c.AgyHome, c.DshHome = claude, codex, agy, dsh
+	c.agyHistoryCache, c.dshRecords = nil, nil
 	c.updated = time.Time{}
 }
 

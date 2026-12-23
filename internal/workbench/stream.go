@@ -81,14 +81,14 @@ func classifyLive(v map[string]any) (delta, int) {
 			u := obj(p["update"])
 			switch str(u["sessionUpdate"]) {
 			case "agent_message_chunk":
-				return delta{Channel: "text", Text: str(obj(u["content"])["text"])}, liveDelta
+				return delta{Item: str(u["itemId"]), Channel: "text", Text: str(obj(u["content"])["text"])}, liveDelta
 			case "agent_thought_chunk":
-				return delta{Channel: "thinking", Text: str(obj(u["content"])["text"])}, liveDelta
+				return delta{Item: str(u["itemId"]), Channel: "thinking", Text: str(obj(u["content"])["text"])}, liveDelta
 			case "usage_update", "available_commands_update", "config_option_update", "current_mode_update", "session_info_update":
 				return delta{}, liveDrop
 			}
 			return delta{}, liveKeep
-		case "session/request_permission":
+		case "session/request_permission", "dsh/turn", "dsh/state", "dsh/notice", "dsh/questions", "dsh/plan", "dsh/resolved", "dsh/child", "dsh/jobs", "dsh/lost":
 			return delta{}, liveDrop
 		}
 		if codexDropped[method] {

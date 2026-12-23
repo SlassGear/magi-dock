@@ -1,531 +1,576 @@
 package workbench
 
 import (
+	"bufio"
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 )
 
-// readDshFixture reads one of the sanitized real ACP captures from M0.
-// Assertions use its structure, never real credentials or live model output.
-func readDshFixture(t *testing.T, name string) []map[string]any {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", "dsh", "acp", name))
+// testdata/dsh holds one session of dsh 0.3.0-rc.4 with a stand-in model:
+// what went between dsh and Magi Dock (session.engine.jsonl), and what dsh
+// recorded of it (session.record.jsonl, and its subagent's). Ids and paths
+// are made up; what neither side reads is left out.
+const dshTestSession = "session-00000000-0000-4000-8000-000000000002"
+
+// dshReplay plays dsh's side of the recording: each request must be the one
+// that came next, and is answered by what dsh sent until the one after it.
+type dshReplay struct {
+	t     *testing.T
+	out   chan map[string]any
+	mu    sync.Mutex
+	steps []map[string]map[string]any
+	at    int
+}
+
+func newDshReplay(t *testing.T, receive func(map[string]any)) *dshReplay {
+	p := &dshReplay{t: t, out: make(chan map[string]any, 4096)}
+	f, err := os.Open("testdata/dsh/session.engine.jsonl")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var frames []map[string]any
-	for _, raw := range splitNonEmptyLines(string(b)) {
-		var v map[string]any
-		if err := json.Unmarshal([]byte(raw), &v); err != nil {
-			t.Fatalf("%s: bad fixture line: %v", name, err)
+	defer f.Close()
+	scan := bufio.NewScanner(f)
+	scan.Buffer(nil, 1<<22)
+	for scan.Scan() {
+		var step map[string]map[string]any
+		if err := json.Unmarshal(scan.Bytes(), &step); err != nil {
+			t.Fatal(err)
 		}
-		frames = append(frames, v)
+		p.steps = append(p.steps, step)
 	}
-	return frames
-}
-
-func splitNonEmptyLines(s string) []string {
-	var out []string
-	start := 0
-	for i := 0; i <= len(s); i++ {
-		if i == len(s) || s[i] == '\n' {
-			if i > start {
-				out = append(out, s[start:i])
-			}
-			start = i + 1
+	go func() {
+		for v := range p.out {
+			receive(v)
 		}
-	}
-	return out
+	}()
+	p.play()
+	return p
 }
 
-func cloneDshValue(t *testing.T, v any) any {
-	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var out any
-	if err := json.Unmarshal(b, &out); err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-func TestDshFeatureGateAndRegistration(t *testing.T) {
-	t.Setenv("MAGI_DOCK_EXPERIMENTAL_DSH", "")
-	if validAgent("dsh") {
-		t.Fatal("dsh must not be a valid agent when the experiment is off")
-	}
-	if slices.Contains(activeAgents(), "dsh") {
-		t.Fatal("dsh must not be listed when the experiment is off")
-	}
-
-	t.Setenv("MAGI_DOCK_EXPERIMENTAL_DSH", "1")
-	if !validAgent("dsh") {
-		t.Fatal("dsh should be valid with the experiment enabled")
-	}
-	if !slices.Contains(activeAgents(), "dsh") {
-		t.Fatal("dsh should be listed with the experiment enabled")
-	}
-	setup := AgentsSetup{}
-	want := AgentSetup{Path: "/tools/dsh", Home: "/tmp/dsh-home"}
-	setup.set("dsh", want)
-	if got := setup.of("dsh"); got != want {
-		t.Fatalf("dsh setup did not round trip: %#v", got)
-	}
-	if homeVar["dsh"] != "DSH_HOME" {
-		t.Fatalf("dsh home variable = %q", homeVar["dsh"])
-	}
-	if got := builtinDefaults("dsh"); got != (Options{}) {
-		t.Fatalf("dsh must not inherit another agent's permission defaults: %#v", got)
+func (p *dshReplay) play() {
+	for ; p.at < len(p.steps) && p.steps[p.at]["out"] != nil; p.at++ {
+		p.out <- p.steps[p.at]["out"]
 	}
 }
 
-func TestDshAgentCommandAndVersion(t *testing.T) {
-	t.Setenv("MAGI_DOCK_EXPERIMENTAL_DSH", "1")
-	s := Session{Agent: "dsh", run: agentRun{Binary: "dsh-under-test"}}
-	binary, args, err := agentCommand(s)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if binary != "dsh-under-test" || !slices.Equal(args, []string{"--profile", "acp"}) {
-		t.Fatalf("dsh command = %q %#v", binary, args)
-	}
-	// M0 only verified this version; M1 does not silently accept another one.
-	if !versionLooksRight("dsh", "0.3.0-rc.4") {
-		t.Fatal("the verified DSH version should be accepted")
-	}
-	for _, bad := range []string{"", "garbage", "0.3.0", "0.3.0-rc.3", "0.3.1"} {
-		if versionLooksRight("dsh", bad) {
-			t.Fatalf("unverified DSH version %q should not be accepted in M1", bad)
-		}
-	}
+func dshRequestKey(v map[string]any) string {
+	return str(v["call"]) + str(v["open"]) + str(v["cancel"]) + " " + str(v["id"])
 }
 
-func TestDshConfigFromRealFixture(t *testing.T) {
-	frames := readDshFixture(t, "prompt-text.jsonl")
-	var optionSets [][]any
-	var sid string
-	for _, fr := range frames {
-		res := obj(fr["result"])
-		if id := str(res["sessionId"]); id != "" {
-			sid = id
-		}
-		if opts := asList(res["configOptions"]); len(opts) > 0 {
-			optionSets = append(optionSets, opts)
-		}
-	}
-	if sid == "" || len(optionSets) != 3 {
-		t.Fatalf("fixture: sid=%q configOptions responses=%d", sid, len(optionSets))
-	}
-
-	initial := dshConfigOptions(optionSets[0])
-	if initial.Model != `["deepseek-official","deepseek-v4-flash"]` || initial.Effort != "high" {
-		t.Fatalf("initial dsh options = %#v", initial)
-	}
-	updated := dshConfigOptions(optionSets[len(optionSets)-1])
-	if updated.Model != `["deepseek-account","deepseek-flash"]` || updated.Effort != "low" {
-		t.Fatalf("updated dsh options = %#v", updated)
-	}
-
-	models := dshModelsFromConfig(optionSets[0])
-	if len(models) != 3 {
-		t.Fatalf("expected three flattened model choices, got %d: %#v", len(models), models)
-	}
-	first := obj(models[0])
-	if str(first["id"]) != `["deepseek-official","deepseek-v4-flash"]` ||
-		str(first["displayName"]) != "deepseek-v4-flash" ||
-		first["isDefault"] != true ||
-		!slices.Equal(first["supportedEffortLevels"].([]string), []string{"off", "low", "high", "max"}) {
-		t.Fatalf("first model choice = %#v", first)
-	}
-	foundAccount := false
-	for _, raw := range models {
-		m := obj(raw)
-		if str(m["id"]) == `["deepseek-account","deepseek-flash"]` && str(m["displayName"]) == "DeepSeek-V4.1-Flash" {
-			foundAccount = true
-		}
-	}
-	if !foundAccount {
-		t.Fatalf("grouped account model missing: %#v", models)
-	}
-}
-
-type fakeDshProc struct {
-	mu      sync.Mutex
-	inputs  []map[string]any
-	onInput func(map[string]any)
-	stopped bool
-}
-
-func (p *fakeDshProc) Input(v any) error {
+func (p *dshReplay) Input(v any) error {
 	b, _ := json.Marshal(v)
-	var m map[string]any
-	if err := json.Unmarshal(b, &m); err != nil {
-		return err
-	}
+	var in map[string]any
+	_ = json.Unmarshal(b, &in)
 	p.mu.Lock()
-	p.inputs = append(p.inputs, m)
-	fn := p.onInput
-	p.mu.Unlock()
-	if fn != nil {
-		go fn(m)
+	defer p.mu.Unlock()
+	if p.at >= len(p.steps) {
+		p.t.Errorf("a request after the recording's end: %s", b)
+		return nil
 	}
+	want := p.steps[p.at]["in"]
+	if dshRequestKey(in) != dshRequestKey(want) {
+		p.t.Errorf("request %s, recorded %v", b, want)
+		return nil
+	}
+	// The user's answers, as dsh takes them.
+	if in["call"] == "$events/result" && !reflect.DeepEqual(in["args"], want["args"]) {
+		p.t.Errorf("answer %v, recorded %v", in["args"], want["args"])
+	}
+	p.at++
+	p.play()
 	return nil
 }
 
-func (p *fakeDshProc) Stop() error {
-	p.mu.Lock()
-	p.stopped = true
-	p.mu.Unlock()
-	return nil
+func (p *dshReplay) Stop() error { return nil }
+
+func dshEventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); !ok(); time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("timed out waiting for " + what)
+		}
+	}
 }
 
-func (p *fakeDshProc) countInputs() int {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return len(p.inputs)
+// writeDshRecord stores a recorded session as dsh does: a zstd frame for
+// every few lines.
+func writeDshRecord(t *testing.T, home, id, lines string) string {
+	t.Helper()
+	dir := filepath.Join(home, "sessions", "--work-app--", id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var out []byte
+	all := strings.SplitAfter(lines, "\n")
+	for len(all) > 0 {
+		n := min(7, len(all))
+		out = append(out, dshTestFrame(t, strings.Join(all[:n], ""))...)
+		all = all[n:]
+	}
+	path := filepath.Join(dir, "session.v4.jsonl.zstd")
+	if err := os.WriteFile(path, out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
-func (p *fakeDshProc) input(i int) map[string]any {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.inputs[i]
+func dshTestFrame(t *testing.T, s string) []byte {
+	t.Helper()
+	w, err := zstd.NewWriter(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	return w.EncodeAll([]byte(s), nil)
 }
 
-func TestDshM1ConfiguredTextTurn(t *testing.T) {
-	t.Setenv("MAGI_DOCK_EXPERIMENTAL_DSH", "1")
-	frames := readDshFixture(t, "prompt-text.jsonl")
-	initResult := obj(frames[0]["result"])
-	newResult := obj(frames[1]["result"])
-	sid := str(newResult["sessionId"])
-	if sid == "" || len(asList(newResult["configOptions"])) == 0 {
-		t.Fatal("prompt-text fixture has no session result")
-	}
-
-	store, err := OpenStore(t.TempDir())
+func dshTestdata(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata/dsh", name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = store.Close() })
+	return string(b)
+}
 
-	proc := &fakeDshProc{}
-	var onMsg func(map[string]any)
-	var optsMu sync.Mutex
-	opts := cloneDshValue(t, asList(newResult["configOptions"])).([]any)
-	proc.onInput = func(in map[string]any) {
-		method := str(in["method"])
-		id := in["id"]
-		switch method {
-		case "initialize":
-			onMsg(map[string]any{"jsonrpc": "2.0", "id": id, "result": initResult})
-		case "session/new":
-			optsMu.Lock()
-			cur := cloneDshValue(t, opts)
-			optsMu.Unlock()
-			onMsg(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"sessionId": sid, "configOptions": cur}})
-		case "session/set_config_option":
-			p := obj(in["params"])
-			optsMu.Lock()
-			for _, raw := range opts {
-				o := obj(raw)
-				if str(o["id"]) == str(p["configId"]) {
-					o["currentValue"] = p["value"]
-				}
-			}
-			cur := cloneDshValue(t, opts)
-			optsMu.Unlock()
-			onMsg(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"configOptions": cur}})
-		case "session/prompt":
-			// These are the M0 observed frame shapes: committed thought/text chunks,
-			// context usage and a prompt result. No live model is involved.
-			onMsg(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
-				"sessionId": sid, "update": map[string]any{"sessionUpdate": "agent_thought_chunk", "messageId": "msg-1", "content": map[string]any{"type": "text", "text": "considering"}},
-			}})
-			onMsg(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
-				"sessionId": sid, "update": map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg-2", "content": map[string]any{"type": "text", "text": "Hello"}},
-			}})
-			onMsg(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
-				"sessionId": sid, "update": map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "msg-2", "content": map[string]any{"type": "text", "text": " world"}},
-			}})
-			onMsg(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
-				"sessionId": sid, "update": map[string]any{"sessionUpdate": "usage_update", "used": float64(42), "size": float64(1000)},
-			}})
-			// Another session on the same process must not leak text or usage
-			// into this managed session (M1 scoping review, finding 7).
-			onMsg(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
-				"sessionId": "foreign-session", "update": map[string]any{"sessionUpdate": "agent_message_chunk", "messageId": "foreign-msg", "content": map[string]any{"type": "text", "text": " LEAK"}},
-			}})
-			onMsg(map[string]any{"jsonrpc": "2.0", "method": "session/update", "params": map[string]any{
-				"sessionId": "foreign-session", "update": map[string]any{"sessionUpdate": "usage_update", "used": float64(99999), "size": float64(5000)},
-			}})
-			onMsg(map[string]any{"jsonrpc": "2.0", "id": id, "result": map[string]any{"stopReason": "end_turn"}})
+func dshTestCatalog(t *testing.T) (*NativeCatalog, string) {
+	t.Helper()
+	home := t.TempDir()
+	c := &NativeCatalog{}
+	none := filepath.Join(home, "none")
+	c.SetHomes(none, none, none, home)
+	return c, home
+}
+
+type dshRow struct{ Key, Kind, Text string }
+
+// dshRows folds events into the rows a page shows: streamed text joined, a
+// dropped reply gone, a tool with its latest state.
+func dshRows(t *testing.T, events []Event) []dshRow {
+	t.Helper()
+	var keys []string
+	rows, steps := map[string]*dshRow{}, map[string]string{}
+	row := func(key, kind string) *dshRow {
+		if rows[key] == nil {
+			rows[key] = &dshRow{Key: key, Kind: kind}
+			keys = append(keys, key)
 		}
+		return rows[key]
 	}
-	m, err := NewManager(store, func(s Session, msg func(map[string]any), exit func(error)) (Process, error) {
-		onMsg = msg
-		return proc, nil
-	}, time.Minute)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(m.Shutdown)
-
-	wantModel := `["deepseek-account","deepseek-flash"]`
-	session, err := m.CreateSession("dsh", t.TempDir(), "", "hello from the test")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := m.SetOptions(session.ID, Options{Model: wantModel, Effort: "low"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := m.Send(session.ID, "hello"); err != nil {
-		t.Fatal(err)
-	}
-
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		m.mu.Lock()
-		r := m.find(session.ID)
-		done := r != nil && r.ready && !r.turn && r.session.Status == "idle" && r.session.NativeID == sid
-		m.mu.Unlock()
-		if done {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("dsh turn did not finish as idle")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-
-	m.mu.Lock()
-	r := m.find(session.ID)
-	effective := r.effective
-	nativeID := r.session.ID
-	used, window := num(r.context["used"]), num(r.context["window"])
-	m.mu.Unlock()
-	if effective.Model != wantModel || effective.Effort != "low" {
-		t.Fatalf("effective options after turn = %#v", effective)
-	}
-	if nativeID != nativeKey("dsh", sid) {
-		t.Fatalf("native session id = %q", nativeID)
-	}
-	if used != 42 || window != 1000 {
-		t.Fatalf("foreign usage leaked into context: used=%v window=%v", used, window)
-	}
-
-	count := proc.countInputs()
-	if count != 5 {
-		t.Fatalf("expected initialize, session/new, 2 config updates and prompt; got %d inputs", count)
-	}
-	wantMethods := []string{"initialize", "session/new", "session/set_config_option", "session/set_config_option", "session/prompt"}
-	for i, want := range wantMethods {
-		in := proc.input(i)
-		if got := str(in["method"]); got != want {
-			t.Fatalf("input %d method = %q, want %q", i, got, want)
-		}
-		if str(in["jsonrpc"]) != "2.0" {
-			t.Fatalf("input %d is not JSON-RPC 2.0: %#v", i, in)
-		}
-	}
-	modelSet := obj(proc.input(2)["params"])
-	if str(modelSet["configId"]) != "model" || str(modelSet["value"]) != wantModel || str(modelSet["sessionId"]) != sid {
-		t.Fatalf("model config input = %#v", modelSet)
-	}
-	effortSet := obj(proc.input(3)["params"])
-	if str(effortSet["configId"]) != "reasoning_effort" || str(effortSet["value"]) != "low" {
-		t.Fatalf("effort config input = %#v", effortSet)
-	}
-	prompt := obj(proc.input(4)["params"])
-	blocks := asList(prompt["prompt"])
-	if str(prompt["sessionId"]) != sid || len(blocks) != 1 || str(obj(blocks[0])["type"]) != "text" || str(obj(blocks[0])["text"]) != "hello" {
-		t.Fatalf("prompt input = %#v", prompt)
-	}
-
-	events, err := store.Events(nativeID, 0, 1000)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var thought, reply []string
-	sawUser := false
 	for _, e := range events {
-		if e.Kind == "user" {
-			sawUser = true
-		}
-		if e.Kind != "delta" {
-			continue
-		}
 		var d map[string]any
 		if err := json.Unmarshal(e.Data, &d); err != nil {
 			t.Fatal(err)
 		}
-		switch str(d["channel"]) {
-		case "thinking":
-			thought = append(thought, str(d["text"]))
-		case "text":
-			reply = append(reply, str(d["text"]))
+		switch e.Kind {
+		case "delta":
+			row(str(d["item"]), str(d["channel"])).Text += str(d["text"])
+		case "notice":
+			if str(d["id"]) != "" {
+				row(str(d["id"]), "notice").Text = str(d["text"])
+			}
+		case "native":
+			u := obj(obj(d["params"])["update"])
+			key, text := str(u["itemId"]), str(obj(u["content"])["text"])
+			switch kind := str(u["sessionUpdate"]); kind {
+			case "reply_dropped":
+				for _, k := range asList(u["itemIds"]) {
+					delete(rows, str(k))
+				}
+			case "user_message_chunk":
+			case "agent_message_chunk":
+				row(key, "text").Text = text
+			case "agent_thought_chunk":
+				row(key, "thinking").Text = text
+			case "tool_call", "tool_call_update":
+				// A subagent's steps are lines under its call, wherever
+				// they come.
+				if call := str(u["parentToolCallId"]); call != "" {
+					if text := " " + str(u["name"]); str(u["name"]) != "" && !strings.Contains(steps[call], text) {
+						steps[call] += text
+					}
+					continue
+				}
+				r := row(str(u["toolCallId"]), "tool")
+				if str(u["name"]) != "" {
+					r.Text = str(u["name"])
+				}
+				if s := str(u["status"]); s != "" {
+					r.Text = strings.SplitN(r.Text, " ", 2)[0] + " " + s
+				}
+			case "plan_proposal":
+				row(key, kind).Text = str(u["text"])
+			case "plan":
+				b, _ := json.Marshal(u["entries"])
+				row(key, kind).Text = string(b)
+			}
 		}
 	}
-	if !sawUser || joinStrings(thought) != "considering" || joinStrings(reply) != "Hello world" {
-		t.Fatalf("events user=%v thought=%q reply=%q", sawUser, joinStrings(thought), joinStrings(reply))
-	}
-}
-
-func TestDshRejectsUnsupportedOptionsAndCleansOldDefaults(t *testing.T) {
-	t.Setenv("MAGI_DOCK_EXPERIMENTAL_DSH", "1")
-	m, _ := fixture(t)
-	session, err := m.Create("dsh", t.TempDir(), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, bad := range []Options{
-		{Model: "ok", Mode: "plan"},
-		{Model: "ok", Permissions: "auto"},
-		{Model: "ok", Speed: "fast"},
-	} {
-		if err := m.SetOptions(session.ID, bad); err == nil {
-			t.Fatalf("SetOptions accepted unsupported DSH option %#v", bad)
+	out := []dshRow{}
+	for _, k := range keys {
+		if r := rows[k]; r != nil {
+			r.Text += steps[k]
+			out = append(out, *r)
+			delete(rows, k)
 		}
 	}
-	if err := m.SetOptions(session.ID, Options{Model: "ok", Effort: "low"}); err != nil {
-		t.Fatalf("supported DSH options rejected: %v", err)
-	}
-	if _, err := m.newSession("dsh", t.TempDir(), "", "", Options{Permissions: "auto"}, false); err == nil {
-		t.Fatal("new DSH session accepted unsupported permissions")
-	}
-	if err := m.store.setting("defaults:dsh", Options{Model: "ok", Effort: "low", Mode: "plan", Permissions: "auto", Speed: "fast"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := m.newSessionDefaults("dsh"); got != (Options{Model: "ok", Effort: "low"}) {
-		t.Fatalf("stale saved DSH defaults not cleaned: %#v", got)
-	}
+	return out
 }
 
-func TestDshProbePatchRedirectsPersistentState(t *testing.T) {
-	dir := t.TempDir()
-	patch := string(dshProbePatchYAML(dir))
-	for _, want := range []string{"id: session-persistence-jsonl", "id: storage-json", filepath.ToSlash(filepath.Join(dir, "sessions")), filepath.ToSlash(filepath.Join(dir, "storages"))} {
-		if !strings.Contains(patch, want) {
-			t.Fatalf("probe patch missing %q:\n%s", want, patch)
-		}
-	}
-	if strings.Contains(patch, "DSH_HOME") || strings.Contains(patch, "${") {
-		t.Fatalf("probe patch is not rooted in the ephemeral dir:\n%s", patch)
-	}
-}
-
-func TestDshHistoryComesFromOwnEventCache(t *testing.T) {
+// The whole recorded session through the manager: replies, a reply dsh gave
+// up and tried again, an approval, questions, a plan, steering, a subagent, a
+// command in the background, stopping. What it showed is what history shows.
+func TestDshSessionLiveIsItsHistory(t *testing.T) {
 	store, err := OpenStore(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = store.Close() })
-	m := &Manager{store: store}
-	id := "dsh:history-test"
-	for _, rec := range []struct {
-		kind string
-		data map[string]any
-	}{
-		{"user", map[string]any{"text": "hello"}},
-		{"delta", map[string]any{"channel": "text", "text": "world"}},
-		{"status", map[string]any{"status": "idle"}},
-	} {
-		if _, err := store.Append(id, rec.kind, rec.data); err != nil {
+	defer store.Close()
+	var replay *dshReplay
+	m, err := NewManager(store, func(s Session, receive func(map[string]any), _ func(error)) (Process, error) {
+		replay = newDshReplay(t, receive)
+		return replay, nil
+	}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cat, home := dshTestCatalog(t)
+	m.catalog = cat
+	s, err := m.CreateSession("dsh", t.TempDir(), "", "Say hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	id := "dsh:" + dshTestSession
+	state := func(fn func(r *runtime) bool) bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		r := m.find(id)
+		if r == nil {
+			r = m.find(s.ID)
+		}
+		return r != nil && fn(r)
+	}
+	settled := func() {
+		t.Helper()
+		dshEventually(t, "the turn's end", func() bool {
+			return state(func(r *runtime) bool {
+				return !r.turn && r.session.Status == "idle" && r.session.ID == id
+			}) && replayAtRest(replay)
+		})
+	}
+	dshEventually(t, "the session", func() bool { return state(func(r *runtime) bool { return r.ready }) })
+	dshEventually(t, "the engine to be ready", func() bool { return state(func(r *runtime) bool { return r.session.ID == id }) })
+	send := func(text string) {
+		t.Helper()
+		if err := m.Send(id, text); err != nil {
+			t.Fatal(text, err)
+		}
+	}
+	waiting := func(attention string) (key string) {
+		t.Helper()
+		dshEventually(t, attention, func() bool {
+			return state(func(r *runtime) bool {
+				for key = range r.pending {
+				}
+				return key != "" && r.session.Attention == attention
+			})
+		})
+		return key
+	}
+	send("Say hello")
+	settled()
+	send("DO:flaky END")
+	settled()
+
+	send("touch a file outside")
+	key := waiting("approval")
+	m.mu.Lock()
+	d := describeRequest("dsh", obj(m.find(id).pending[key]))
+	m.mu.Unlock()
+	if d.tool != "Bash" || !strings.Contains(d.command, "touch /tmp/outside") {
+		t.Errorf("the approval is described as %+v", d)
+	}
+	if err := m.ReplyDecision(id, key, "deny", "", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	settled()
+	send("write")
+	settled()
+	send("edit")
+	settled()
+	for _, text := range []string{"a list", "a list dsh refuses", "a command that fails"} {
+		send(text)
+		settled()
+	}
+
+	send("ask")
+	key = waiting("question")
+	if err := m.ReplyDecision(id, key, "allow", "", nil, ""); err == nil {
+		t.Error("questions were answered without answers")
+	}
+	if err := m.ReplyDecision(id, key, "allow", "", map[string]any{"color": map[string]any{"answers": []any{"Blue"}}}, ""); err != nil {
+		t.Fatal(err)
+	}
+	settled()
+
+	if err := m.SetOptions(id, Options{Mode: "plan"}); err != nil {
+		t.Fatal(err)
+	}
+	dshEventually(t, "plan mode", func() bool { return state(func(r *runtime) bool { return r.effective.Mode == "plan" }) })
+	dshEventually(t, "the settings", func() bool { return state(func(r *runtime) bool { return r.applied.Mode == "plan" }) })
+	send("plan")
+	key = waiting("plan")
+	if err := m.ReplyDecision(id, key, "allow", "", nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	settled()
+	if o := m.options(id); o.Mode != "default" {
+		t.Errorf("after an approved plan the next message would plan again: %+v", o)
+	}
+
+	send("DO:brief END")
+	dshEventually(t, "the turn", func() bool { return state(func(r *runtime) bool { return r.dshTurn }) })
+	if res, err := m.SteerWith(id, "And this too", nil); err != nil || !res.Steered {
+		t.Fatal("not steered:", res, err)
+	}
+	settled()
+
+	send("subagent")
+	settled()
+	send("background")
+	dshEventually(t, "the command in the background", func() bool {
+		return state(func(r *runtime) bool {
+			for _, task := range tasksOf(r) {
+				if task.Kind == "shell" && task.Status == "completed" && task.Source == "dsh" && task.Output {
+					return true
+				}
+			}
+			return false
+		})
+	})
+	settled()
+	send("DO:slow END")
+	dshEventually(t, "the turn", func() bool { return state(func(r *runtime) bool { return r.dshTurn }) })
+	if err := m.Interrupt(id); err != nil {
+		t.Fatal(err)
+	}
+	settled()
+
+	record := writeDshRecord(t, home, dshTestSession, dshTestdata(t, "session.record.jsonl"))
+	child := dshTestdata(t, "subagent.record.jsonl")
+	var header struct{ ID string }
+	_ = json.Unmarshal([]byte(strings.SplitN(child, "\n", 2)[0]), &header)
+	writeDshRecord(t, home, header.ID, child)
+	session, ok := cat.Find(id)
+	if !ok {
+		t.Fatal("the recorded session is not listed")
+	}
+	if sub, ok := cat.Find("dsh:" + header.ID); !ok || sub.ParentID != id || !sub.ReadOnly || sub.Title != "Look around" {
+		t.Errorf("the subagent is listed as %+v", sub)
+	}
+	page, err := cat.dshHistory(session, "", 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := store.Events(id, 0, 5000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, past := dshRows(t, events), dshRows(t, page.Events)
+	if !reflect.DeepEqual(live, past) {
+		for i := range max(len(live), len(past)) {
+			var a, b dshRow
+			if i < len(live) {
+				a = live[i]
+			}
+			if i < len(past) {
+				b = past[i]
+			}
+			if a != b {
+				t.Errorf("row %d\nlive    %+v\nhistory %+v", i, a, b)
+			}
+		}
+	}
+	all := ""
+	for _, r := range past {
+		all += r.Kind + " " + r.Text + "\n"
+	}
+	for _, want := range []string{"tool Shell completed", "tool Shell failed", "tool AskUserQuestion completed", "plan_proposal # Plan", `plan [{"content":"First"`, "tool Task completed Shell", "tool todo_write failed", "notice Interrupted by user"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no row %q in\n%s", want, all)
+		}
+	}
+
+	// A record cut off while dsh writes it: the rest comes with the next read.
+	b, _ := os.ReadFile(record)
+	cut := &NativeCatalog{}
+	other := t.TempDir()
+	cut.SetHomes(other, other, other, other)
+	writeDshRecord(t, other, header.ID, child)
+	path := writeDshRecord(t, other, dshTestSession, "")
+	if err := os.WriteFile(path, b[:len(b)-5], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	part, err := cut.dshHistory(Session{Agent: "dsh", ID: id, NativeID: dshTestSession}, "", 200)
+	if err != nil || len(part.Events) >= len(page.Events) {
+		t.Fatalf("a cut record: %d of %d rows, %v", len(part.Events), len(page.Events), err)
+	}
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if whole, err := cut.dshHistory(Session{Agent: "dsh", ID: id, NativeID: dshTestSession}, "", 200); err != nil || !reflect.DeepEqual(whole.Events, page.Events) {
+		t.Fatalf("read on: %d of %d rows, %v", len(whole.Events), len(page.Events), err)
+	}
+}
+
+func replayAtRest(p *dshReplay) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.out) == 0
+}
+
+type dshInputs struct{ sent []map[string]any }
+
+func (p *dshInputs) Input(v any) error { p.sent = append(p.sent, v.(map[string]any)); return nil }
+func (p *dshInputs) Stop() error       { return nil }
+
+// A session that exists is loaded, not created (dsh would make another one),
+// and one dsh cannot open says why.
+func TestDshResume(t *testing.T) {
+	open := func() (*dshConn, *dshInputs, *[]map[string]any) {
+		told := &[]map[string]any{}
+		p := &dshInputs{}
+		c := newDshConn(func(v map[string]any) { *told = append(*told, v) })
+		c.proc = p
+		c.receive(map[string]any{"ready": true})
+		if err := c.Input(dshRequest("session", "session/resume", map[string]any{"cwd": "/work/app", "sessionId": "s1"})); err != nil {
 			t.Fatal(err)
 		}
+		return c, p, told
 	}
-	s := Session{ID: id, Agent: "dsh"}
-	page, err := m.dshHistory(s, "", 2)
-	if err != nil {
-		t.Fatal(err)
+	c, p, told := open()
+	asked := p.sent[len(p.sent)-1]
+	if asked["call"] != "commands/list" || obj(asked["args"])["agentId"] != "s1" {
+		t.Fatalf("asked %v", asked)
 	}
-	if len(page.Events) != 2 || page.Events[0].Kind != "delta" || page.Events[1].Kind != "status" || !page.HasMore || page.Before == "" {
-		t.Fatalf("newest dsh history page = %#v", page)
-	}
-	older, err := m.dshHistory(s, page.Before, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(older.Events) != 1 || older.Events[0].Kind != "user" || older.HasMore {
-		t.Fatalf("older dsh history page = %#v", older)
-	}
-}
-
-func TestDshPermissionRequestDoesNotHangM1(t *testing.T) {
-	proc := &fakeDshProc{}
-	r := &runtime{
-		session: Session{ID: "dsh:permission-boundary", Agent: "dsh", NativeID: "native-id"},
-		pending: map[string]any{},
-		turn:    true,
-		proc:    proc,
-	}
-	m := &Manager{}
-	m.dshReceive(r, map[string]any{
-		"jsonrpc": "2.0",
-		"id":      float64(0),
-		"method":  "session/request_permission",
-		"params":  map[string]any{"sessionId": "native-id", "toolCall": map[string]any{"toolCallId": "tc1"}},
-	})
-	if proc.countInputs() != 1 {
-		t.Fatalf("permission request replies = %d, want one protocol error", proc.countInputs())
-	}
-	reply := proc.input(0)
-	if reply["id"] != float64(0) || num(obj(reply["error"])["code"]) != -32601 {
-		t.Fatalf("permission request reply = %#v", reply)
-	}
-	if !r.turn {
-		t.Fatal("rejecting an approval request must not silently complete the turn")
-	}
-}
-
-func TestDshModelCatalogSurvivesIncompleteRefresh(t *testing.T) {
-	t.Setenv("MAGI_DOCK_EXPERIMENTAL_DSH", "1")
-	m, _ := fixture(t)
-	cwd := t.TempDir()
-	official := map[string]any{"id": `["deepseek-official","deepseek-v4-flash"]`, "displayName": "deepseek-v4-flash", "isDefault": true}
-	account := map[string]any{"id": `["deepseek-account","deepseek-flash"]`, "displayName": "DeepSeek-V4.1-Flash", "isDefault": false}
-	calls := 0
-	m.probeMeta = func(agent, cwd string, usageOnly bool) metadata {
-		calls++
-		now := time.Now()
-		v := metadata{Defaults: Options{Model: str(official["id"]), Effort: "high"}, Updated: now.UTC().Format(time.RFC3339), at: now}
-		if calls == 1 {
-			v.Models = []any{official, account}
-		} else {
-			// While another DSH process is alive, session/new can temporarily
-			// report only the official route. That must not erase the account
-			// model's label or make the saved selection an unknown raw id.
-			v.Models = []any{official}
+	c.receive(map[string]any{"id": asked["id"], "value": []any{}})
+	var follows map[string]any
+	for _, v := range p.sent {
+		if v["call"] == "session/create" {
+			t.Error("the session was created again")
 		}
-		return v
+		if v["open"] == "session/follow" {
+			follows = obj(obj(obj(v["args"])["request"])["address"])
+		}
 	}
-	key := m.metadataKey("dsh", cwd, false)
-	if first := m.refreshCapabilities(key, "dsh", cwd); len(first.Models) != 2 {
-		t.Fatalf("initial DSH models = %#v", first.Models)
+	if follows["sessionId"] != "s1" {
+		t.Errorf("follows %v", follows)
 	}
-	second := m.refreshCapabilities(key, "dsh", cwd)
-	if len(second.Models) != 2 || str(obj(second.Models[1])["displayName"]) != "DeepSeek-V4.1-Flash" {
-		t.Fatalf("incomplete refresh erased known DSH model: %#v", second.Models)
+	c.receive(map[string]any{"id": "session", "item": map[string]any{"type": "snapshot", "projections": map[string]any{"values": map[string]any{}}}})
+	if len(*told) == 0 || str(obj((*told)[0]["result"])["sessionId"]) != "s1" {
+		t.Errorf("told %v", *told)
 	}
-	m2, err := NewManager(m.store, m.launch, time.Minute)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if kept := m2.readMetadata("dsh", cwd, false, false); len(kept.Models) != 2 {
-		t.Fatalf("kept DSH catalog lost after restart: %#v", kept.Models)
+
+	c, p, told = open()
+	c.receive(map[string]any{"id": p.sent[len(p.sent)-1]["id"], "error": map[string]any{"code": "session/not-found", "message": "no such session"}})
+	if len(*told) != 1 || !strings.Contains(rpcErrorText((*told)[0]["error"]), "no such session") {
+		t.Errorf("told %v", *told)
 	}
 }
 
-func joinStrings(parts []string) string {
-	out := ""
-	for _, p := range parts {
-		out += p
+func TestDshVersions(t *testing.T) {
+	for version, want := range map[string][2]bool{
+		"0.3.0-rc.4": {true, true}, "0.3.0-rc.12\n": {true, true}, "v0.3.2": {true, true},
+		"0.3.0-rc.3": {true, false}, "0.2.1-rc.2": {true, false}, "0.4.0": {true, false}, "1.3.0": {true, false},
+		"dsh": {false, false}, "": {false, false},
+	} {
+		if known, ok := dshVersion(version); known != want[0] || ok != want[1] {
+			t.Errorf("%q: known %v, supported %v", version, known, ok)
+		}
 	}
-	return out
+}
+
+func TestDshOverlayQuotesPaths(t *testing.T) {
+	s := string(dshOverlay("/data/it's here/bridge.mjs", "/data/it's here/storages"))
+	for _, want := range []string{"name: 'file:///data/it%27s%20here/bridge.mjs'", "root: '/data/it''s here/storages'", "webserver, disabled: true"} {
+		if !strings.Contains(s, want) && !strings.Contains(s, strings.ReplaceAll(want, "%27", "''")) {
+			t.Errorf("no %q in\n%s", want, s)
+		}
+	}
+}
+
+// Records of other formats say why they cannot be shown; a side chat's is
+// not in the list.
+func TestDshRecordsNotShown(t *testing.T) {
+	c, home := dshTestCatalog(t)
+	turn := `{"type":"turn/start","seq":1,"time":1700000000000,"data":{"turn":1}}
+{"type":"user/message","seq":2,"time":1700000000000,"data":{"content":[{"type":"text","text":"Hello"}],"source":{"kind":"user"},"role":"user"}}
+`
+	header := func(id, version, more string) string {
+		return `{"type":"session","version":` + version + `,"id":"` + id + `","createdAt":1700000000000,"cwd":"/work/app"` + more + "}\n"
+	}
+	writeDshRecord(t, home, "session-old", header("session-old", "3", "")+turn)
+	writeDshRecord(t, home, "session-new", header("session-new", "9", "")+turn)
+	writeDshRecord(t, home, "session-side", header("session-side", "4", `,"origin":"side","parentSession":"session-old"`)+turn)
+	list, err := c.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, s := range list {
+		_, err := c.dshHistory(s, "", 50)
+		if err == nil {
+			t.Fatal(s.NativeID, "was read")
+		}
+		got[s.NativeID] = err.Error()
+	}
+	if len(got) != 2 || !strings.Contains(got["session-old"], "older dsh") || strings.Contains(got["session-new"], "older dsh") {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestDeleteDshRecord(t *testing.T) {
+	c, home := dshTestCatalog(t)
+	path := writeDshRecord(t, home, dshTestSession, dshTestdata(t, "session.record.jsonl"))
+	kept := writeDshRecord(t, home, "session-kept", dshTestdata(t, "subagent.record.jsonl"))
+	for _, id := range []string{"..", "", "session-kept/../session-kept", "*"} {
+		if err := c.deleteDshRecord(Session{Agent: "dsh", ID: "dsh:" + id, NativeID: id}); err == nil {
+			t.Errorf("deleted %q", id)
+		}
+	}
+	if err := c.deleteDshRecord(Session{Agent: "dsh", ID: "dsh:" + dshTestSession, NativeID: dshTestSession}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
+		t.Error("the session's folder is still there")
+	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Error("another session was deleted:", err)
+	}
+}
+
+func TestDshGoals(t *testing.T) {
+	for args, want := range map[string]bool{"": true, "pause": true, "Resume": true, "clear": true, "edit ship it": true, "clear the queue": false, "make it green": false} {
+		if got := dshGoalControl(args); got != want {
+			t.Errorf("/goal %s: control %v", args, got)
+		}
+	}
+	if g := dshGoal(map[string]any{"goal": nil}); g != nil {
+		t.Errorf("no goal reads as %+v", g)
+	}
+	g := dshGoal(map[string]any{"goal": map[string]any{"objective": "ship", "phase": "paused"}, "roundsStarted": 3.0})
+	if g == nil || g.Objective != "ship" || g.Status != "paused" || g.Checks != 3 {
+		t.Errorf("%+v", g)
+	}
 }

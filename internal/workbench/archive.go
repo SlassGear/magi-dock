@@ -14,8 +14,8 @@ import (
 func (m *Manager) Archive(id string) error   { return m.threadOp(id, "thread/archive") }
 func (m *Manager) Unarchive(id string) error { return m.threadOp(id, "thread/unarchive") }
 
-// Delete removes a Codex thread or Antigravity conversation for good, then
-// everything the workbench kept about it.
+// Delete removes a Codex thread, an Antigravity conversation or a dsh session
+// for good, then everything the workbench kept about it.
 func (m *Manager) Delete(id string) error {
 	if err := m.Attach(id); err != nil {
 		return err
@@ -54,6 +54,12 @@ func (m *Manager) Delete(id string) error {
 		m.catalog.mu.Lock()
 		m.catalog.updated = time.Time{}
 		m.catalog.mu.Unlock()
+		return m.forgetDeleted(id)
+	}
+	if s.Agent == "dsh" && s.NativeID != "" {
+		if err := m.deleteDsh(s); err != nil {
+			return err
+		}
 		return m.forgetDeleted(id)
 	}
 	if err := m.threadOp(id, "thread/delete"); err != nil {
@@ -113,6 +119,9 @@ func (m *Manager) threadOp(id, method string) error {
 	if s.Agent != "codex" || s.NativeID == "" {
 		if s.Agent == "agy" {
 			return errors.New("Antigravity has no native archive; hide or delete the session instead")
+		}
+		if s.Agent == "dsh" {
+			return errors.New("DeepSeek Harness has no native archive; hide or delete the session instead")
 		}
 		return errors.New("Claude Code has no native archive or delete; hide the session instead")
 	}
@@ -182,6 +191,7 @@ type FolderResult struct {
 	Automated int          `json:"automated"`
 	Claude    int          `json:"claude"`
 	Agy       int          `json:"agy,omitempty"`
+	Dsh       int          `json:"dsh,omitempty"`
 	Skipped   []FolderSkip `json:"skipped"`
 	Failed    []FolderSkip `json:"failed"`
 }
@@ -222,7 +232,7 @@ func (m *Manager) FolderSessions(folder, op string, dryRun bool) (FolderResult, 
 		hidden[id] = true
 	}
 	var codex []Session
-	var agy []Session
+	var agy, dsh []Session
 	var claude []string
 	for _, s := range list {
 		ns := s.Workspace
@@ -232,14 +242,14 @@ func (m *Manager) FolderSessions(folder, op string, dryRun bool) (FolderResult, 
 		if !under(ns, folder) || (s.Origin != "" && s.Origin != "project" && s.Origin != "automation") || (assistants != "" && under(s.Cwd, assistants)) {
 			continue
 		}
-		if s.Agent == "claude" || (s.Agent == "agy" && op == "archive") {
+		if s.Agent == "claude" || ((s.Agent == "agy" || s.Agent == "dsh") && op == "archive") {
 			// A subagent goes with its parent.
 			if s.ParentID == "" && !hidden[s.ID] {
 				claude = append(claude, s.ID)
 			}
 			continue
 		}
-		if s.Agent == "agy" {
+		if s.Agent == "agy" || s.Agent == "dsh" {
 			if s.NativeID == "" || s.ParentID != "" {
 				continue
 			}
@@ -252,6 +262,8 @@ func (m *Manager) FolderSessions(folder, op string, dryRun bool) (FolderResult, 
 				res.Skipped = append(res.Skipped, FolderSkip{s.ID, s.Title, "at work"})
 			case m.isExternal(s):
 				res.Skipped = append(res.Skipped, FolderSkip{s.ID, s.Title, "open in another client"})
+			case s.Agent == "dsh":
+				dsh = append(dsh, s)
 			default:
 				agy = append(agy, s)
 			}
@@ -276,7 +288,7 @@ func (m *Manager) FolderSessions(folder, op string, dryRun bool) (FolderResult, 
 			}
 		}
 	}
-	res.Codex, res.Claude, res.Agy = len(codex), len(claude), len(agy)
+	res.Codex, res.Claude, res.Agy, res.Dsh = len(codex), len(claude), len(agy), len(dsh)
 	if dryRun {
 		return res, nil
 	}
@@ -361,6 +373,16 @@ func (m *Manager) FolderSessions(folder, op string, dryRun bool) (FolderResult, 
 					}
 				}
 			}
+		}
+	}
+	for _, s := range dsh {
+		err := m.deleteDsh(s)
+		if err == nil {
+			err = m.forgetDeleted(s.ID)
+		}
+		if err != nil {
+			res.Failed = append(res.Failed, FolderSkip{s.ID, s.Title, err.Error()})
+			res.Dsh--
 		}
 	}
 	if len(claude) > 0 {

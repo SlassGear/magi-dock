@@ -75,7 +75,7 @@ func recordedPath(t *testing.T, file string) string {
 // recorded, and says so.
 func TestServiceEnvKeepsThePreviousPathWhenAgentsAreMissing(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "service-env.json")
-	full := agentDir(t, "claude", "codex", "agy")
+	full := agentDir(t, "claude", "codex", "agy", "dsh")
 	bare := agentDir(t)
 
 	t.Setenv("PATH", full)
@@ -92,12 +92,12 @@ func TestServiceEnvKeepsThePreviousPathWhenAgentsAreMissing(t *testing.T) {
 	if got := recordedPath(t, file); got != full {
 		t.Fatalf("recorded %q, want the previous %q", got, full)
 	}
-	if !strings.Contains(out.String(), "claude, codex and agy not found") || !strings.Contains(out.String(), "keeping the PATH") {
+	if !strings.Contains(out.String(), "claude, codex, agy and dsh not found") || !strings.Contains(out.String(), "keeping the PATH") {
 		t.Fatalf("warning: %q", out.String())
 	}
 
 	// A PATH that finds them replaces the recorded one.
-	other := agentDir(t, "claude", "codex", "agy")
+	other := agentDir(t, "claude", "codex", "agy", "dsh")
 	t.Setenv("PATH", other)
 	out.Reset()
 	if err := writeEnv(file, nil, &out); err != nil || out.Len() != 0 || recordedPath(t, file) != other {
@@ -108,11 +108,11 @@ func TestServiceEnvKeepsThePreviousPathWhenAgentsAreMissing(t *testing.T) {
 // With no better PATH recorded, the new one is kept and the missing agent named.
 func TestServiceEnvWarnsWhenNoPathFindsTheAgents(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "service-env.json")
-	t.Setenv("PATH", agentDir(t, "claude", "agy"))
+	t.Setenv("PATH", agentDir(t, "claude", "agy", "dsh"))
 	if err := writeEnv(file, nil, io.Discard); err != nil {
 		t.Fatal(err)
 	}
-	only := agentDir(t, "codex", "agy")
+	only := agentDir(t, "codex", "agy", "dsh")
 	t.Setenv("PATH", only)
 	var out strings.Builder
 	if err := writeEnv(file, nil, &out); err != nil {

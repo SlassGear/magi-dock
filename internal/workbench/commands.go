@@ -64,7 +64,7 @@ func (c workbenchCommand) matches(agent string) bool {
 }
 
 var workbenchCommands = []workbenchCommand{
-	{agents: "codex,agy", Command: Command{Name: "side", Aliases: []string{"btw"}, ArgumentHint: "[question]", Description: "Open a side chat without interrupting this task"}},
+	{agents: "codex,agy,dsh", Command: Command{Name: "side", Aliases: []string{"btw"}, ArgumentHint: "[question]", Description: "Open a side chat without interrupting this task"}},
 	{agents: "claude", Command: Command{Name: "btw", ArgumentHint: "[question]", Description: "Ask a side question without interrupting this task"}},
 	{fresh: "option", Command: Command{Name: "plan", ArgumentHint: "[task]", Description: "Switch to plan mode, and send the task if given"}},
 	{fresh: "option", Command: Command{Name: "default", ArgumentHint: "[task]", Description: "Leave plan mode, and send the task if given"}},
@@ -72,18 +72,18 @@ var workbenchCommands = []workbenchCommand{
 	{fresh: "option", Command: Command{Name: "effort", ArgumentHint: "<level>", Description: "Set the reasoning effort"}},
 	{fresh: "option", Command: Command{Name: "permissions", ArgumentHint: "<profile>", Description: "Set what the agent may do"}},
 	{agents: "claude,codex", fresh: "option", Command: Command{Name: "fast", ArgumentHint: "[on|off]", Description: "Toggle fast mode"}},
-	{agents: "codex", Command: Command{Name: "compact", Description: "Summarize the conversation to free context"}},
+	{agents: "codex,dsh", Command: Command{Name: "compact", Description: "Summarize the conversation to free context"}},
 	{agents: "codex,agy", fresh: "start", Command: Command{Name: "review", ArgumentHint: "[instructions]", Description: "Review the current changes for issues"}},
-	{agents: "codex", fresh: "start", Command: Command{Name: "goal", ArgumentHint: "[<objective>|clear|edit|pause|resume]", Description: "Set, show, pause or clear the goal of a long task"}},
-	{agents: "codex,agy", Command: Command{Name: "rename", ArgumentHint: "<name>", Description: "Rename the current session"}},
+	{agents: "codex,dsh", fresh: "start", Command: Command{Name: "goal", ArgumentHint: "[<objective>|clear|edit|pause|resume]", Description: "Set, show, pause or clear the goal of a long task"}},
+	{agents: "codex,agy,dsh", Command: Command{Name: "rename", ArgumentHint: "<name>", Description: "Rename the current session"}},
 	{Command: Command{Name: "fork", Description: "Fork the current chat into a new session"}},
 	{agents: "codex", Command: Command{Name: "mcp", Description: "List MCP servers and their tools"}},
 	{agents: "codex", Command: Command{Name: "diff", Description: "Show git diff, including untracked files"}},
-	{agents: "codex,agy", Command: Command{Name: "new", Description: "Start a new chat in this project", Action: "new"}},
-	{agents: "codex,agy", Command: Command{Name: "status", Description: "Show session configuration and token usage", Action: "status"}},
+	{agents: "codex,agy,dsh", Command: Command{Name: "new", Description: "Start a new chat in this project", Action: "new"}},
+	{agents: "codex,agy,dsh", Command: Command{Name: "status", Description: "Show session configuration and token usage", Action: "status"}},
 	{Command: Command{Name: "usage", Description: "Show account usage and limits", Action: "status"}},
-	{agents: "codex", fresh: "page", Command: Command{Name: "skills", Description: "Use skills for specific tasks", Action: "skills"}},
-	{agents: "codex,agy", Command: Command{Name: "quit", Aliases: []string{"exit"}, Description: "Put the engine to sleep"}},
+	{agents: "codex,dsh", fresh: "page", Command: Command{Name: "skills", Description: "Use skills for specific tasks", Action: "skills"}},
+	{agents: "codex,agy,dsh", Command: Command{Name: "quit", Aliases: []string{"exit"}, Description: "Put the engine to sleep"}},
 	// Snippets (docs/architecture.md#snippets): the page inserts or edits them; never sent.
 	{fresh: "page", Command: Command{Name: "s", ArgumentHint: "<filter>", Description: "Insert a snippet", Action: "snippet"}},
 	{fresh: "page", Command: Command{Name: "snippets", Description: "Edit your snippets", Action: "snippets"}},
@@ -155,7 +155,7 @@ func mergeCatalog(agent string, commands []Command, meta metadata) Catalog {
 		s := obj(raw)
 		cat.Skills = append(cat.Skills, Skill{Name: str(s["name"]), Description: str(s["description"]), Path: str(s["path"])})
 	}
-	if agent == "agy" {
+	if agent == "agy" || agent == "dsh" {
 		for _, raw := range meta.Commands {
 			c := obj(raw)
 			name := strings.TrimPrefix(str(c["name"]), "/")
@@ -360,11 +360,22 @@ func (m *Manager) RunCommand(id, name, args string) (CommandResult, error) {
 		res.Sent = true
 		return res, m.Send(id, strings.TrimSpace("/code-review "+args))
 	}
+	if agent == "dsh" {
+		line := strings.TrimSpace("/" + cmd.Name + " " + args)
+		if cmd.Name == "goal" && dshGoalControl(args) {
+			// Also while dsh pursues it; dsh says what came of it.
+			return res, m.dshCommand(id, line)
+		}
+		if cmd.Name == "goal" || cmd.Name == "compact" {
+			res.Sent = true
+			return res, m.Send(id, line)
+		}
+	}
 	if agent != "codex" {
 		return res, fmt.Errorf("/%s is handled by the page", cmd.Name)
 	}
 	// The rest drive the Codex app-server.
-	thread, err := m.readyCodex(id)
+	thread, err := m.readyEngine(id)
 	if err != nil {
 		return res, err
 	}
@@ -393,8 +404,9 @@ func (m *Manager) RunCommand(id, name, args string) (CommandResult, error) {
 	return res, fmt.Errorf("/%s is handled by the page", cmd.Name)
 }
 
-// readyCodex starts the session's engine if needed and waits for its thread.
-func (m *Manager) readyCodex(id string) (string, error) {
+// readyEngine starts the session's engine if needed and waits for its native
+// session.
+func (m *Manager) readyEngine(id string) (string, error) {
 	if err := m.Start(id); err != nil {
 		return "", err
 	}
@@ -624,7 +636,7 @@ func (m *Manager) notice(id, text string) {
 var skillMention = regexp.MustCompile(`(?:^|\s)\$([\w][\w:.-]*)`)
 
 // prepareText applies "$" skills and "/" rules before a message is sent.
-// Claude runs a leading "$skill" as "/skill"; Codex attaches every "$skill"
+// All but Codex run a leading "$skill" as "/skill"; Codex attaches every "$skill"
 // mention as a skill input, refuses unknown "/" commands (its slash
 // commands belong to its TUI) and sends "//text" as "/text".
 func prepareText(agent, text string, skills []Skill) (string, []Skill, error) {
@@ -633,7 +645,7 @@ func prepareText(agent, text string, skills []Skill) (string, []Skill, error) {
 		known[s.Name] = s
 	}
 	trimmed := strings.TrimLeft(text, " \t\n")
-	if agent == "claude" || agent == "agy" {
+	if agent == "claude" || agent == "agy" || agent == "dsh" {
 		if strings.HasPrefix(trimmed, "$") {
 			name, _, _ := strings.Cut(trimmed[1:], " ")
 			if _, ok := known[strings.TrimSpace(name)]; ok {

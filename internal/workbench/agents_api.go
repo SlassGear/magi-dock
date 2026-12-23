@@ -65,7 +65,7 @@ type conflictError struct{ msg string }
 
 func (e conflictError) Error() string { return e.msg }
 
-var agentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "agy": "Antigravity", "dsh": "DSH"}
+var agentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "agy": "Antigravity", "dsh": "DeepSeek Harness"}
 
 // versionLooksRight is whether --version output is the agent's CLI.
 func versionLooksRight(agent, version string) bool {
@@ -78,8 +78,8 @@ func versionLooksRight(agent, version string) bool {
 		parts := strings.Split(strings.TrimPrefix(strings.TrimSpace(version), "v"), ".")
 		return len(parts) >= 2 && len(parts[0]) > 0 && parts[0][0] >= '0' && parts[0][0] <= '9'
 	case "dsh":
-		// Only the runtime version verified by the M0 ACP captures is supported.
-		return strings.TrimSpace(version) == "0.3.0-rc.4"
+		known, _ := dshVersion(version)
+		return known
 	default:
 		return strings.Contains(version, "(Claude Code)")
 	}
@@ -118,6 +118,9 @@ func checkProgram(agent, path string) (version string, err error) {
 			version = "no output"
 		}
 		return version, fmt.Errorf("does not look like %s (--version: %s)", agentNames[agent], clip(version, 80))
+	}
+	if _, supported := dshVersion(version); agent == "dsh" && !supported {
+		return version, fmt.Errorf("dsh %s is not supported: Magi Dock needs dsh %s", version, dshVersions)
 	}
 	return version, nil
 }
@@ -271,7 +274,8 @@ func askSignIn(agent string, run agentRun) signIn {
 	case "agy":
 		return askAgySignIn(ctx, run)
 	case "dsh":
-		// DSH credentials live in its own home; M1 does not claim a sign-in status.
+		// dsh can say that a credential is stored, not that it works, and
+		// says nothing of an API key: no state is better than a wrong one.
 		return signIn{}
 	default:
 		out, _ := run.commandContext(ctx, "login", "status").CombinedOutput()
@@ -419,7 +423,7 @@ func (m *Manager) AgentsView() map[string]agentView {
 	out := map[string]agentView{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	for _, agent := range activeAgents() {
+	for _, agent := range allAgents {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -462,7 +466,7 @@ func cleanSetup(s AgentSetup) (AgentSetup, error) {
 // program until they sleep.
 func (m *Manager) SetAgents(next AgentsSetup) error {
 	cur := m.Agents()
-	for _, agent := range activeAgents() {
+	for _, agent := range allAgents {
 		s, err := cleanSetup(next.of(agent))
 		if err != nil {
 			return fmt.Errorf("%s %w", agentNames[agent], err)
@@ -483,7 +487,7 @@ func (m *Manager) SetAgents(next AgentsSetup) error {
 		}
 	}
 	changedHome := map[string]bool{}
-	for _, agent := range activeAgents() {
+	for _, agent := range allAgents {
 		if next.of(agent).Home == cur.of(agent).Home {
 			continue
 		}
@@ -495,7 +499,7 @@ func (m *Manager) SetAgents(next AgentsSetup) error {
 	for agent := range changedHome {
 		m.sleepEngines(agent)
 	}
-	for _, agent := range activeAgents() {
+	for _, agent := range allAgents {
 		if next.of(agent) != cur.of(agent) {
 			m.cancelLogin(agent)
 		}

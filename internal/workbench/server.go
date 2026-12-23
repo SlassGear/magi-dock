@@ -251,7 +251,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		// thisComputer: a browser on the workbench computer, where "Show in
 		// Files" opens; elsewhere paths download.
-		writeJSON(w, map[string]any{"authenticated": authenticated, "local": access == hostLocal, "thisComputer": thisComputer(r), "method": mode, "experimentalDsh": dshEnabled()})
+		writeJSON(w, map[string]any{"authenticated": authenticated, "local": access == hostLocal, "thisComputer": thisComputer(r), "method": mode})
 		return
 	}
 	if r.URL.Path == "/api/login" && r.Method == "POST" {
@@ -508,10 +508,6 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			if r.Method == "PUT" {
 				var o Options
 				if err := decode(w, r, &o); err != nil {
-					bad(w, err)
-					return
-				}
-				if err := validateAgentOptions(agent, o); err != nil {
 					bad(w, err)
 					return
 				}
@@ -1093,15 +1089,7 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		live := rt.turn
 		own := rt.proc != nil
 		m.mu.Unlock()
-		var v HistoryPage
-		var err error
-		if native.Agent == "dsh" {
-			// M1 has no native replay; use the workbench's own live event
-			// cache so a new page still sees the turn that just began.
-			v, err = m.dshHistory(native, r.URL.Query().Get("before"), limit)
-		} else {
-			v, err = m.catalog.HistoryWithState(native, r.URL.Query().Get("before"), limit, own, live)
-		}
+		v, err := m.catalog.HistoryWithState(native, r.URL.Query().Get("before"), limit, own, live)
 		if errors.Is(err, errNoTranscript) && (own || rt.fork != nil) {
 			// A new session's engine runs here but Claude has not written
 			// its transcript yet: nothing to show before the live events.

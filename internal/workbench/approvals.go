@@ -68,8 +68,8 @@ func (r *ApprovalRule) check() error {
 		if !approvalTools[r.Tool] {
 			return fmt.Errorf("tool %q is not one a rule may allow", r.Tool)
 		}
-		if r.Agent != "" && r.Agent != "claude" && r.Agent != "codex" {
-			return errors.New(`agent: "claude" or "codex"`)
+		if r.Agent != "" && r.Agent != "claude" && r.Agent != "codex" && r.Agent != "dsh" {
+			return errors.New(`agent: "claude", "codex" or "dsh"`)
 		}
 		if r.Command != "" && r.Tool != "Bash" {
 			return errors.New("command: only for Bash")
@@ -186,7 +186,7 @@ type forwardQuestion struct {
 	Options  []string
 }
 
-// describeRequest reads a Claude or Codex request (agy's always wait).
+// describeRequest reads a Claude, Codex or dsh request (agy's always wait).
 func describeRequest(agent string, v map[string]any) approvalRequest {
 	switch agent {
 	case "codex":
@@ -242,6 +242,44 @@ func describeRequest(agent string, v map[string]any) approvalRequest {
 			}
 		}
 		return r
+	case "dsh":
+		return describeDshRequest(v)
+	}
+	return approvalRequest{kind: "other"}
+}
+
+// describeDshRequest reads a request of dsh's: a command, or a file outside
+// what the session may change.
+func describeDshRequest(v map[string]any) approvalRequest {
+	p := obj(v["params"])
+	switch str(v["method"]) {
+	case "session/request_permission":
+		tc := obj(p["toolCall"])
+		in := obj(tc["rawInput"])
+		r := approvalRequest{kind: "tool", tool: str(tc["name"])}
+		if r.tool == "Shell" {
+			// Under its own name dsh could run another shell than Bash.
+			if r.tool = str(tc["title"]); r.tool == "bash" {
+				r.tool = "Bash"
+			}
+			r.command, r.cwd = str(in["command"]), str(in["workdir"])
+			return r
+		}
+		r.path = str(in["file_path"])
+		return r
+	case "dsh/questions":
+		var qs []forwardQuestion
+		for _, q := range anyList(p["questions"]) {
+			q := obj(q)
+			fq := forwardQuestion{ID: str(q["id"]), Text: str(q["question"])}
+			for _, o := range anyList(q["options"]) {
+				fq.Options = append(fq.Options, str(obj(o)["label"]))
+			}
+			qs = append(qs, fq)
+		}
+		if len(qs) > 0 {
+			return approvalRequest{kind: "question", questions: qs}
+		}
 	}
 	return approvalRequest{kind: "other"}
 }
@@ -332,7 +370,7 @@ var envAssignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 // goes through without the user (the rules, an assistant's settings and
 // routines, the agents' own permissions, git's hooks and settings).
 var guardedNames = map[string]bool{"approvals.toml": true, "assistant.toml": true, "settings.toml": true, "settings.json": true, "settings.local.json": true, "config.toml": true, ".gitconfig": true}
-var guardedDirs = map[string]bool{".git": true, ".claude": true, ".codex": true}
+var guardedDirs = map[string]bool{".git": true, ".claude": true, ".codex": true, ".dsh": true}
 
 func guardedPath(p string) bool {
 	p = resolved(p)
@@ -633,7 +671,7 @@ func (m *Manager) standingApproval(r *runtime, key, agent, cwd, run string, v ma
 // afterPending is called where a request starts to wait (m.mu held).
 func (m *Manager) afterPending(r *runtime, key string, v any) {
 	req, _ := v.(map[string]any)
-	if req == nil || (r.session.Agent != "claude" && r.session.Agent != "codex") {
+	if req == nil || r.session.Agent == "agy" {
 		return
 	}
 	go m.standingApproval(r, key, r.session.Agent, r.session.Cwd, r.routineRun, req)

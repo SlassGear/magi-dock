@@ -178,19 +178,6 @@ func (m *Manager) refreshCapabilities(key, agent, cwd string) metadata {
 		}
 	}
 	v := m.probeOnce(key, agent, cwd, false)
-	if agent == "dsh" && v.Error == "" && had {
-		// session/new can omit providers that are temporarily busy elsewhere.
-		// Keep their last-known display names and effort metadata; fresh
-		// entries still win, and restoring the catalog does not overwrite the
-		// user's chosen model.
-		v.Models = dshMergeModels(before.Models, v.Models, v.Defaults.Model)
-		m.metaMu.Lock()
-		if current, ok := m.metadata[key]; ok {
-			current.Models = v.Models
-			m.metadata[key] = current
-		}
-		m.metaMu.Unlock()
-	}
 	if v.Error == "" {
 		_ = m.store.cacheSet(keptMetadataPrefix+key, keptMetadata{Agent: agent, Cwd: cwd, Meta: v})
 	}

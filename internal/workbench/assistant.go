@@ -410,14 +410,14 @@ func readAssistantIn(path, lang string) (AssistantFile, error) {
 	settings.apply(&f)
 	for _, a := range f.Agents {
 		if !validAgent(a) {
-			return f, errors.New(`agents: "claude", "codex" or "agy"`)
+			return f, errors.New(`agents: "claude", "codex", "agy" or "dsh"`)
 		}
 	}
 	if strings.TrimSpace(f.Name) == "" {
 		return f, errors.New("name is missing")
 	}
 	if !validAgent(f.Agent) {
-		return f, errors.New(`agent: "claude", "codex" or "agy"`)
+		return f, errors.New(`agent: "claude", "codex", "agy" or "dsh"`)
 	}
 	if f.Sessions == "" {
 		f.Sessions = "per-task"
@@ -976,7 +976,7 @@ func (m *Manager) installedAgents() map[string]bool {
 }
 
 // defaultAgent is the agent setting up chooses: Claude Code if it is
-// installed, else Codex, else Antigravity; "" with none.
+// installed, else Codex, Antigravity, DeepSeek Harness; "" with none.
 func (m *Manager) defaultAgent() string {
 	for _, agent := range allAgents {
 		if _, err := m.cli(agent); err == nil {
@@ -1029,7 +1029,7 @@ func (m *Manager) setUp(root, agent, name, lang string) (bool, error) {
 	}
 	if agent == "" {
 		if agent = m.defaultAgent(); agent == "" {
-			return false, errors.New("install Claude Code, Codex or Antigravity first (Settings → Agents)")
+			return false, errors.New("install Claude Code, Codex, Antigravity or DeepSeek Harness first (Settings → Agents)")
 		}
 	}
 	if !validAgent(agent) {

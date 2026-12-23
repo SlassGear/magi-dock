@@ -79,16 +79,19 @@ func (m *Manager) SessionHolder(id string) (Holder, error) {
 		h.Message = h.Name + " holds this session."
 		return h, nil
 	}
-	lockDir := filepath.Join(m.catalog.CodexHome, "thread-writer-locks")
-	if s.Agent == "agy" {
+	lockDir, lock := filepath.Join(m.catalog.CodexHome, "thread-writer-locks"), s.NativeID+".lock"
+	switch s.Agent {
+	case "agy":
 		lockDir = filepath.Join(m.catalog.AgyHome, "presence")
+	case "dsh":
+		lockDir, lock = filepath.Split(m.catalog.dshLock(s.ID))
 	}
 	held, err := lockHolders(lockDir)
 	if err != nil {
 		h.Message = "Which program holds this session cannot be told on this system; close it there."
 		return h, nil
 	}
-	pid := held[s.NativeID+".lock"]
+	pid := held[lock]
 	if pid == 0 || pid == os.Getpid() {
 		h.Message = "The program that holds this session was not found."
 		return h, nil
@@ -113,6 +116,10 @@ func (m *Manager) SessionHolder(id string) (Holder, error) {
 			break
 		}
 	}
+	if h.Kind == "workbench" && s.Agent == "dsh" {
+		h.Message = "Held by " + h.Name + ". It lets go when that session sleeps."
+		return h, nil
+	}
 	if h.Kind == "workbench" {
 		// Unsubscribed, Codex unloads the thread about a minute later; the
 		// other session keeps working.
@@ -122,6 +129,14 @@ func (m *Manager) SessionHolder(id string) (Holder, error) {
 	}
 	args := processArgs(pid)
 	h.Name = describeHolder(args, pid)
+	if s.Agent == "dsh" {
+		// dsh's app keeps every session it has open in one program.
+		if n := m.catalog.dshHeldBy(pid); n > 1 {
+			h.Kind = "shared"
+			h.Message = h.Name + " has other sessions open too, so it is not ended here. Close dsh there to continue this session here."
+			return h, nil
+		}
+	}
 	others := 0
 	for _, p := range held {
 		if p == pid {
@@ -307,6 +322,8 @@ func describeHolder(args []string, pid int) string {
 		return fmt.Sprintf("An Antigravity ACP server, from an editor or another app (pid %d)", pid)
 	case base == "agy" || strings.Contains(joined, "/agy ") || strings.HasSuffix(joined, "/agy"):
 		return fmt.Sprintf("Antigravity CLI (pid %d)", pid)
+	case base == "dsh" || strings.Contains(joined, "/dsh ") || strings.HasSuffix(joined, "/dsh") || strings.Contains(joined, "@deepseek-ai/dsh"):
+		return fmt.Sprintf("DeepSeek Harness (pid %d)", pid)
 	case strings.Contains(joined, "claude"):
 		return fmt.Sprintf("Claude Code (pid %d)", pid)
 	case strings.Contains(joined, "codex"):

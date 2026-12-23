@@ -99,7 +99,7 @@ func unitFile(c config, exe string) string {
 		args[i] = unitQuote(a)
 	}
 	return fmt.Sprintf(`[Unit]
-Description=Magi Dock (Claude Code, Codex and Antigravity)
+Description=Magi Dock (Claude Code, Codex, Antigravity and DeepSeek Harness)
 
 [Service]
 Type=exec

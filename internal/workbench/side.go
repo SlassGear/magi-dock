@@ -79,6 +79,11 @@ func (m *Manager) hasSideLocked(parent string) bool {
 	return false
 }
 func (m *Manager) sideExited(r *runtime) {
+	if r.session.Agent == "dsh" && len(r.dshSides) > 0 {
+		sides := r.dshSides
+		r.dshSides = nil
+		go m.catalog.deleteDshSides(sides)
+	}
 	var cleanAgy []string
 	for id, sc := range m.sides {
 		if sc.Parent != r.session.ID {
@@ -292,6 +297,19 @@ func (m *Manager) SendSide(id, text, requestID string) (SideSendResult, error) {
 // steerSide adds a message to the running Codex side answer (turn/steer),
 // as the main conversation does. A Claude side answer comes in one piece.
 func (m *Manager) steerSide(sc *sideRuntime, text, requestID string) (SideSendResult, error) {
+	if sc.Agent == "dsh" {
+		m.mu.Lock()
+		native := sc.native
+		m.mu.Unlock()
+		if native == "" {
+			return SideSendResult{}, errors.New("the answer has not started yet; send this again in a moment")
+		}
+		if _, err := m.rpc(sc.Parent, "side/prompt", map[string]any{"sessionId": native, "prompt": dshPromptBlocks(text, nil), "steer": true}); err != nil {
+			return SideSendResult{}, fmt.Errorf("dsh did not take it: %w", err)
+		}
+		m.sideEmit(sc.ID, "user", map[string]any{"text": text, "requestId": requestID, "steered": true})
+		return SideSendResult{Steered: true}, nil
+	}
 	if sc.Agent != "codex" {
 		return SideSendResult{}, errors.New(agentNames[sc.Agent] + " answers a side question in one piece; stop it to ask again")
 	}
@@ -348,9 +366,10 @@ func (m *Manager) InterruptSide(id string) error {
 			// it, or turn/started interrupts it (sideReceive).
 			return nil
 		}
-	case "agy":
+	case "agy", "dsh":
 		if live && sc.native != "" {
-			if err := r.proc.Input(map[string]any{"jsonrpc": "2.0", "method": "session/cancel", "params": map[string]any{"sessionId": sc.native}}); err != nil {
+			method := map[string]string{"agy": "session/cancel", "dsh": "side/cancel"}[sc.Agent]
+			if err := r.proc.Input(map[string]any{"jsonrpc": "2.0", "method": method, "params": map[string]any{"sessionId": sc.native}}); err != nil {
 				return err
 			}
 			if cancel != nil {
@@ -450,6 +469,9 @@ func (m *Manager) runSide(ctx context.Context, sc *sideRuntime, text string) err
 			return errors.New("no side answer available")
 		}
 		return nil
+	}
+	if sc.Agent == "dsh" {
+		return m.runDshSide(ctx, running, sc, text)
 	}
 	if sc.Agent == "agy" {
 		m.mu.Lock()
@@ -573,8 +595,16 @@ func (m *Manager) sideReceive(parent *runtime, v map[string]any) bool {
 			m.sideEmit(sc.ID, "approval", map[string]any{"id": key, "request": v})
 			return true
 		}
-		if method == "serverRequest/resolved" {
+		if method == "dsh/notice" {
+			m.flushDelta(sc.rt)
+			m.sideEmit(sc.ID, "notice", p)
+			return true
+		}
+		if method == "serverRequest/resolved" || method == "dsh/resolved" {
 			key := fmt.Sprint(p["requestId"])
+			if method == "dsh/resolved" {
+				key = str(p["id"])
+			}
 			delete(sc.rt.pending, key)
 			m.sideEmit(sc.ID, "approval_resolved", map[string]any{"id": key})
 		}
@@ -631,6 +661,18 @@ func (m *Manager) ReplySide(id, key, decision string, answers map[string]any) er
 		return errors.New("invalid decision")
 	}
 	allow := decision == "allow" || decision == "allowAlways"
+	if sc.Agent == "dsh" {
+		rep, _, err := dshReply(v, decision, "", answers)
+		if err != nil {
+			return err
+		}
+		if err := r.proc.Input(rep); err != nil {
+			return err
+		}
+		delete(sc.rt.pending, key)
+		m.sideEmit(id, "approval_resolved", map[string]any{"id": key})
+		return nil
+	}
 	switch str(v["method"]) {
 	case "item/commandExecution/requestApproval", "item/fileChange/requestApproval":
 		d, ok := map[string]string{"allow": "accept", "allowAlways": "acceptForSession", "deny": "decline", "cancel": "cancel"}[decision]
@@ -732,6 +774,28 @@ func (m *Manager) cleanupSide(ctx context.Context, sc *sideRuntime) error {
 			sc.cancel()
 		}
 		m.mu.Unlock()
+		return nil
+	}
+	if sc.Agent == "dsh" {
+		native, sending, done := sc.native, sc.sending, sc.done
+		clear(sc.rt.pending)
+		m.mu.Unlock()
+		if native != "" {
+			// dsh ends the answer with it and withdraws what it asked.
+			if _, err := m.rpcContext(ctx, sc.Parent, "side/close", map[string]any{"sessionId": native}, nil); err != nil {
+				return err
+			}
+		}
+		if sc.cancel != nil {
+			sc.cancel()
+		}
+		if sending {
+			select {
+			case <-done:
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
 		return nil
 	}
 	if sc.Agent == "agy" {

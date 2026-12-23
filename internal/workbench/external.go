@@ -194,6 +194,9 @@ func (m *Manager) externalStatus(id, agent, path string) (bool, string) {
 // nothing yet.
 func (m *Manager) externalRunning(s Session) (bool, string) {
 	running, since := false, ""
+	if s.Agent == "dsh" {
+		return m.catalog.dshRunning(s.ID)
+	}
 	if file, ok := m.catalog.record(s.ID); ok && !file.Zstd {
 		running, since = m.externalStatus(s.ID, s.Agent, file.Path)
 	}
@@ -348,6 +351,9 @@ func (t *externalTail) poll() *externalUpdate {
 // read-only app-server, or the newest Claude branch records from an index
 // that only reads appended bytes.
 func (t *externalTail) tail(s Session, path string, running bool) ([]Event, error) {
+	if s.Agent == "dsh" {
+		return t.m.catalog.dshTail(s, 80)
+	}
 	if s.Agent == "agy" {
 		events, err := readAgyTranscriptHistory(path, s)
 		if err != nil {
@@ -438,8 +444,9 @@ func (t *externalTail) fresh(events []Event) ([]Event, bool) {
 // Codex turn summary.
 func eventKey(e Event) string {
 	var v struct {
-		UUID   string `json:"uuid"`
-		Params struct {
+		UUID     string `json:"uuid"`
+		NoticeID string `json:"id"`
+		Params   struct {
 			Item struct {
 				ID string `json:"id"`
 			} `json:"item"`
@@ -450,6 +457,8 @@ func eventKey(e Event) string {
 				SessionUpdate string `json:"sessionUpdate"`
 				ToolCallID    string `json:"toolCallId"`
 				HistoryIndex  *int   `json:"historyIndex"`
+				ItemID        string `json:"itemId"`
+				ChildSession  string `json:"childSession"`
 			} `json:"update"`
 		} `json:"params"`
 	}
@@ -457,6 +466,12 @@ func eventKey(e Event) string {
 		return ""
 	}
 	switch {
+	case v.NoticeID != "":
+		return "notice:" + v.NoticeID
+	case v.Params.Update.ItemID != "":
+		return v.Params.Update.ItemID
+	case v.Params.Update.ChildSession != "":
+		return "child:" + v.Params.Update.ChildSession
 	case v.UUID != "":
 		return v.UUID
 	case v.Params.Item.ID != "":
