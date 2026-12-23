@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -179,6 +180,8 @@ type approvalRequest struct {
 	command   string
 	path      string
 	questions []forwardQuestion
+	// What it does cannot be told from the request: no rule matches it.
+	byHand bool
 }
 
 type forwardQuestion struct {
@@ -249,32 +252,43 @@ func describeRequest(agent string, v map[string]any) approvalRequest {
 }
 
 // describeDshRequest reads a request of dsh's: a command, or a file outside
-// what the session may change.
+// what the session may change. The model can move a dsh session to another
+// folder or computer, so a rule holds only where dsh said where it works.
 func describeDshRequest(v map[string]any) approvalRequest {
 	p := obj(v["params"])
 	switch str(v["method"]) {
 	case "session/request_permission":
 		tc := obj(p["toolCall"])
 		in := obj(tc["rawInput"])
-		r := approvalRequest{kind: "tool", tool: str(tc["name"])}
-		if r.tool == "Shell" {
+		r := approvalRequest{kind: "tool", tool: str(tc["name"]), cwd: str(p["cwd"])}
+		r.byHand = r.cwd == ""
+		place := &r.path
+		switch r.tool {
+		case "Shell":
 			// Under its own name dsh could run another shell than Bash.
 			if r.tool = str(tc["title"]); r.tool == "bash" {
 				r.tool = "Bash"
 			}
-			r.command, r.cwd = str(in["command"]), str(in["workdir"])
-			if r.cwd != "" && !filepath.IsAbs(r.cwd) {
-				return approvalRequest{kind: "other"}
+			r.command = str(in["command"])
+			place = new(string)
+			*place = str(in["workdir"])
+			if filepath.IsAbs(*place) {
+				r.cwd = *place
+			} else if *place != "" {
+				r.cwd = filepath.Join(r.cwd, *place)
 			}
-			return r
-		}
-		if r.path = str(in["file_path"]); r.tool == "Grep" || r.tool == "Glob" {
+		case "Grep", "Glob":
 			r.path = str(in["path"])
+		default:
+			if r.path = str(in["file_path"]); r.path == "" {
+				// A patch names its files in its text: no rule can tell
+				// where it writes, as with Codex's file changes.
+				r.tool, r.byHand = str(tc["title"]), true
+			}
 		}
-		if r.path == "" {
-			// A patch names its files in its text: no rule can tell where
-			// it writes, as with Codex's file changes.
-			return approvalRequest{kind: "other"}
+		// dsh follows a link before "..", and "~" is a name to it.
+		if strings.HasPrefix(*place, "~") || slices.Contains(strings.Split(filepath.ToSlash(*place), "/"), "..") {
+			r.byHand = true
 		}
 		return r
 	case "dsh/questions":
@@ -431,7 +445,7 @@ func wordPaths(w string) []string {
 // the assistants' outward scripts, as absolute paths. deep also asks git
 // (its aliases, the clone's hook): not under m.mu.
 func forbidden(req approvalRequest, cwd string, outward []string, deep bool) bool {
-	if req.kind != "tool" || !approvalTools[req.tool] {
+	if req.kind != "tool" || req.byHand || !approvalTools[req.tool] {
 		return true
 	}
 	if req.cwd != "" {

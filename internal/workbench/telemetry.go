@@ -106,9 +106,17 @@ func (m *Manager) setOptions(id string, o Options, pursue bool) error {
 	if err := m.Attach(id); err != nil {
 		return err
 	}
-	o = m.dshCleared(id, o)
+	o, was, err := m.dshCleared(id, o)
+	if err != nil {
+		return err
+	}
 	m.mu.Lock()
 	r := m.find(id)
+	if was != nil && m.options(r.session.ID) != *was {
+		// Chosen again while dsh's defaults were read: the later choice holds.
+		m.mu.Unlock()
+		return nil
+	}
 	if r.session.ReadOnly || m.catalog.Busy(r.session) && r.proc == nil {
 		m.mu.Unlock()
 		return errors.New("session is active in another client; read-only")

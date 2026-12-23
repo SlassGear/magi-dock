@@ -1620,6 +1620,8 @@ func (m *Manager) stop(id string, sleep, background bool) error {
 	// Its timers ended with the process.
 	r.schedules, r.scheduleCalls = nil, nil
 	forgetHeavy(r)
+	sides := r.dshSides
+	r.dshSides = nil
 	previews := r.previews
 	if sleep {
 		previews = map[string]*Preview{}
@@ -1635,6 +1637,7 @@ func (m *Manager) stop(id string, sleep, background bool) error {
 			errs = append(errs, err)
 		}
 	}
+	m.catalog.deleteDshSides(sides)
 	for _, p := range previews {
 		if p.stop != nil {
 			if err := p.stop(); err != nil {
@@ -1644,7 +1647,6 @@ func (m *Manager) stop(id string, sleep, background bool) error {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.dropDshSides(r)
 	state := "stopped"
 	if sleep || m.closing {
 		// Put away with the workbench, the session resumes on its next message.

@@ -258,11 +258,13 @@ func (m *Manager) dshAnswered(r *runtime, id string, v map[string]any) {
 			m.unsteeredTag(r, steer.item.Routine)
 			m.emit(r.session.ID, "retract", map[string]any{"text": steer.shown})
 			r.queue = append([]queued{steer.item}, r.queue...)
+			if !r.turn {
+				// Its turn is over, and may have been stopped: the user
+				// decides whether the message starts another.
+				r.queuePaused = true
+			}
 			m.emitQueue(r)
 			m.emit(r.session.ID, "error", map[string]any{"message": "dsh did not take the message sent during its turn (" + failure + "); it waits in the queue."})
-			if !r.turn && !r.queuePaused {
-				m.dispatchQueued(r)
-			}
 			return
 		}
 		m.emit(r.session.ID, "error", map[string]any{"message": failure})
@@ -405,44 +407,52 @@ func (m *Manager) dshSyncOptions(id string) {
 }
 
 // dshCleared replaces settings given back to dsh ("Default") by dsh's own
-// defaults. dsh keeps what a session was set to, so leaving the setting
-// empty would leave, say, full access on. Other agents' settings stay as
-// they are.
-func (m *Manager) dshCleared(id string, o Options) Options {
+// defaults, and returns the settings they replace, as reading the defaults
+// can take a while. dsh keeps what a session was set to, so leaving the
+// setting empty would leave, say, full access on. Other agents' settings
+// stay as they are.
+func (m *Manager) dshCleared(id string, o Options) (Options, *Options, error) {
 	m.mu.Lock()
 	r := m.find(id)
 	if r == nil || r.session.Agent != "dsh" {
 		m.mu.Unlock()
-		return o
+		return o, nil, nil
 	}
 	old, model, cwd := m.options(r.session.ID), r.effective.Model, r.session.Cwd
 	m.mu.Unlock()
-	if (old.Model == "" || o.Model != "") && (old.Effort == "" || o.Effort != "") && (old.Permissions == "" || o.Permissions != "") && (old.Mode == "" || o.Mode != "") {
-		return o
+	gone := func(was, is string) bool { return was != "" && is == "" }
+	if gone(old.Mode, o.Mode) {
+		o.Mode = "default"
+	}
+	noModel, noEffort, noPermissions := gone(old.Model, o.Model), gone(old.Effort, o.Effort), gone(old.Permissions, o.Permissions)
+	if !noModel && !noEffort && !noPermissions {
+		return o, &old, nil
 	}
 	meta := m.Metadata("dsh", cwd)
-	if old.Model != "" && o.Model == "" {
-		o.Model = meta.Defaults.Model
+	own := meta.Defaults
+	if noModel && own.Model == "" || noPermissions && own.Permissions == "" {
+		return o, nil, errors.New("dsh did not say what its defaults are, so the setting stays; try again")
+	}
+	if noPermissions {
+		o.Permissions = own.Permissions
+	}
+	if noModel {
+		o.Model = own.Model
 	}
 	if o.Model != "" {
 		model = o.Model
 	}
-	if old.Effort != "" && o.Effort == "" {
+	if o.Effort == "" && (noModel || noEffort) {
+		if model == own.Model {
+			o.Effort = own.Effort
+		}
 		for _, raw := range meta.Models {
-			if c := obj(raw); str(c["id"]) == model {
+			if c := obj(raw); o.Effort == "" && str(c["id"]) == model {
 				o.Effort = str(c["defaultReasoningEffort"])
 			}
 		}
 	}
-	if old.Permissions != "" && o.Permissions == "" {
-		if o.Permissions = meta.Defaults.Permissions; o.Permissions == "" {
-			o.Permissions = "workspace-write"
-		}
-	}
-	if old.Mode != "" && o.Mode == "" {
-		o.Mode = "default"
-	}
-	return o
+	return o, &old, nil
 }
 
 // dshApplyOptions gives the engine the chosen settings it does not have.
@@ -493,6 +503,38 @@ func dshGoalControl(args string) bool {
 		return true
 	}
 	return strings.HasPrefix(strings.ToLower(args), "edit ")
+}
+
+// dshReplaceGoal sets a goal over the unfinished one, which dsh does not do
+// by itself. Both are commands dsh runs at once, also during a turn; when it
+// refuses the new goal, the old one is set again.
+func (m *Manager) dshReplaceGoal(id, old, line string) error {
+	if _, err := m.readyEngine(id); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	r := m.find(id)
+	m.mu.Unlock()
+	if r == nil {
+		return errors.New("session not found")
+	}
+	// The goal's first turn starts with what is chosen on the page.
+	r.syncMu.Lock()
+	err := m.dshApplyOptions(id)
+	r.syncMu.Unlock()
+	if err != nil {
+		return err
+	}
+	if err := m.dshCommand(id, "/goal clear"); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.emit(r.session.ID, "user", userShown(line, nil, nil))
+	m.mu.Unlock()
+	if err := m.dshCommand(id, line); err != nil {
+		return errors.Join(err, m.dshCommand(id, "/goal "+old))
+	}
+	return nil
 }
 
 // dshCommand runs a "/" line without a turn of the session's.

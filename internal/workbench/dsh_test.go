@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -578,7 +579,7 @@ func TestDshGoals(t *testing.T) {
 // A rule matches a request of dsh's only by what the request itself names.
 func TestDshRequestsForRules(t *testing.T) {
 	ask := func(tool string, args map[string]any) approvalRequest {
-		return describeRequest("dsh", map[string]any{"method": "session/request_permission", "params": map[string]any{"toolCall": map[string]any{
+		return describeRequest("dsh", map[string]any{"method": "session/request_permission", "params": map[string]any{"cwd": "/work/app", "toolCall": map[string]any{
 			"name": dshToolName(tool), "title": tool, "rawInput": args}}})
 	}
 	rules := []ApprovalRule{{ID: "edits", Kind: "tool", Tool: "Edit", Cwd: "/work/app"}}
@@ -599,8 +600,62 @@ func TestDshRequestsForRules(t *testing.T) {
 			t.Errorf("%s was allowed", name)
 		}
 	}
-	if req := ask("bash", map[string]any{"command": "ls", "workdir": "../other"}); req.kind != "other" {
-		t.Errorf("a relative folder reads as %+v", req)
+	if !allowed(ask("edit", map[string]any{"file_path": "a.txt"})) {
+		t.Error("a file named from the session's folder was not allowed")
+	}
+	for name, args := range map[string]map[string]any{"up": {"file_path": "/work/app/link/../a.txt"}, "home": {"file_path": "~/a.txt"}} {
+		if allowed(ask("edit", args)) {
+			t.Errorf("%s was allowed", name)
+		}
+	}
+	if req := ask("bash", map[string]any{"command": "ls", "workdir": "web"}); req.cwd != filepath.Join("/work/app", "web") || req.byHand {
+		t.Errorf("a folder in the session's reads as %+v", req)
+	}
+	// Kept in the log all the same.
+	req := describeRequest("dsh", map[string]any{"method": "session/request_permission", "params": map[string]any{"toolCall": map[string]any{
+		"name": "Shell", "title": "bash", "rawInput": map[string]any{"command": "ls"}}}})
+	if req.kind != "tool" || req.command != "ls" || !forbidden(req, "/work/app", nil, true) {
+		t.Errorf("a command in an unknown folder reads as %+v", req)
+	}
+}
+
+// An approval says where dsh works at that moment, unless it is on another
+// computer or a subagent's.
+func TestDshApprovalFolder(t *testing.T) {
+	var told []map[string]any
+	c := newDshConn(func(v map[string]any) { told = append(told, v) })
+	c.proc = &dshInputs{}
+	c.session, c.view, c.init = "s1", newDshTranscript("s1"), "init"
+	event := func(kind string, data map[string]any) {
+		c.receive(map[string]any{"id": "session", "item": map[string]any{"type": "event", "event": map[string]any{"type": kind, "data": data}}})
+	}
+	n := 0
+	folder := func(agent string) any {
+		n++
+		call := "call" + strconv.Itoa(n)
+		event("tool/call", map[string]any{"callId": call, "name": "bash", "arguments": `{"command":"ls"}`})
+		told = nil
+		c.receive(map[string]any{"id": "events", "item": map[string]any{"type": "waterfall", "event": "approval/request", "eventId": call, "agentId": agent,
+			"request": map[string]any{"toolName": "bash", "callId": call, "toolCallId": call}}})
+		if len(told) != 1 {
+			t.Fatalf("told %v", told)
+		}
+		return obj(told[0]["params"])["cwd"]
+	}
+	c.receive(map[string]any{"id": "session", "item": map[string]any{"type": "snapshot", "projections": map[string]any{"values": map[string]any{"workingDirectory": "/work/app", "workingDirectoryHost": nil}}}})
+	if got := folder("s1"); got != "/work/app" {
+		t.Errorf("folder %v", got)
+	}
+	if got := folder("child"); got != nil {
+		t.Errorf("a subagent's folder %v", got)
+	}
+	event("workspace-root/change", map[string]any{"cwd": "/work/other"})
+	if got := folder("s1"); got != "/work/other" {
+		t.Errorf("folder after moving %v", got)
+	}
+	event("workspace-root/change", map[string]any{"cwd": "/work/other", "host": map[string]any{"id": "far", "cwd": "/srv"}})
+	if got := folder("s1"); got != nil {
+		t.Errorf("folder on another computer %v", got)
 	}
 }
 
@@ -629,17 +684,41 @@ func TestDshSettingsGivenBack(t *testing.T) {
 		return metadata{Defaults: Options{Model: "p/m", Permissions: "read-only"}, Models: []any{map[string]any{"id": "p/m", "defaultReasoningEffort": "high"}}}
 	}
 	_ = m.store.setting("options:dsh:s1", Options{Model: "p/x", Effort: "low", Permissions: "danger-full-access", Mode: "plan"})
-	if got, want := m.dshCleared("dsh:s1", Options{}), (Options{Model: "p/m", Effort: "high", Permissions: "read-only", Mode: "default"}); got != want {
-		t.Errorf("%+v, want %+v", got, want)
+	cleared := func() (Options, error) {
+		o, _, err := m.dshCleared("dsh:s1", Options{})
+		return o, err
+	}
+	if got, err := cleared(); err != nil || got != (Options{Model: "p/m", Effort: "high", Permissions: "read-only", Mode: "default"}) {
+		t.Errorf("%+v %v", got, err)
 	}
 	_ = m.store.setting("options:dsh:s1", Options{})
-	if got := m.dshCleared("dsh:s1", Options{}); got != (Options{}) {
-		t.Errorf("a session never set was changed: %+v", got)
+	if got, err := cleared(); err != nil || got != (Options{}) {
+		t.Errorf("a session never set was changed: %+v %v", got, err)
 	}
 	r.session.Agent = "codex"
 	_ = m.store.setting("options:dsh:s1", Options{Permissions: ":danger-full-access"})
-	if got := m.dshCleared("dsh:s1", Options{}); got != (Options{}) {
-		t.Errorf("another agent's settings changed: %+v", got)
+	if got, err := cleared(); err != nil || got != (Options{}) {
+		t.Errorf("another agent's settings changed: %+v %v", got, err)
+	}
+}
+
+// The user's own default effort goes before the model's, and defaults that
+// cannot be read change nothing.
+func TestDshOwnDefaults(t *testing.T) {
+	m, _, _ := dshTestManager(t)
+	own := metadata{Defaults: Options{Model: "p/m", Effort: "low", Permissions: "read-only"}, Models: []any{map[string]any{"id": "p/m", "defaultReasoningEffort": "high"}}}
+	m.probeMeta = func(string, string, bool) metadata { return own }
+	_ = m.store.setting("options:dsh:s1", Options{Model: "p/x"})
+	if got, _, err := m.dshCleared("dsh:s1", Options{}); err != nil || got != (Options{Model: "p/m", Effort: "low"}) {
+		t.Errorf("%+v %v", got, err)
+	}
+
+	m, _, _ = dshTestManager(t)
+	m.probeMeta = func(string, string, bool) metadata { return metadata{Error: "no answer"} }
+	set := Options{Permissions: "danger-full-access"}
+	_ = m.store.setting("options:dsh:s1", set)
+	if _, _, err := m.dshCleared("dsh:s1", Options{}); err == nil || m.options("dsh:s1") != set {
+		t.Errorf("unknown defaults: %v", err)
 	}
 }
 
@@ -654,7 +733,7 @@ func TestDshLateRefusedSteer(t *testing.T) {
 	m.dshTurnEnded(r, map[string]any{"reason": "completed"})
 	r.turn, r.dshPrompt = true, "turn:next"
 	m.dshReceive(r, map[string]any{"id": "turn:late", "error": map[string]any{"message": "too late"}})
-	if len(r.queue) != 1 || r.queue[0].Text != "and this" {
+	if len(r.queue) != 1 || r.queue[0].Text != "and this" || r.queuePaused {
 		t.Errorf("queue %+v", r.queue)
 	}
 	m.dshReceive(r, map[string]any{"id": "turn:other", "error": map[string]any{"message": "no"}})

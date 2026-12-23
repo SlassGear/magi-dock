@@ -37,8 +37,11 @@ type dshConn struct {
 	calls  map[string]func(value any, err map[string]any) []map[string]any
 
 	session string
-	view    *dshTranscript
-	usage   map[string]float64
+	// The folder the session works in now, "" while it is unknown or on
+	// another computer.
+	dir, host string
+	view      *dshTranscript
+	usage     map[string]float64
 	// Tool calls of the turn, for the approvals that name them.
 	tools map[string]dshCall
 	// Requests waiting for the user, by the id the manager knows.
@@ -58,6 +61,8 @@ type dshSide struct {
 	view *dshTranscript
 	// The manager's request that ends with the running answer.
 	waiting any
+	// dsh ended its stream: followed again with the next question.
+	lost bool
 }
 
 type dshCall struct {
@@ -315,6 +320,12 @@ func (c *dshConn) sidePrompt(id any, p map[string]any) error {
 	if s == nil {
 		return errors.New("the side chat is closed")
 	}
+	if s.lost {
+		s.lost = false
+		if err := c.follow("side:"+side, map[string]any{"kind": "session", "sessionId": side}); err != nil {
+			return err
+		}
+	}
 	mode := "queue"
 	if p["steer"] == true {
 		mode = "steer"
@@ -440,10 +451,12 @@ func (c *dshConn) frame(v map[string]any) []map[string]any {
 			delete(c.children, child)
 			return []map[string]any{dshChild(child, "", false)}
 		}
-		if side := strings.TrimPrefix(id, "side:"); side != id && c.sides[side] != nil && c.sides[side].waiting != nil {
-			waiting := c.sides[side].waiting
-			delete(c.sides, side)
-			return c.answer(waiting, nil)(nil, map[string]any{"message": "dsh ended the side chat"})
+		if s := c.sides[strings.TrimPrefix(id, "side:")]; s != nil && strings.HasPrefix(id, "side:") {
+			waiting := s.waiting
+			s.waiting, s.lost = nil, true
+			if waiting != nil {
+				return c.answer(waiting, nil)(nil, map[string]any{"message": "dsh ended the answer"})
+			}
 		}
 		if e := v["error"]; e != nil && id == "session" && c.init != nil {
 			init := c.init
@@ -467,6 +480,7 @@ func (c *dshConn) frame(v map[string]any) []map[string]any {
 		for _, raw := range asList(item["changes"]) {
 			values[str(obj(raw)["key"])] = obj(raw)["val"]
 		}
+		c.moved(values["workingDirectory"], values["workingDirectoryHost"])
 		return dshState(values)
 	case id == "session":
 		return c.followed(item)
@@ -525,6 +539,7 @@ func (c *dshConn) followed(item map[string]any) []map[string]any {
 		id := c.init
 		c.init = nil
 		values := obj(obj(item["projections"])["values"])
+		c.moved(values["workingDirectory"], values["workingDirectoryHost"])
 		out := []map[string]any{{"jsonrpc": "2.0", "id": id, "result": map[string]any{"sessionId": c.session, "values": values}}}
 		state := dshState(values)
 		for _, s := range state {
@@ -581,6 +596,9 @@ func (c *dshConn) happened(e map[string]any) []map[string]any {
 	d := obj(e["data"])
 	var before, after []map[string]any
 	switch str(e["type"]) {
+	case "workspace-root/change":
+		c.dir, c.host = "", ""
+		c.moved(d["cwd"], d["host"])
 	case "turn/start":
 		c.usage = nil
 		before = append(before, map[string]any{"method": "dsh/turn", "params": map[string]any{"state": "started"}})
@@ -616,6 +634,16 @@ func (c *dshConn) happened(e map[string]any) []map[string]any {
 		}
 	}
 	return append(append(before, dshLive(c.view.show(e))...), after...)
+}
+
+// moved takes in where the session works.
+func (c *dshConn) moved(dir, host any) {
+	if dir != nil {
+		c.dir = str(dir)
+	}
+	if host != nil {
+		c.host = str(obj(host)["id"])
+	}
 }
 
 // toolCalled remembers a call's arguments and lets an approval waiting for
@@ -795,6 +823,9 @@ func (c *dshConn) release(key string) []map[string]any {
 	if t, ok := c.tools[a.call]; ok {
 		tc := obj(obj(msg["params"])["toolCall"])
 		tc["name"], tc["title"], tc["rawInput"], tc["kind"] = dshToolName(t.name), t.name, t.args, dshToolKind(t.name)
+	}
+	if a.agent == c.session && c.host == "" && c.dir != "" {
+		obj(msg["params"])["cwd"] = c.dir
 	}
 	return []map[string]any{msg}
 }
