@@ -18,12 +18,14 @@ export function busySessions<S extends SessionLike>(sessions: S[]): S[] {
   );
 }
 
-// What a restart does to them: engines that are units of their own keep
-// running; child processes stop with the workbench.
-export function restartEffect(engines?: string): string {
-  return engines === "systemd"
-    ? "They keep running: their agents run apart from Magi Dock, and the page reconnects in a few seconds."
-    : "Restarting stops their current turns. Their conversations are kept, and you can continue them afterwards.";
+// What a restart does to them; continues is the setting that has them go on.
+export function restartEffect(continues: boolean): string {
+  return (
+    "Restarting stops their current turns and background tasks. Their conversations are kept, and " +
+    (continues
+      ? "those at work are told to go on afterwards."
+      : "you can continue them afterwards.")
+  );
 }
 
 const UNDER_WAY: Record<string, string> = {

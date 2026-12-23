@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -381,5 +382,26 @@ func TestAgentWorkbenchProgramsAreRemoved(t *testing.T) {
 	}
 	if len(files) == 0 {
 		t.Fatal("no old programs to check")
+	}
+}
+
+// Install tells the workbench it is about to stop, with its token; one too
+// old to know the request, or not running, is no obstacle.
+func TestAnnounceRestart(t *testing.T) {
+	asked := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = r.Method + " " + r.URL.Path + " " + r.Header.Get("X-Workbench-Stop")
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	c := config{dataDir: t.TempDir()}
+	announceRestart(c)
+	info, _ := json.Marshal(workbench.ServerInfo{PID: os.Getpid(), Listen: strings.TrimPrefix(srv.URL, "http://"), Token: "secret"})
+	if err := os.WriteFile(filepath.Join(c.dataDir, "server.json"), info, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	announceRestart(c)
+	if asked != "POST /api/local/before-restart secret" {
+		t.Fatalf("asked %q", asked)
 	}
 }

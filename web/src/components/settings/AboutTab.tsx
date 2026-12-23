@@ -18,6 +18,8 @@ import {
   restartEffect,
   updateUnderWay,
 } from "../../lib/update";
+import { usePreferences } from "../../composer/suggestion";
+import { ContinueToggle } from "../ContinueToggle";
 import { Button } from "../ui/button";
 import { UnitPlate } from "../../slassgear-vi";
 import { OTHER_UNITS, SeriesMark } from "../Logo";
@@ -162,6 +164,7 @@ export function AboutTab({ active }: { active: boolean }) {
   // sessions to confirm a restart over.
   const [installing, setInstalling] = useState("");
   const [confirm, setConfirm] = useState<Busy[] | null>(null);
+  const { prefs } = usePreferences(active);
   const lastState = about?.update?.last?.state;
   // While an update runs, About is read again until the workbench it
   // restarts says how it went; requests fail meanwhile.
@@ -376,7 +379,9 @@ export function AboutTab({ active }: { active: boolean }) {
               ))}
               {confirm.length > 5 && <li>+{confirm.length - 5} more</li>}
             </ul>
-            <p className="subtle">{restartEffect(w.engines)}</p>
+            <p className="subtle">
+              {restartEffect(!!prefs?.continueAfterUpdate)}
+            </p>
             <div className="confirm-actions">
               <Button
                 type="button"
@@ -412,6 +417,7 @@ export function AboutTab({ active }: { active: boolean }) {
             </p>
           )
         )}
+        <ContinueToggle />
       </section>
       <section className="settings-section">
         <h3>Agents</h3>

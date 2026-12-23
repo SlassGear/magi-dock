@@ -25,9 +25,8 @@ describe("install and restart", () => {
     ).toEqual(["a", "c", "d", "f"]);
   });
   it("says what a restart does to them", () => {
-    expect(restartEffect("systemd")).toContain("keep running");
-    expect(restartEffect("direct")).toContain("stops their current turns");
-    expect(restartEffect(undefined)).toContain("stops their current turns");
+    expect(restartEffect(false)).toContain("you can continue them");
+    expect(restartEffect(true)).toContain("those at work are told to go on");
   });
   it("says how the last update went", () => {
     const at = "2026-11-28T00:00:00Z";

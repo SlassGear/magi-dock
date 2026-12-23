@@ -356,10 +356,7 @@ func stop(c config, verbose bool) error {
 		}
 		return nil
 	}
-	req, _ := http.NewRequest("POST", localURL(info.Listen)+"/api/local/shutdown", nil)
-	req.Header.Set("X-Workbench-Stop", info.Token)
-	client := http.Client{Timeout: 5 * time.Second}
-	if res, err := client.Do(req); err == nil {
+	if res, err := postLocal(info, "shutdown"); err == nil {
 		res.Body.Close()
 	}
 	deadline := time.Now().Add(20 * time.Second)
@@ -391,6 +388,30 @@ func status(c config) error {
 	return nil
 }
 
+// announceRestart tells the running workbench that install is about to
+// restart it, so it can note which sessions to continue (continue.go). One
+// that is not running, or too old to know the request, changes nothing.
+func announceRestart(c config) {
+	info, err := workbench.ReadServerInfo(c.dataDir)
+	if err != nil || !workbench.ProcessAlive(info.PID) {
+		return
+	}
+	if res, err := postLocal(info, "before-restart"); err == nil {
+		res.Body.Close()
+	}
+}
+
+// postLocal asks a running workbench for something only its own command may.
+func postLocal(info workbench.ServerInfo, what string) (*http.Response, error) {
+	req, err := http.NewRequest("POST", localURL(info.Listen)+"/api/local/"+what, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("X-Workbench-Stop", info.Token)
+	client := http.Client{Timeout: 5 * time.Second}
+	return client.Do(req)
+}
+
 func install(c config) error {
 	exe, err := executable()
 	if err != nil {
@@ -400,6 +421,7 @@ func install(c config) error {
 	if err := canAutostart(exe); err != nil {
 		return err
 	}
+	announceRestart(c)
 	if err := stop(c, false); err != nil {
 		return err
 	}

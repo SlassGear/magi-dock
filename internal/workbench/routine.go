@@ -812,7 +812,8 @@ func (m *Manager) scheduleRoutine(v Routine, now time.Time) {
 
 // loadRoutines schedules the stored routines from now on (what fell due
 // while the workbench was not running is skipped) and ends the runs a
-// previous process left open: their messages and commands ended with it.
+// previous process left open: their messages and commands ended with it,
+// but for those whose session goes on after an update (continue.go).
 func (m *Manager) loadRoutines() {
 	now := m.rt.now()
 	list, err := m.store.routines()
@@ -824,7 +825,14 @@ func (m *Manager) loadRoutines() {
 		m.scheduleRoutine(v, now)
 	}
 	open, _ := m.store.openRuns()
+	m.loadContinuing(time.Now())
 	for _, run := range open {
+		m.mu.Lock()
+		goesOn := m.runGoesOn(run.ID)
+		m.mu.Unlock()
+		if goesOn {
+			continue
+		}
 		run.Status, run.Error, run.Finished = "failed", "Magi Dock restarted before it ended", nowStamp()
 		_ = m.store.saveRun(run)
 	}
@@ -840,10 +848,15 @@ func (m *Manager) RunRoutines(ctx context.Context) {
 	m.loadRoutines()
 	m.endOpenChanges()
 	m.ensureShared()
-	// Agents' messages queued before a restart go out again (queues live in
-	// memory), once sessions are known.
+	// Once sessions are known, those an update cut short go on
+	// (continue.go). Then agents' messages queued before the restart go out
+	// again (queues live in memory): they add to that work.
 	m.started = time.Now()
-	time.AfterFunc(3*time.Second, m.recoverMessages)
+	time.AfterFunc(3*time.Second, func() {
+		left := m.messagesLeft()
+		m.continueSessions()
+		m.recoverMessages(left)
+	})
 	// Receivers gone idle without replying (agent_messages.go).
 	go m.messageFallbackLoop(ctx.Done())
 	// Installed assistants' catalogs: what they could update, daily.
@@ -1276,6 +1289,9 @@ func (m *Manager) routineTurnEnded(id, session string, failed bool, reason, repl
 		run.Session = session
 	}
 	if failed {
+		if m.holdFailure(id, session, reason) {
+			return
+		}
 		m.endRun(run, "failed", reason, true)
 		return
 	}

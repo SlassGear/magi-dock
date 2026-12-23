@@ -287,10 +287,14 @@ func (m *Manager) tickLanes(now time.Time) {
 
 // sessionHasRun reports whether the session still works on the run: its
 // running turn came from it, or its message waits in the session's queue
-// (also a queue paused after a failed turn, which the user resumes).
+// (also a queue paused after a failed turn, which the user resumes). One
+// kept over an update's restart is on its way back to its session.
 func (m *Manager) sessionHasRun(session, run string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.runGoesOn(run) {
+		return true
+	}
 	r := m.find(session)
 	if r == nil {
 		return false

@@ -28,6 +28,8 @@ export type Preferences = {
   suggestions: boolean;
   preventSleep?: boolean;
   preventLock?: boolean;
+  // Tell the sessions an update cut short to go on.
+  continueAfterUpdate?: boolean;
   // How much of the work behind each reply shows, in the assistants'
   // sessions and in the others.
   assistantDetail?: Detail;

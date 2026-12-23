@@ -158,6 +158,9 @@ type Manager struct {
 	// then are asleep, not failed.
 	sides   map[string]*sideRuntime
 	closing bool
+	// Sessions and routine runs an update's restart cuts short (continue.go).
+	continuing continuing
+	runsKept   map[string]*keptRun
 	// An engine started for the new session being written (warm.go).
 	spare *spare
 	// dsh's account balance as last read, and when (dshBalance).
@@ -423,6 +426,10 @@ func (m *Manager) start(id string, quiet bool) error {
 	if r == nil {
 		return errors.New("session not found")
 	}
+	if _, ok := m.continuing.telling[id]; ok && m.closing {
+		// Shutdown would not know this engine.
+		return errors.New("Magi Dock is stopping")
+	}
 	if r.proc != nil {
 		if !quiet && !r.ready && r.session.Status == "sleeping" {
 			// Being warmed: now a message waits for it.
@@ -670,6 +677,7 @@ func (m *Manager) send(id, text string, images []string, routine string) error {
 			userActed(r)
 			m.beginTurn(r)
 			r.routineRun = routine
+			m.goesOn(r, text, routine)
 			if strings.HasPrefix(routine, msgTag) || strings.HasPrefix(routine, repTag) {
 				go m.messageStarted(routine)
 			}
@@ -1532,6 +1540,7 @@ func (m *Manager) Interrupt(id string) error {
 	if r == nil || r.proc == nil {
 		return errors.New("session is not running")
 	}
+	m.setAside(r.session.ID)
 	var v any
 	switch r.session.Agent {
 	case "codex":
@@ -1603,6 +1612,9 @@ func (m *Manager) stop(id string, sleep, background bool) error {
 	if sleep && !background && (processBusy(r.proc) || inProcessWork(r) || scheduledWork(r, time.Now())) {
 		m.mu.Unlock()
 		return errors.New("background work is running; stop it, or sleep stopping it")
+	}
+	if !sleep && !m.closing {
+		m.setAside(r.session.ID)
 	}
 	m.flushDelta(r)
 	if len(r.queue) > 0 && !r.queuePaused {

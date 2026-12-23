@@ -319,7 +319,7 @@ func TestMessagesAfterARestart(t *testing.T) {
 	m.store.saveMessage(AgentMessage{ID: "m-q", Kind: "ask", From: "codex:na", FromLabel: "na", To: "codex:nb", ToLabel: "nb", Text: "Queued before", Status: "queued", Created: now})
 	m.store.saveMessage(AgentMessage{ID: "m-w", Kind: "ask", From: "codex:na", FromLabel: "na", To: "codex:nb", ToLabel: "nb", ToSession: "codex:gone", Text: "Half done", Status: "working", LastWords: "Halfway.", Created: now})
 	m.started = time.Now().Add(time.Second)
-	m.recoverMessages()
+	m.recoverMessages(m.messagesLeft())
 	msgWait(t, "re-sent", func() bool { return len(sent("nb")) == 1 })
 	if !strings.Contains(sent("nb")[0], "Queued before") {
 		t.Fatalf("re-sent %q", sent("nb")[0])
@@ -707,7 +707,7 @@ func TestARestartSendsOnlyTheReplyOnItsWay(t *testing.T) {
 	out := "[Reply from nb · session nb · to your message m-r]\n\nSecond."
 	m.store.saveMessage(AgentMessage{ID: "m-r", Kind: "ask", From: "codex:na", FromLabel: "na", To: "codex:nb", ToLabel: "nb", ToSession: "codex:nb", Status: "answered", Auto: true, Reply: "First.\n\nSecond.", ReplyStatus: "queued", Outgoing: out, Created: now})
 	m.started = time.Now().Add(time.Second)
-	m.recoverMessages()
+	m.recoverMessages(m.messagesLeft())
 	msgWait(t, "re-sent", func() bool { return len(sent("na")) == 1 })
 	if got := sent("na")[0]; got != out {
 		t.Fatalf("re-sent %q", got)

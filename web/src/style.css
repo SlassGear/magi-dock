@@ -3155,6 +3155,11 @@ textarea {
   margin-top: 12px;
   font-size: 12.5px;
 }
+/* In line with the text around it, its hover beyond. */
+.continue-toggle {
+  width: calc(100% + 16px);
+  margin: 8px -8px 0;
+}
 /* Install and restart (docs/architecture.md#this-computer): the sessions a restart touches, and
    how the last update went. */
 .about-update-confirm {

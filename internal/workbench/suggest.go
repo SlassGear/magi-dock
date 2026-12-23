@@ -27,6 +27,9 @@ type Preferences struct {
 	// idle (keepawake.go; off unless turned on).
 	PreventSleep bool `json:"preventSleep"`
 	PreventLock  bool `json:"preventLock"`
+	// ContinueAfterUpdate: tell the sessions an update cut short to go on
+	// (continue.go; off unless turned on).
+	ContinueAfterUpdate bool `json:"continueAfterUpdate"`
 	// AssistantDetail and SessionDetail: how much of the work behind each
 	// reply conversations show, in the assistants' sessions and in the
 	// others (DetailMessages unless changed).

@@ -21,7 +21,7 @@ type ServerInfo struct {
 	Version string `json:"version"`
 	// Mode is "systemd" (engines are units) or "direct" (child processes).
 	Mode string `json:"mode"`
-	// Token authorizes POST /api/local/shutdown.
+	// Token authorizes POST /api/local/shutdown and before-restart.
 	Token string `json:"token"`
 }
 
@@ -65,23 +65,32 @@ func removeServerInfo(dir string) {
 
 const stopHeader = "X-Workbench-Stop"
 
-// localShutdown stops the workbench for its own command (stop, install,
-// uninstall): a POST from this machine carrying the token in server.json.
-// Browsers cannot send the header across origins without a preflight, which
-// is never answered.
-func (s *Server) localShutdown(w http.ResponseWriter, r *http.Request) {
+// fromCommand is whether a request comes from the workbench's own command: a
+// POST from this machine carrying the token in server.json; else it answers
+// it. Browsers cannot send the header across origins without a preflight,
+// which is never answered.
+func (s *Server) fromCommand(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method != "POST" {
 		http.Error(w, "method not allowed", 405)
-		return
+		return false
 	}
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
 	if !localAddress(net.ParseIP(host)) {
 		http.Error(w, "forbidden", 403)
-		return
+		return false
 	}
 	got := r.Header.Get(stopHeader)
 	if s.stopToken == "" || subtle.ConstantTimeCompare([]byte(got), []byte(s.stopToken)) != 1 {
 		http.Error(w, "forbidden", 403)
+		return false
+	}
+	return true
+}
+
+// localShutdown stops the workbench for its command (stop, install,
+// uninstall).
+func (s *Server) localShutdown(w http.ResponseWriter, r *http.Request) {
+	if !s.fromCommand(w, r) {
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)

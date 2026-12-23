@@ -197,6 +197,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.localShutdown(w, r)
 		return
 	}
+	if r.URL.Path == "/api/local/before-restart" {
+		s.localBeforeRestart(w, r)
+		return
+	}
 	if strings.HasPrefix(r.URL.Path, "/api/local/") {
 		s.localAgentAPI(w, r)
 		return
@@ -845,11 +849,12 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, m.PreferencesView())
 	case path == "preferences" && r.Method == "PATCH":
 		var v struct {
-			Suggestions     *bool        `json:"suggestions"`
-			PreventSleep    *bool        `json:"preventSleep"`
-			PreventLock     *bool        `json:"preventLock"`
-			AssistantDetail *DetailLevel `json:"assistantDetail"`
-			SessionDetail   *DetailLevel `json:"sessionDetail"`
+			Suggestions         *bool        `json:"suggestions"`
+			PreventSleep        *bool        `json:"preventSleep"`
+			PreventLock         *bool        `json:"preventLock"`
+			ContinueAfterUpdate *bool        `json:"continueAfterUpdate"`
+			AssistantDetail     *DetailLevel `json:"assistantDetail"`
+			SessionDetail       *DetailLevel `json:"sessionDetail"`
 		}
 		if err := decode(w, r, &v); err != nil {
 			bad(w, err)
@@ -870,6 +875,9 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		}
 		if v.PreventLock != nil {
 			p.PreventLock = *v.PreventLock
+		}
+		if v.ContinueAfterUpdate != nil {
+			p.ContinueAfterUpdate = *v.ContinueAfterUpdate
 		}
 		if v.AssistantDetail != nil {
 			p.AssistantDetail = *v.AssistantDetail

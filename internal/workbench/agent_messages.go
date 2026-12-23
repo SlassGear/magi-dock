@@ -640,11 +640,15 @@ func (m *Manager) messageFallback(now time.Time) {
 
 // receiverIdle: nothing of the session's runs or waits to run: no turn,
 // no engine starting, no message in a queue that goes on by itself, no
-// request waiting for the user and no background work. A session not
+// request waiting for the user, no background work, and not about to go on
+// after an update (continue.go). A session not
 // loaded (asleep, stopped, deleted, or from before a restart) is idle.
 func (m *Manager) receiverIdle(session string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.toContinue(func(c continued) bool { return c.ID == session }) {
+		return false
+	}
 	r := m.find(session)
 	if r == nil || r.proc == nil {
 		return true
@@ -860,42 +864,68 @@ func (m *Manager) PendingAsks(session string) []AgentMessage {
 	return list
 }
 
-// recoverMessages after a start: what was queued is sent again (queues
-// live in memory), and replies not delivered yet. A message the receiver
-// was working on is left to the fallback, which says the workbench
-// restarted.
-func (m *Manager) recoverMessages() {
+// messagesLeft are, after a start, the messages to send again: what was
+// queued (queues live in memory), and replies not delivered yet. A message
+// the receiver was working on is left to the fallback, which says the
+// workbench restarted.
+func (m *Manager) messagesLeft() []AgentMessage {
 	since := time.Now().Add(-7 * 24 * time.Hour).UTC().Format(time.RFC3339Nano)
 	// Only what was left before this start: newer messages are on their way.
 	started := m.started.UTC().Format(time.RFC3339Nano)
 	list, err := m.store.messagesWhere(`created>? AND created<? AND (json_extract(data,'$.status') IN ('queued','working') OR json_extract(data,'$.replyStatus') IN ('queued','sending'))`, since, started)
 	if err != nil {
-		return
+		return nil
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Created < list[j].Created })
+	var left []AgentMessage
 	for _, v := range list {
 		switch {
-		case v.ReplyStatus == "queued" || v.ReplyStatus == "sending":
-			// Only the reply on its way, as it was (older records: all).
-			text := v.Outgoing
-			if text == "" {
-				text = replyText(v, v.ToSession, v.Reply, v.Auto)
-			}
-			m.updateMessage(v.ID, func(x *AgentMessage) { x.ReplyStatus = "sending" })
-			m.deliverReply(v, text)
-		case v.Status == "queued":
-			t, err := m.messageTarget(v.To)
-			if err != nil {
-				m.sendAnswer(v.ID, v.ToSession, fmt.Sprintf("(Magi Dock: not delivered after a restart: %v.)", err), "failed", false)
-				continue
-			}
-			m.deliverMessage(v, t)
-		case v.Status == "working" && v.Kind == "ask":
+		case v.ReplyStatus == "queued" || v.ReplyStatus == "sending" || v.Status == "queued":
+			left = append(left, v)
+		case v.Kind == "ask":
 			m.updateMessage(v.ID, func(x *AgentMessage) { x.LastEnd = "Magi Dock restarted while it worked on this" })
-		case v.Status == "working":
+		default:
 			// An older tell.
 			m.updateMessage(v.ID, func(x *AgentMessage) { x.Status = "told" })
 		}
+	}
+	return left
+}
+
+// recoverMessages sends again what messagesLeft found, unless it has moved
+// on since (sessions that go on after an update answer meanwhile).
+func (m *Manager) recoverMessages(left []AgentMessage) {
+	for _, was := range left {
+		v, err := m.store.message(was.ID)
+		if err != nil {
+			continue
+		}
+		moved := v.Status != was.Status || v.ReplyStatus != was.ReplyStatus
+		if was.ReplyStatus == "queued" || was.ReplyStatus == "sending" {
+			// A later reply went out by itself; this one is still missing.
+			if moved && v.Outgoing == was.Outgoing {
+				continue
+			}
+			// Only the reply on its way, as it was (older records: all).
+			text := was.Outgoing
+			if text == "" {
+				text = replyText(was, was.ToSession, was.Reply, was.Auto)
+			}
+			if v.Outgoing == was.Outgoing {
+				m.updateMessage(v.ID, func(x *AgentMessage) { x.ReplyStatus = "sending" })
+			}
+			m.deliverReply(v, text)
+			continue
+		}
+		if moved {
+			continue
+		}
+		t, err := m.messageTarget(v.To)
+		if err != nil {
+			m.sendAnswer(v.ID, v.ToSession, fmt.Sprintf("(Magi Dock: not delivered after a restart: %v.)", err), "failed", false)
+			continue
+		}
+		m.deliverMessage(v, t)
 	}
 }
 
