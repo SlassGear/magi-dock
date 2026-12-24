@@ -316,7 +316,7 @@ function TabView({
   const [shownStamp, setShownStamp] = useState<string | undefined>();
   const [viewport, setViewport] = useState<ViewportId>(storedViewport);
   // The ⋯ menu, open below its button.
-  const [more, setMore] = useState<{ x: number; y: number }>();
+  const [more, setMore] = useState<Element>();
   const stage = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -712,21 +712,14 @@ function TabView({
             title="More actions"
             aria-haspopup="menu"
             aria-expanded={!!more}
-            // A second press closes the menu; the menu's own click-outside
-            // would close it first and this click open it again.
-            onPointerDown={(e) => more && e.stopPropagation()}
-            onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              setMore(more ? undefined : { x: r.right - 240, y: r.bottom + 4 });
-            }}
+            onClick={(e) => setMore(more ? undefined : e.currentTarget)}
           >
             <MoreHorizontal size={14} />
           </Button>
         )}
         {more && (
           <PreviewMenu
-            x={more.x}
-            y={more.y}
+            at={more}
             path={canDownload ? absolutePath(tab.path!, cwd) : undefined}
             canNewTab={canNewTab}
             fullScreen={document.fullscreenEnabled}
@@ -854,8 +847,7 @@ function submitGrant(
 // The preview's less used actions. path: a file tab's absolute path, to
 // copy and download (a service has none).
 export function PreviewMenu({
-  x,
-  y,
+  at,
   path,
   canNewTab,
   fullScreen,
@@ -864,8 +856,7 @@ export function PreviewMenu({
   onFullScreen,
   onClose,
 }: {
-  x: number;
-  y: number;
+  at: Element | { x: number; y: number };
   path?: string;
   canNewTab: boolean;
   fullScreen: boolean;
@@ -879,7 +870,7 @@ export function PreviewMenu({
     action();
   };
   return (
-    <PopupMenu x={x} y={y} label="More actions" onClose={onClose}>
+    <PopupMenu at={at} label="More actions" onClose={onClose}>
       {({ copy, label }) => (
         <>
           {path && (

@@ -7,6 +7,7 @@ import {
   Pin,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { useDismiss } from "../lib/dismiss";
 import { relativeTime } from "../sidebar/tree";
 import { DirBrowser, type DirListing } from "./DirBrowser";
 import {
@@ -41,6 +42,7 @@ export function ProjectPicker({
   const [home, setHome] = useState<string>();
   const [up, setUp] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const now = Date.now();
 
@@ -49,14 +51,14 @@ export function ProjectPicker({
       .then((v) => setHome(v.home))
       .catch(() => {});
   }, []);
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) close();
-    };
-    document.addEventListener("mousedown", down);
-    return () => document.removeEventListener("mousedown", down);
-  }, [open]);
+  useDismiss(
+    open,
+    () => [root.current],
+    (esc) => {
+      if (esc) trigger.current?.focus();
+      close();
+    },
+  );
   // Shell-like completion for typed paths.
   const pathMode = isPathInput(query);
   const target = pathMode ? completionTarget(query) : null;
@@ -123,6 +125,7 @@ export function ProjectPicker({
   return (
     <div className="project-picker" ref={root}>
       <button
+        ref={trigger}
         type="button"
         className="picker-trigger"
         aria-haspopup="listbox"
@@ -177,9 +180,6 @@ export function ProjectPicker({
                     e.preventDefault();
                     const o = options[active] as { path: string };
                     setQuery(tildePath(o.path, home) + "/");
-                  } else if (e.key === "Escape") {
-                    e.preventDefault();
-                    close();
                   }
                 }}
               />

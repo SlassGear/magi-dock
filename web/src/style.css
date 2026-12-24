@@ -50,6 +50,9 @@
   --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 :root {
+  /* Light popups (lib/dismiss.ts): over the page and the phone's drawers,
+     under the dialogs opened from them. */
+  --z-popup: 15;
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-size: 14px;
   color: var(--foreground);
@@ -2679,7 +2682,7 @@ textarea {
   position: absolute;
   right: 0;
   top: 34px;
-  z-index: 30;
+  z-index: var(--z-popup);
   background: var(--popover);
   color: var(--popover-foreground);
   border: 1px solid var(--border);
@@ -3995,7 +3998,7 @@ textarea {
 }
 .row-menu {
   position: fixed;
-  z-index: 50;
+  z-index: var(--z-popup);
   width: 220px;
   padding: 4px;
   border: 1px solid var(--border);
@@ -4639,9 +4642,10 @@ button.agent-option {
   position: absolute;
   bottom: calc(100% + 8px);
   right: 0;
-  z-index: 10;
+  z-index: var(--z-popup);
   width: min(380px, 90vw);
-  max-height: 360px;
+  /* Up to the header, so the quota shows without scrolling. */
+  max-height: min(640px, calc(100dvh - 110px));
   overflow: auto;
   padding: 12px 14px;
   border: 1px solid var(--border);
@@ -4966,7 +4970,7 @@ button.agent-option {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  z-index: 30;
+  z-index: var(--z-popup);
   width: min(540px, 92vw);
   padding: 6px;
   border: 1px solid var(--border);
@@ -6236,7 +6240,7 @@ body.resizing iframe {
 }
 .command-menu {
   position: absolute;
-  z-index: 20;
+  z-index: var(--z-popup);
   right: 0;
   bottom: calc(100% + 6px);
   left: 0;

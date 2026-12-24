@@ -54,8 +54,7 @@ describe("an entry's menu", () => {
   const menu = (here?: boolean) =>
     renderToStaticMarkup(
       <FileMenu
-        x={0}
-        y={0}
+        at={{ x: 0, y: 0 }}
         here={here}
         name="app.zip"
         path="/w/out/app.zip"

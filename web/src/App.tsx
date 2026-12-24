@@ -179,6 +179,7 @@ import {
   ListChecks,
 } from "lucide-react";
 import { Button } from "./components/ui/button";
+import { DetailsPopup } from "./components/DetailsPopup";
 import { Input } from "./components/ui/input";
 
 import { Dialog, DialogContent, DialogTitle } from "./components/ui/dialog";
@@ -1622,12 +1623,12 @@ export default function App() {
         setVerbose((v) => !v);
         return;
       }
-      // Esc interrupts like the CLI, unless a dialog, menu or approval owns the key.
+      // Esc interrupts like the CLI, unless a dialog or approval owns the key;
+      // an open popup took it already (lib/dismiss.ts).
       if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
       const target = e.target as HTMLElement | null;
       if (
         document.querySelector("[role=dialog]") ||
-        document.querySelector("details.conversation-menu[open]") ||
         target?.closest(".approval")
       )
         return;
@@ -1956,180 +1957,176 @@ export default function App() {
                 <Info size={17} />
               </Button>
             )}
-            <details className="conversation-menu">
-              <summary aria-label="More actions" title="More actions">
-                <MoreHorizontal size={18} />
-              </summary>
-              <div className="conversation-menu-content">
-                {/* What applies to the open conversation, then the
+            <DetailsPopup
+              className="conversation-menu"
+              summary={
+                <summary aria-label="More actions" title="More actions">
+                  <MoreHorizontal size={18} />
+                </summary>
+              }
+            >
+              {(closeMenu) => (
+                <div className="conversation-menu-content">
+                  {/* What applies to the open conversation, then the
                     workbench's own settings (grouped). */}
-                {current && !composing && (
+                  {current && !composing && (
+                    <div
+                      className="menu-group"
+                      role="group"
+                      aria-label="This conversation"
+                    >
+                      <div className="menu-group-title">
+                        <span>This conversation</span>
+                        <span className="menu-status">
+                          {labels[current.status] ?? current.status}
+                        </span>
+                      </div>
+                      {current && !current.readOnly && !current.archived && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            closeMenu();
+                            scheduleFor(current);
+                          }}
+                        >
+                          <AlarmClock size={14} />
+                          Schedule message…
+                        </Button>
+                      )}
+                      {ongoing && !composing && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            closeMenu();
+                            startFresh(ongoing.dir);
+                          }}
+                          title="Starts a new conversation. What matters is kept in memory and open items carry over; do this when you change to an unrelated subject."
+                        >
+                          <MessageSquarePlus size={14} />
+                          Start fresh
+                        </Button>
+                      )}
+                      {topicOf?.memory === "wiki" && current && !composing && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            closeMenu();
+                            void api<{ started: boolean }>(
+                              `assistants/${topicOf.dir}/memory`,
+                              "POST",
+                            )
+                              .then((o) =>
+                                setMemoryNote(
+                                  o.started
+                                    ? "Updating memory from this conversation…"
+                                    : "Nothing new to remember since the last update.",
+                                ),
+                              )
+                              .catch(catchError);
+                          }}
+                        >
+                          <BookOpen size={14} />
+                          Update memory now
+                        </Button>
+                      )}
+                      {current && (
+                        <>
+                          {[
+                            {
+                              label: "Resume engine",
+                              action: "resume",
+                              icon: Play,
+                            },
+                            {
+                              label: "Interrupt turn",
+                              action: "interrupt",
+                              icon: Square,
+                            },
+                            { label: "Sleep", action: "sleep", icon: Moon },
+                            { label: "End session", action: "stop", icon: X },
+                          ].map(({ label, action, icon: Icon }) => (
+                            <Button
+                              key={action}
+                              variant="ghost"
+                              size="sm"
+                              disabled={
+                                busy ||
+                                current.readOnly ||
+                                current.archived ||
+                                // Nothing to stop between turns.
+                                (action === "interrupt" && !running)
+                              }
+                              onClick={() => {
+                                closeMenu();
+                                // Sleeping would stop the background work: ask.
+                                if (
+                                  action === "sleep" &&
+                                  (current.background ?? 0) > 0
+                                )
+                                  return setSleepAsk(true);
+                                void act(action).catch(() => {});
+                              }}
+                            >
+                              <Icon size={14} />
+                              {label}
+                            </Button>
+                          ))}
+                        </>
+                      )}
+                      <span className="menu-path">{current.cwd}</span>
+                    </div>
+                  )}
                   <div
                     className="menu-group"
                     role="group"
-                    aria-label="This conversation"
+                    aria-label="Magi Dock"
                   >
                     <div className="menu-group-title">
-                      <span>This conversation</span>
-                      <span className="menu-status">
-                        {labels[current.status] ?? current.status}
-                      </span>
+                      <span>Magi Dock</span>
                     </div>
-                    {current && !current.readOnly && !current.archived && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(e) => {
-                          e.currentTarget
-                            .closest("details")
-                            ?.removeAttribute("open");
-                          scheduleFor(current);
-                        }}
-                      >
-                        <AlarmClock size={14} />
-                        Schedule message…
-                      </Button>
-                    )}
-                    {ongoing && !composing && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(e) => {
-                          e.currentTarget
-                            .closest("details")
-                            ?.removeAttribute("open");
-                          startFresh(ongoing.dir);
-                        }}
-                        title="Starts a new conversation. What matters is kept in memory and open items carry over; do this when you change to an unrelated subject."
-                      >
-                        <MessageSquarePlus size={14} />
-                        Start fresh
-                      </Button>
-                    )}
-                    {topicOf?.memory === "wiki" && current && !composing && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(e) => {
-                          e.currentTarget
-                            .closest("details")
-                            ?.removeAttribute("open");
-                          void api<{ started: boolean }>(
-                            `assistants/${topicOf.dir}/memory`,
-                            "POST",
-                          )
-                            .then((o) =>
-                              setMemoryNote(
-                                o.started
-                                  ? "Updating memory from this conversation…"
-                                  : "Nothing new to remember since the last update.",
-                              ),
-                            )
-                            .catch(catchError);
-                        }}
-                      >
-                        <BookOpen size={14} />
-                        Update memory now
-                      </Button>
-                    )}
-                    {current && (
-                      <>
-                        {[
-                          {
-                            label: "Resume engine",
-                            action: "resume",
-                            icon: Play,
-                          },
-                          {
-                            label: "Interrupt turn",
-                            action: "interrupt",
-                            icon: Square,
-                          },
-                          { label: "Sleep", action: "sleep", icon: Moon },
-                          { label: "End session", action: "stop", icon: X },
-                        ].map(({ label, action, icon: Icon }) => (
-                          <Button
-                            key={action}
-                            variant="ghost"
-                            size="sm"
-                            disabled={
-                              busy ||
-                              current.readOnly ||
-                              current.archived ||
-                              // Nothing to stop between turns.
-                              (action === "interrupt" && !running)
-                            }
-                            onClick={(e) => {
-                              e.currentTarget
-                                .closest("details")
-                                ?.removeAttribute("open");
-                              // Sleeping would stop the background work: ask.
-                              if (
-                                action === "sleep" &&
-                                (current.background ?? 0) > 0
-                              )
-                                return setSleepAsk(true);
-                              void act(action).catch(() => {});
-                            }}
-                          >
-                            <Icon size={14} />
-                            {label}
-                          </Button>
-                        ))}
-                      </>
-                    )}
-                    <span className="menu-path">{current.cwd}</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        closeMenu();
+                        newRoutine();
+                      }}
+                    >
+                      <AlarmClock size={14} />
+                      New routine…
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        closeMenu();
+                        openSettings("routines");
+                      }}
+                    >
+                      <ListChecks size={14} />
+                      Routines
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        closeMenu();
+                        openSettings();
+                      }}
+                    >
+                      <Settings size={14} />
+                      Settings
+                    </Button>
+                    <Appearance />
+                    <NotifyToggle />
+                    <SuggestToggle />
                   </div>
-                )}
-                <div className="menu-group" role="group" aria-label="Magi Dock">
-                  <div className="menu-group-title">
-                    <span>Magi Dock</span>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={(e) => {
-                      e.currentTarget
-                        .closest("details")
-                        ?.removeAttribute("open");
-                      newRoutine();
-                    }}
-                  >
-                    <AlarmClock size={14} />
-                    New routine…
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={(e) => {
-                      e.currentTarget
-                        .closest("details")
-                        ?.removeAttribute("open");
-                      openSettings("routines");
-                    }}
-                  >
-                    <ListChecks size={14} />
-                    Routines
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={(e) => {
-                      e.currentTarget
-                        .closest("details")
-                        ?.removeAttribute("open");
-                      openSettings();
-                    }}
-                  >
-                    <Settings size={14} />
-                    Settings
-                  </Button>
-                  <Appearance />
-                  <NotifyToggle />
-                  <SuggestToggle />
                 </div>
-              </div>
-            </details>
+              )}
+            </DetailsPopup>
             {current &&
               (() => {
                 const shown = rightView === "side";

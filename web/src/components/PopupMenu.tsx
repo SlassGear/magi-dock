@@ -7,6 +7,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { copyText } from "../lib/copy";
+import { useDismiss } from "../lib/dismiss";
 import { ManualCopyDialog } from "./ManualCopyDialog";
 
 export type MenuTools = {
@@ -17,21 +18,21 @@ export type MenuTools = {
   label: (label: string) => string;
 };
 
-// A menu at a point (a right click, below a button), kept on screen. A click
-// elsewhere, Esc, leaving the window or resizing it closes it.
+// A menu at a point (a right click) or by the button that opens it, kept on
+// screen. It closes as every popup does (lib/dismiss.ts), and when the window
+// loses focus or changes size, as it would no longer be where it belongs.
 export function PopupMenu({
-  x,
-  y,
+  at,
   width = 240,
   label,
   className,
   onClose,
   children,
 }: {
-  x: number;
-  y: number;
+  // The point, or the button: below its right end, above it without room.
+  at: { x: number; y: number } | Element;
   width?: number;
-  label: string;
+  label?: string;
   className?: string;
   onClose: () => void;
   children: (tools: MenuTools) => ReactNode;
@@ -39,7 +40,10 @@ export function PopupMenu({
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
-  const [pos, setPos] = useState({ top: y, left: x });
+  const opener = "getBoundingClientRect" in at ? at : null;
+  // Where the keyboard was, for a menu without a button.
+  const before = useRef(document.activeElement);
+  const [pos, setPos] = useState({ top: 0, left: 0 });
   const [copied, setCopied] = useState("");
   const [manual, setManual] = useState<string | null>(null);
   // Closes after "Copied"; cancelled with the menu, so it never closes the
@@ -55,38 +59,39 @@ export function PopupMenu({
   }, []);
   useLayoutEffect(() => {
     const h = ref.current?.offsetHeight ?? 0;
+    let x, y, above;
+    if ("getBoundingClientRect" in at) {
+      const r = at.getBoundingClientRect();
+      [x, y, above] = [r.right - width, r.bottom + 4, r.top - 4];
+    } else [x, y, above] = [at.x, at.y, at.y];
     setPos({
-      top: y + h > innerHeight - 8 ? Math.max(8, y - h) : y,
+      top: y + h > innerHeight - 8 ? Math.max(8, above - h) : y,
       left: Math.max(8, Math.min(x, innerWidth - width - 8)),
     });
-  }, [x, y, width]);
+  }, [at, width]);
+  // The manual copy dialog owns the keys and clicks while it is open.
+  const listening = manual === null;
+  useDismiss(
+    listening,
+    () => [ref.current, opener],
+    (esc) => {
+      if (esc) ((opener ?? before.current) as HTMLElement | null)?.focus?.();
+      close.current();
+    },
+  );
   useEffect(() => {
-    // The manual copy dialog owns the keys and clicks while it is open.
-    if (manual !== null) return;
-    const down = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) close.current();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        close.current();
-      }
-    };
+    if (!listening) return;
     const away = () => close.current();
-    document.addEventListener("pointerdown", down);
-    document.addEventListener("keydown", key);
     document.addEventListener("fullscreenchange", away);
     window.addEventListener("blur", away);
     window.addEventListener("resize", away);
     ref.current?.querySelector("button")?.focus();
     return () => {
-      document.removeEventListener("pointerdown", down);
-      document.removeEventListener("keydown", key);
       document.removeEventListener("fullscreenchange", away);
       window.removeEventListener("blur", away);
       window.removeEventListener("resize", away);
     };
-  }, [manual]);
+  }, [listening]);
   const tools: MenuTools = {
     copy: (name, value) =>
       void copyText(value).then((ok) => {

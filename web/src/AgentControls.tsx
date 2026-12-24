@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "./components/ui/button";
+import { DetailsPopup } from "./components/DetailsPopup";
 import {
   cachedCapabilities,
   cachedQuota,
@@ -559,108 +560,113 @@ export function AgentSelectors({ ctl, session }: Part) {
 
 // One-line usage summary under the composer; opens the full usage panel.
 export function UsageDetails({ ctl, session, hint }: Part & { hint?: string }) {
-  const [open, setOpen] = useState(false);
   const { meta, data, options, summaries, setError, error } = ctl;
   return (
     <>
-      <details
+      <DetailsPopup
         className="usage-details"
-        onToggle={(e) => setOpen(e.currentTarget.open)}
+        summary={
+          <summary>
+            {hint && <span className="usage-hint">{hint}</span>}
+            {data?.pending && (
+              <span className="usage-pending">Pending — next turn · </span>
+            )}
+            {session.status === "running" && data?.speed
+              ? `~${data.speed.toFixed(1)} tok/s · `
+              : !["running", "waiting"].includes(session.status) &&
+                  data?.average
+                ? `${data.average.toFixed(1)} tok/s avg · `
+                : ""}
+            {data?.reading ? (
+              "Reading usage from the compressed record…"
+            ) : (
+              <>
+                {count(tokens(data?.total))} tokens · Context{" "}
+                {data?.context?.window
+                  ? `${Math.round(((data.context.used ?? 0) / data.context.window) * 100)}%`
+                  : "unavailable"}
+              </>
+            )}
+            {summaries.map((q) => (
+              <span key={q.label} title={q.reset}>
+                · {q.label} {q.left.toFixed(0)}% left
+              </span>
+            ))}
+          </summary>
+        }
       >
-        <summary>
-          {hint && <span className="usage-hint">{hint}</span>}
-          {data?.pending && (
-            <span className="usage-pending">Pending — next turn · </span>
-          )}
-          {session.status === "running" && data?.speed
-            ? `~${data.speed.toFixed(1)} tok/s · `
-            : !["running", "waiting"].includes(session.status) && data?.average
-              ? `${data.average.toFixed(1)} tok/s avg · `
-              : ""}
-          {data?.reading ? (
-            "Reading usage from the compressed record…"
-          ) : (
-            <>
-              {count(tokens(data?.total))} tokens · Context{" "}
-              {data?.context?.window
-                ? `${Math.round(((data.context.used ?? 0) / data.context.window) * 100)}%`
-                : "unavailable"}
-            </>
-          )}
-          {summaries.map((q) => (
-            <span key={q.label} title={q.reset}>
-              · {q.label} {q.left.toFixed(0)}% left
-            </span>
-          ))}
-        </summary>
-        <div className="usage-body">
-          <p>Current model: {data?.effective.model || "CLI default"}</p>
-          <p title={data?.scope}>
-            Session tokens: {count(tokens(data?.total))} · This turn:{" "}
-            {count(tokens(data?.last))}
-          </p>
-          {data?.total && (
-            <dl>
-              {Object.entries(data.total)
-                .filter(([k]) => /token/i.test(k))
-                .map(([k, v]) => (
-                  <div key={k}>
-                    <dt>{k.replace(/_/g, " ").replace(/([A-Z])/g, " $1")}</dt>
-                    <dd>{count(v)}</dd>
+        {(_close, open) => (
+          <div className="usage-body">
+            <p>Current model: {data?.effective.model || "CLI default"}</p>
+            <p>
+              Session tokens: {count(tokens(data?.total))} · This turn:{" "}
+              {count(tokens(data?.last))}
+            </p>
+            {data?.total && (
+              <dl>
+                {Object.entries(data.total)
+                  .filter(([k]) => /token/i.test(k))
+                  .map(([k, v]) => (
+                    <div key={k}>
+                      <dt>{k.replace(/_/g, " ").replace(/([A-Z])/g, " $1")}</dt>
+                      <dd>{count(v)}</dd>
+                    </div>
+                  ))}
+              </dl>
+            )}
+            <p>
+              Context: {data?.context?.estimated ? "~" : ""}
+              {count(data?.context?.used)} / {count(data?.context?.window)}
+            </p>
+            {meta.compact ? (
+              <CompactWindow ctl={ctl} session={session} />
+            ) : (
+              data?.context?.autoCompactThreshold != null && (
+                <p>
+                  Auto-compact threshold:{" "}
+                  {count(data.context.autoCompactThreshold)}
+                </p>
+              )
+            )}
+            {data?.context?.categories && (
+              <dl>
+                {data.context.categories.map((c, i) => (
+                  <div key={i}>
+                    <dt>{c.name}</dt>
+                    <dd>{count(c.tokens)}</dd>
                   </div>
                 ))}
-            </dl>
-          )}
-          <p>
-            Context: {data?.context?.estimated ? "~" : ""}
-            {count(data?.context?.used)} / {count(data?.context?.window)}
-          </p>
-          {meta.compact ? (
-            <CompactWindow ctl={ctl} session={session} />
-          ) : (
-            data?.context?.autoCompactThreshold != null && (
-              <p>
-                Auto-compact threshold:{" "}
-                {count(data.context.autoCompactThreshold)}
-              </p>
-            )
-          )}
-          {data?.context?.categories && (
-            <dl>
-              {data.context.categories.map((c, i) => (
-                <div key={i}>
-                  <dt>{c.name}</dt>
-                  <dd>{count(c.tokens)}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          <p className="subtle">
-            Live speed estimates visible output over five seconds. Turn average
-            uses reported output tokens and elapsed turn time, including tools
-            and approvals. {data?.scope}
-          </p>
-          <AgentUsage
-            key={session.agent}
-            agent={session.agent as AgentId}
-            active={open}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              void request(`agents/${session.agent}/defaults`, "PUT", options)
-                .then(() =>
-                  setError("Saved as the default for new Magi Dock sessions."),
-                )
-                .catch((e) => setError(String(e)))
-            }
-          >
-            Use as default for new sessions
-          </Button>
-        </div>
-      </details>
+              </dl>
+            )}
+            <p className="subtle">
+              Live speed estimates visible output over five seconds. Turn
+              average uses reported output tokens and elapsed turn time,
+              including tools and approvals. {data?.scope}
+            </p>
+            <AgentUsage
+              key={session.agent}
+              agent={session.agent as AgentId}
+              active={open}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void request(`agents/${session.agent}/defaults`, "PUT", options)
+                  .then(() =>
+                    setError(
+                      "Saved as the default for new Magi Dock sessions.",
+                    ),
+                  )
+                  .catch((e) => setError(String(e)))
+              }
+            >
+              Use as default for new sessions
+            </Button>
+          </div>
+        )}
+      </DetailsPopup>
       {(error || meta.error) && (
         <span role="status" className="usage-error">
           {error || meta.error}

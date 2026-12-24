@@ -39,6 +39,7 @@ import { AGENT_IDS, agentLabel, agentName, type AgentId } from "../lib/agents";
 import { QuickStart } from "../assistants/QuickStart";
 import { AssistantHome } from "../assistants/lazy";
 import { CommandMenu } from "../composer/CommandMenu";
+import { useDismiss } from "../lib/dismiss";
 import {
   complete,
   freshRoute,
@@ -248,6 +249,12 @@ export function NewSession({
       ? menuItems(commands, t)
       : [];
   const menuOpen = (!!st || !!t) && !dismissed;
+  // Typing opens the list again.
+  useDismiss(
+    menuOpen,
+    () => [input.current, input.current?.form?.querySelector(".command-menu")],
+    () => setDismissed(true),
+  );
   useEffect(() => setActive(0), [st?.query, t?.kind, t?.query]);
   const pick = (it: Item) => {
     if (st) return it.insert !== undefined && fill(it.insert);
@@ -484,11 +491,6 @@ export function NewSession({
               ) {
                 e.preventDefault();
                 pick(shown[active]);
-                return;
-              }
-              if (e.key === "Escape") {
-                e.preventDefault();
-                setDismissed(true);
                 return;
               }
             }

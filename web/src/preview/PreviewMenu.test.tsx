@@ -14,8 +14,7 @@ describe("the preview's ⋯ menu", () => {
   const menu = (path?: string) =>
     renderToStaticMarkup(
       <PreviewMenu
-        x={0}
-        y={0}
+        at={{ x: 0, y: 0 }}
         path={path}
         canNewTab
         fullScreen

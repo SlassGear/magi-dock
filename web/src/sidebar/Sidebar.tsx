@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
 import {
   AlarmClock,
   Archive,
@@ -40,8 +39,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "../components/ui/button";
-import { ManualCopyDialog } from "../components/ManualCopyDialog";
-import { copyText } from "../lib/copy";
+import { PopupMenu } from "../components/PopupMenu";
 import { AgentIcon, StatusIcon, statusLabel } from "../components/AgentIcon";
 import { AGENT_IDS, agentLabel, type AgentId } from "../lib/agents";
 import { AssistantIcon, iconOf } from "../components/AssistantIcon";
@@ -146,131 +144,92 @@ function RowMenu({
   onClose,
 }: {
   session: Session;
-  anchor: DOMRect;
+  anchor: Element;
   editKey: string;
   actions: Actions;
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
-  const [copied, setCopied] = useState("");
-  const [manual, setManual] = useState<string | null>(null);
   const hidden = actions.prefs.hidden.includes(session.id);
   // Only Codex archives threads; the others' sessions are hidden instead.
   const canArchive = session.agent === "codex";
   const canDelete = deletable(session);
-  const [pos, setPos] = useState({
-    top: anchor.bottom + 4,
-    left: anchor.right - 220,
-  });
-  useLayoutEffect(() => {
-    const h = ref.current?.offsetHeight ?? 0;
-    const top =
-      anchor.bottom + 4 + h > innerHeight - 8
-        ? Math.max(8, anchor.top - h - 4)
-        : anchor.bottom + 4;
-    setPos({
-      top,
-      left: Math.max(8, Math.min(anchor.right - 220, innerWidth - 228)),
-    });
-  }, [anchor]);
-  useEffect(() => {
-    if (manual !== null) return;
-    const down = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as globalThis.Node)) close.current();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        close.current();
-      }
-    };
-    document.addEventListener("mousedown", down);
-    document.addEventListener("keydown", key);
-    ref.current?.querySelector("button")?.focus();
-    return () => {
-      document.removeEventListener("mousedown", down);
-      document.removeEventListener("keydown", key);
-    };
-  }, [manual]);
-  const copy = (label: string, value: string) =>
-    void copyText(value).then((ok) => {
-      if (!ok) return setManual(value);
-      setCopied(label);
-      setTimeout(onClose, 700);
-    });
-  const item = (icon: React.ReactNode, label: string, run: () => void) => (
-    <button type="button" role="menuitem" onClick={run}>
-      {icon}
-      <span>{copied === label ? "Copied" : label}</span>
-    </button>
-  );
-  return createPortal(
-    <>
-      <div
-        ref={ref}
-        className="row-menu"
-        role="menu"
-        style={{ top: pos.top, left: pos.left }}
-      >
-        {item(<Pencil size={14} />, "Rename", () => {
-          actions.setEditing(editKey);
-          onClose();
-        })}
-        {item(<Terminal size={14} />, "Copy resume command", () =>
-          copy("Copy resume command", resumeCommand(session)),
-        )}
-        {item(<Copy size={14} />, "Copy session ID", () =>
-          copy("Copy session ID", session.nativeId),
-        )}
-        {!session.readOnly &&
-          item(<AlarmClock size={14} />, "Schedule message…", () => {
-            actions.onSchedule(session);
-            onClose();
-          })}
-        <div className="row-menu-sep" />
-        {canArchive &&
-          item(
-            session.archived ? (
-              <ArchiveRestore size={14} />
-            ) : (
-              <Archive size={14} />
-            ),
-            session.archived ? "Unarchive" : "Archive",
-            () => {
-              actions.onArchive(session, !session.archived);
-              onClose();
-            },
-          )}
-        {/* Codex sessions hidden before Archive existed can still come back. */}
-        {(!canArchive || hidden) &&
-          item(
-            hidden ? <Eye size={14} /> : <EyeOff size={14} />,
-            hidden ? "Show in sidebar" : "Hide from sidebar",
-            () => {
-              actions.onPrefs(hidden ? "unhide" : "hide", session.id);
-              onClose();
-            },
-          )}
-        {canDelete && (
-          <button
-            type="button"
-            role="menuitem"
-            className="danger"
-            onClick={() => {
-              actions.onDelete(session);
-              onClose();
-            }}
-          >
-            <Trash2 size={14} />
-            <span>Delete…</span>
+  return (
+    <PopupMenu
+      at={anchor}
+      width={220}
+      label="Session actions"
+      onClose={onClose}
+    >
+      {({ copy, label: shown }) => {
+        const item = (
+          icon: React.ReactNode,
+          label: string,
+          run: () => void,
+        ) => (
+          <button type="button" role="menuitem" onClick={run}>
+            {icon}
+            <span>{shown(label)}</span>
           </button>
-        )}
-      </div>
-      <ManualCopyDialog text={manual} onClose={onClose} />
-    </>,
-    document.body,
+        );
+        return (
+          <>
+            {item(<Pencil size={14} />, "Rename", () => {
+              actions.setEditing(editKey);
+              onClose();
+            })}
+            {item(<Terminal size={14} />, "Copy resume command", () =>
+              copy("Copy resume command", resumeCommand(session)),
+            )}
+            {item(<Copy size={14} />, "Copy session ID", () =>
+              copy("Copy session ID", session.nativeId),
+            )}
+            {!session.readOnly &&
+              item(<AlarmClock size={14} />, "Schedule message…", () => {
+                actions.onSchedule(session);
+                onClose();
+              })}
+            <div className="row-menu-sep" />
+            {canArchive &&
+              item(
+                session.archived ? (
+                  <ArchiveRestore size={14} />
+                ) : (
+                  <Archive size={14} />
+                ),
+                session.archived ? "Unarchive" : "Archive",
+                () => {
+                  actions.onArchive(session, !session.archived);
+                  onClose();
+                },
+              )}
+            {/* Codex sessions hidden before Archive existed can still come back. */}
+            {(!canArchive || hidden) &&
+              item(
+                hidden ? <Eye size={14} /> : <EyeOff size={14} />,
+                hidden ? "Show in sidebar" : "Hide from sidebar",
+                () => {
+                  actions.onPrefs(hidden ? "unhide" : "hide", session.id);
+                  onClose();
+                },
+              )}
+            {canDelete && (
+              <button
+                type="button"
+                role="menuitem"
+                className="danger"
+                onClick={() => {
+                  actions.onDelete(session);
+                  onClose();
+                }}
+              >
+                <Trash2 size={14} />
+                <span>Delete…</span>
+              </button>
+            )}
+          </>
+        );
+      }}
+    </PopupMenu>
   );
 }
 
@@ -302,7 +261,7 @@ const SessionRow = memo(function SessionRow({
   );
   const ref = useRef<HTMLDivElement>(null);
   const menuKey = scope + ":" + s.id;
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const [anchor, setAnchor] = useState<Element | null>(null);
   const editing = actions.editing === menuKey;
   const pinned = actions.prefs.pinnedSessions.includes(s.id);
   useEffect(() => {
@@ -449,7 +408,7 @@ const SessionRow = memo(function SessionRow({
               aria-haspopup="menu"
               aria-expanded={actions.menu === menuKey}
               onClick={(e) => {
-                setAnchor(e.currentTarget.getBoundingClientRect());
+                setAnchor(e.currentTarget);
                 actions.setMenu(actions.menu === menuKey ? null : menuKey);
               }}
             >
@@ -527,7 +486,7 @@ function ProjectNode({
     forceOpen,
   );
   const [relatedOpen, setRelatedOpen] = useState(false);
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const [anchor, setAnchor] = useState<Element | null>(null);
   const menuKey = "folder:" + project.path;
   const folder = (op: FolderOp) => {
     actions.setMenu(null);
@@ -620,7 +579,7 @@ function ProjectNode({
             aria-haspopup="menu"
             aria-expanded={actions.menu === menuKey}
             onClick={(e) => {
-              setAnchor(e.currentTarget.getBoundingClientRect());
+              setAnchor(e.currentTarget);
               actions.setMenu(actions.menu === menuKey ? null : menuKey);
             }}
           >
@@ -629,29 +588,34 @@ function ProjectNode({
         </div>
       </div>
       {actions.menu === menuKey && anchor && (
-        <PopMenu
-          anchor={anchor}
+        <PopupMenu
+          at={anchor}
+          width={220}
           onClose={() => actions.setMenu(null)}
           label="Project actions"
         >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => folder("archive")}
-          >
-            <Archive size={14} />
-            <span>Archive all sessions…</span>
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="danger"
-            onClick={() => folder("delete")}
-          >
-            <Trash2 size={14} />
-            <span>Delete all sessions…</span>
-          </button>
-        </PopMenu>
+          {() => (
+            <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => folder("archive")}
+              >
+                <Archive size={14} />
+                <span>Archive all sessions…</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="danger"
+                onClick={() => folder("delete")}
+              >
+                <Trash2 size={14} />
+                <span>Delete all sessions…</span>
+              </button>
+            </>
+          )}
+        </PopupMenu>
       )}
       {expanded && (
         <div className="project-sessions">
@@ -820,67 +784,6 @@ function OtherGroup({
 // How many of a section's sessions wait for the user, as its header says.
 // One assistant (lib/assistants.ts): opening it shows its ongoing topic or
 // a new message for it; it unfolds to its sessions, newest first.
-// A small menu by a row's ⋯ button, kept inside the window.
-function PopMenu({
-  anchor,
-  onClose,
-  label,
-  children,
-}: {
-  anchor: DOMRect;
-  onClose: () => void;
-  label: string;
-  children: React.ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
-  const [pos, setPos] = useState({
-    top: anchor.bottom + 4,
-    left: anchor.right - 220,
-  });
-  useLayoutEffect(() => {
-    const h = ref.current?.offsetHeight ?? 0;
-    setPos({
-      top:
-        anchor.bottom + 4 + h > innerHeight - 8
-          ? Math.max(8, anchor.top - h - 4)
-          : anchor.bottom + 4,
-      left: Math.max(8, Math.min(anchor.right - 220, innerWidth - 228)),
-    });
-  }, [anchor]);
-  useEffect(() => {
-    const down = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as globalThis.Node)) close.current();
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        close.current();
-      }
-    };
-    document.addEventListener("mousedown", down);
-    document.addEventListener("keydown", key);
-    ref.current?.querySelector("button")?.focus();
-    return () => {
-      document.removeEventListener("mousedown", down);
-      document.removeEventListener("keydown", key);
-    };
-  }, []);
-  return createPortal(
-    <div
-      ref={ref}
-      className="row-menu"
-      role="menu"
-      aria-label={label}
-      style={{ top: pos.top, left: pos.left }}
-    >
-      {children}
-    </div>,
-    document.body,
-  );
-}
-
 // Dragging an assistant onto another moves it there (lib/assistants.ts),
 // with pointer events: native drag and drop does not start from the row's
 // buttons in every browser, and touch needs a long press so scrolling still
@@ -1019,7 +922,7 @@ function AssistantRow({
     (n) => keepsNode(n, actions.activeId),
     searching,
   );
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const [anchor, setAnchor] = useState<Element | null>(null);
   const menuKey = "assistant:" + a.dir;
   const latest = nodes[0]?.session;
   // Its sessions and routine runs waiting for the user: one bell; else
@@ -1162,7 +1065,7 @@ function AssistantRow({
             aria-haspopup="menu"
             aria-expanded={actions.menu === menuKey}
             onClick={(e) => {
-              setAnchor(e.currentTarget.getBoundingClientRect());
+              setAnchor(e.currentTarget);
               actions.setMenu(actions.menu === menuKey ? null : menuKey);
             }}
           >
@@ -1171,94 +1074,105 @@ function AssistantRow({
         </div>
       </div>
       {actions.menu === menuKey && anchor && (
-        <PopMenu anchor={anchor} onClose={close} label={`${a.name} actions`}>
-          {a.enabled !== false &&
-            !a.error &&
-            item(<FolderOpen size={14} />, "Open", () => onOpen(a.dir))}
-          {a.enabled !== false &&
-            a.sessions === "continuous" &&
-            item(
-              <MessageSquarePlus size={14} />,
-              "Start fresh",
-              () =>
-                void api(`assistants/${a.dir}/topic`, "POST").then(() =>
-                  onOpen(a.dir),
-                ),
-            )}
-          {a.enabled !== false &&
-            !a.error &&
-            item(<AlarmClock size={14} />, "New routine for it…", () =>
-              newRoutine(a.dir),
-            )}
-          {a.enabled !== false &&
-            !a.error &&
-            !a.ready &&
-            item(
-              <Wrench size={14} />,
-              "Set up…",
-              () => void setUpAssistant(a.dir),
-            )}
-          {!a.error &&
-            item(<Settings size={14} />, "Settings…", () =>
-              openAssistantSettings(a.dir),
-            )}
-          {a.dir === "main" &&
-            item(
-              <RefreshCw size={14} />,
-              "Reload assistants",
-              () => void reloadAssistants(),
-            )}
-          {!a.error && (
+        <PopupMenu
+          at={anchor}
+          width={220}
+          onClose={close}
+          label={`${a.name} actions`}
+        >
+          {() => (
             <>
-              <div className="row-menu-sep" />
-              <div className="row-menu-label">Default agent</div>
-              {AGENT_IDS.map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={a.agent === v}
-                  disabled={installed?.[v] === false && a.agent !== v}
-                  onClick={() => {
-                    close();
-                    if (a.agent !== v)
-                      void api(`assistants/${a.dir}`, "PATCH", {
-                        agent: v,
-                      }).then(assistantsChanged);
-                  }}
-                >
-                  {a.agent === v ? (
-                    <Check size={14} />
-                  ) : (
-                    <AgentIcon agent={v} size={14} />
-                  )}
-                  <span>
-                    {agentLabel(v)}
-                    {installed?.[v] === false && " (not installed)"}
-                  </span>
-                </button>
-              ))}
+              {a.enabled !== false &&
+                !a.error &&
+                item(<FolderOpen size={14} />, "Open", () => onOpen(a.dir))}
+              {a.enabled !== false &&
+                a.sessions === "continuous" &&
+                item(
+                  <MessageSquarePlus size={14} />,
+                  "Start fresh",
+                  () =>
+                    void api(`assistants/${a.dir}/topic`, "POST").then(() =>
+                      onOpen(a.dir),
+                    ),
+                )}
+              {a.enabled !== false &&
+                !a.error &&
+                item(<AlarmClock size={14} />, "New routine for it…", () =>
+                  newRoutine(a.dir),
+                )}
+              {a.enabled !== false &&
+                !a.error &&
+                !a.ready &&
+                item(
+                  <Wrench size={14} />,
+                  "Set up…",
+                  () => void setUpAssistant(a.dir),
+                )}
+              {!a.error &&
+                item(<Settings size={14} />, "Settings…", () =>
+                  openAssistantSettings(a.dir),
+                )}
+              {a.dir === "main" &&
+                item(
+                  <RefreshCw size={14} />,
+                  "Reload assistants",
+                  () => void reloadAssistants(),
+                )}
+              {!a.error && (
+                <>
+                  <div className="row-menu-sep" />
+                  <div className="row-menu-label">Default agent</div>
+                  {AGENT_IDS.map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={a.agent === v}
+                      disabled={installed?.[v] === false && a.agent !== v}
+                      onClick={() => {
+                        close();
+                        if (a.agent !== v)
+                          void api(`assistants/${a.dir}`, "PATCH", {
+                            agent: v,
+                          }).then(assistantsChanged);
+                      }}
+                    >
+                      {a.agent === v ? (
+                        <Check size={14} />
+                      ) : (
+                        <AgentIcon agent={v} size={14} />
+                      )}
+                      <span>
+                        {agentLabel(v)}
+                        {installed?.[v] === false && " (not installed)"}
+                      </span>
+                    </button>
+                  ))}
+                </>
+              )}
+              {movable && (
+                <>
+                  <div className="row-menu-sep" />
+                  {at > 1 &&
+                    item(<ArrowUp size={14} />, "Move up", () =>
+                      move(order[at - 1]),
+                    )}
+                  {at >= 0 &&
+                    at < order.length - 1 &&
+                    item(<ArrowDown size={14} />, "Move down", () =>
+                      move(order[at + 1]),
+                    )}
+                  <div className="row-menu-sep" />
+                  {a.enabled === false
+                    ? item(<Power size={14} />, "Turn on", () => toggle(true))
+                    : item(<PowerOff size={14} />, "Turn off", () =>
+                        toggle(false),
+                      )}
+                </>
+              )}
             </>
           )}
-          {movable && (
-            <>
-              <div className="row-menu-sep" />
-              {at > 1 &&
-                item(<ArrowUp size={14} />, "Move up", () =>
-                  move(order[at - 1]),
-                )}
-              {at >= 0 &&
-                at < order.length - 1 &&
-                item(<ArrowDown size={14} />, "Move down", () =>
-                  move(order[at + 1]),
-                )}
-              <div className="row-menu-sep" />
-              {a.enabled === false
-                ? item(<Power size={14} />, "Turn on", () => toggle(true))
-                : item(<PowerOff size={14} />, "Turn off", () => toggle(false))}
-            </>
-          )}
-        </PopMenu>
+        </PopupMenu>
       )}
       {listed && (
         <>

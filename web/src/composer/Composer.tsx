@@ -46,6 +46,7 @@ import { QuickStart } from "../assistants/QuickStart";
 import type { Starter } from "../lib/assistants";
 import type { ViewItem } from "../transcript/media";
 import { apiUrl } from "../lib/base";
+import { useDismiss } from "../lib/dismiss";
 
 export type SendMode = "send" | "steer" | "queue";
 // What a message carries besides its text: images (their upload, and where
@@ -205,6 +206,12 @@ export function Composer({
           }))
         : [];
   const open = (!!st || !!t || !!tt) && !dismissed && !session.readOnly;
+  // Typing opens the list again.
+  useDismiss(
+    open,
+    () => [ref.current, wrap.current?.querySelector(".command-menu")],
+    () => setDismissed(true),
+  );
   const query = st?.query ?? t?.query ?? tt?.query;
   useEffect(() => setActive(0), [!!st, t?.kind, tt?.delegate, query]);
   // The list changed under the selection (sessions came and went).
@@ -567,12 +574,6 @@ export function Composer({
                   pick(shown[active]);
                   return;
                 }
-              }
-              if (e.key === "Escape") {
-                // Close the menu instead of interrupting the turn.
-                e.preventDefault();
-                setDismissed(true);
-                return;
               }
             }
             if (

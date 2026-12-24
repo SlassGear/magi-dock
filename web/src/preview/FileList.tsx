@@ -86,7 +86,10 @@ export function FileList({
   onDownload: (e: Entry) => void;
 }) {
   const list = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<{ entry: Entry; x: number; y: number }>();
+  const [menu, setMenu] = useState<{
+    entry: Entry;
+    at: { x: number; y: number };
+  }>();
   const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
   // A long press opened the menu: the click that ends it opens nothing.
   const held = useRef(false);
@@ -138,7 +141,7 @@ export function FileList({
             onContextMenu={(ev) => {
               ev.preventDefault();
               cancelHold();
-              setMenu({ entry: e, x: ev.clientX, y: ev.clientY });
+              setMenu({ entry: e, at: { x: ev.clientX, y: ev.clientY } });
             }}
             onKeyDown={(ev) => {
               if (
@@ -147,7 +150,7 @@ export function FileList({
               ) {
                 ev.preventDefault();
                 const r = ev.currentTarget.getBoundingClientRect();
-                setMenu({ entry: e, x: r.left + 24, y: r.bottom });
+                setMenu({ entry: e, at: { x: r.left + 24, y: r.bottom } });
               }
             }}
             onPointerDown={(ev) => {
@@ -161,7 +164,7 @@ export function FileList({
                 timer: window.setTimeout(() => {
                   hold.current = null;
                   held.current = true;
-                  setMenu({ entry: e, x, y });
+                  setMenu({ entry: e, at: { x, y } });
                 }, HOLD_MS),
               };
             }}
@@ -200,8 +203,7 @@ export function FileList({
       </div>
       {menu && (
         <FileMenu
-          x={menu.x}
-          y={menu.y}
+          at={menu.at}
           here={here}
           name={menu.entry.name}
           path={absolutePath(menu.entry.path, cwd)}
@@ -222,8 +224,7 @@ export function FileList({
 
 // An entry's menu, at the point it was asked for.
 export function FileMenu({
-  x,
-  y,
+  at,
   here,
   name,
   path,
@@ -231,8 +232,7 @@ export function FileMenu({
   onDownload,
   onClose,
 }: {
-  x: number;
-  y: number;
+  at: { x: number; y: number };
   here?: boolean;
   name: string;
   // What Copy path copies (absolutePath).
@@ -246,8 +246,7 @@ export function FileMenu({
   const away = here === false;
   return (
     <PopupMenu
-      x={x}
-      y={y}
+      at={at}
       label={`${name} actions`}
       className="file-menu"
       onClose={onClose}
