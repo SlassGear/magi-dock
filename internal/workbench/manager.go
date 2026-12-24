@@ -203,6 +203,8 @@ type Manager struct {
 	catalog  *NativeCatalog
 	changes  *notifier
 	prefsMu  sync.Mutex
+	// Conversations' newest pages (history_kept.go).
+	kept keptPages
 	// The Go heap limit set last (memlimit.go).
 	memMu    sync.Mutex
 	memLimit int64
@@ -1841,6 +1843,7 @@ func (m *Manager) moveSessionRows(oldID, newID string) {
 	_ = m.store.setting("options:"+newID, m.options(oldID))
 	_ = m.store.deleteSetting("options:" + oldID)
 	_, _ = m.store.db.Exec(`DELETE FROM sessions WHERE id=?`, oldID)
+	m.kept.drop(oldID)
 	// An assistant's topic names the session by its first id.
 	go m.topicMoved(oldID, newID)
 }

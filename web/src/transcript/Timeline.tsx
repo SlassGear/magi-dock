@@ -17,6 +17,7 @@ import {
   ChevronRight,
   FileText,
   GitFork,
+  RotateCw,
 } from "lucide-react";
 import { splitFiles } from "./files";
 import { routineLabel } from "../routines/when";
@@ -923,6 +924,8 @@ export function Timeline({
   running = false,
   waiting,
   startedAt,
+  updating,
+  onRetry,
   hasMore,
   loadingEarlier,
   empty,
@@ -940,6 +943,10 @@ export function Timeline({
   running?: boolean;
   waiting?: boolean;
   startedAt?: number | null;
+  // What shows is the page kept from the last time: the record is being
+  // read behind it, or could not be. Nothing in it can be answered.
+  updating?: "reading" | "failed";
+  onRetry?: () => void;
   hasMore: boolean;
   loadingEarlier: boolean;
   // Over the timeline while it has nothing to show yet.
@@ -953,24 +960,26 @@ export function Timeline({
   diagrams.current ??= new DiagramCache();
   const { rows: blocks, kids } = useMemo(() => layout(state), [state]);
   const asks = useMemo(
-    () => askStates(state.keys.map((k) => state.blocks.get(k)!)),
-    [state],
+    () =>
+      askStates(updating ? [] : state.keys.map((k) => state.blocks.get(k)!)),
+    [state, updating],
   );
   const forks = useMemo(
     () =>
       forkPoints(
-        state.keys.map((k) => state.blocks.get(k)!),
+        updating ? [] : state.keys.map((k) => state.blocks.get(k)!),
         running,
       ),
-    [state, running],
+    [state, running, updating],
   );
   // Each agent shows a plan that waits for a decision its own way.
   const planKey = useMemo(() => {
+    if (updating) return undefined;
     const blocks = state.keys.map((k) => state.blocks.get(k)!);
     return agent === "agy"
       ? agyPendingPlan(blocks, attention === "plan")
       : pendingPlan(blocks);
-  }, [state, agent, attention]);
+  }, [state, agent, attention, updating]);
   const source = useMemo(
     () =>
       attentionSource(
@@ -1136,7 +1145,9 @@ export function Timeline({
   const unloaded =
     attention === "question" && !source && (hasMore || hunt > 0 || missed);
 
-  // Keep the reading position when an older page is prepended.
+  // Keep the reading position when an older page is prepended, or the first
+  // rows go.
+  const reading = useRef<{ key: string; into: number } | null>(null);
   const previousFirst = useRef(first);
   useLayoutEffect(() => {
     const before = previousFirst.current;
@@ -1146,6 +1157,14 @@ export function Timeline({
     const index = itemOf(rows, before);
     if (index > 0)
       el.scrollTop += virtual.getOffsetForIndex(index, "start")?.[0] ?? 0;
+    else if (index < 0 && !stick.current && reading.current) {
+      // The page read took the place of the kept one and starts later.
+      const { key, into } = reading.current;
+      const at = rows.findIndex((r) => r.key === key);
+      if (at >= 0)
+        el.scrollTop =
+          (virtual.getOffsetForIndex(at, "start")?.[0] ?? 0) + into;
+    }
   }, [first]);
 
   // Folded, a page of history may be a few lines: load until the view is
@@ -1174,6 +1193,10 @@ export function Timeline({
     if (!el) return;
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
     setNearTop(el.scrollTop < 400);
+    const seen = virtual.getVirtualItems().find((v) => v.end > el.scrollTop);
+    reading.current = seen
+      ? { key: rows[seen.index].key, into: el.scrollTop - seen.start }
+      : null;
     if (stick.current) setBehind(false);
     const e = earlier.current;
     if (el.scrollTop < 150 && e.hasMore && !e.loadingEarlier) e.onLoadEarlier();
@@ -1269,7 +1292,17 @@ export function Timeline({
             </span>
           </button>
         )}
-        {behind && (
+        {updating === "reading" && !behind && (
+          <div className="timeline-updating" role="status">
+            Updating…
+          </div>
+        )}
+        {updating === "failed" && (
+          <button type="button" className="new-output" onClick={onRetry}>
+            <RotateCw size={13} /> Shown as last seen · Try again
+          </button>
+        )}
+        {behind && updating !== "failed" && (
           <button
             type="button"
             className="new-output"

@@ -18,7 +18,7 @@ const (
 )
 
 // memoryLimit is the limit for this many sessions, pinned being those not
-// active, and at least half as much again as what the heap holds (live).
+// active (a page of each is kept, history_kept.go), and at least half as much again as what the heap holds (live).
 func memoryLimit(active, pinned int, live int64) int64 {
 	want := int64(memBase + active*memActive + pinned*memPinned)
 	return min(max(want, live+live/2, memLeast), memMost)

@@ -88,6 +88,7 @@ Nothing grows with uptime or with the number of sessions shown (retention.go):
 - **Rows of sessions gone.** An hourly pass records which sessions exist (`session_seen`: listed by the CLIs, or loaded here) and drops the rows of sessions not seen for 7 days: options, telemetry, goal, usage cache, preview tabs and file previews, activity counts, display names. It changes nothing when the list cannot be read or is empty. Creation request records go after 7 days. A session's first id (a workbench token) leaves no rows behind once it has its native id.
 - **In memory:**
   - A session's runtime outlives its engine by 15 minutes when nothing waits on it (no request, queue, question or running server). It is rebuilt from the store when the session is opened again.
+  - Conversations' newest pages (history_kept.go): the page a session opens with, gzipped, as last read, without the images in it. `GET /api/history?kept=1` answers with it, so opening a session shows it at once while the record is read behind; the record's page then takes its place, and until then nothing in it can be answered or forked. It is kept only when a page was read anyway: no record is read, engine started or image loaded for it, and nothing is written to disk, so a restart empties it. At most 2 MB each and 16 MB together, the least recently used going first; those of sessions neither pinned nor active go hourly, and a deleted session's at once.
   - A sleeping engine's leftovers (the last Codex turn request, task output names, speed samples) are dropped when it stops.
   - Capability caches go after 2 minutes.
   - The Go heap's soft limit follows the sessions in use (memlimit.go): 40 MB, plus 2 MB for each active session and 1 MB for each other pinned one, at least half as much again as the heap holds, between 48 and 128 MB. It is set at start, when pins change and every 15 seconds. A limit close to what is held makes the collector run all the time. The agents' processes are not counted.
@@ -146,7 +147,7 @@ Main endpoints:
 | --- | --- |
 | `GET /api/sessions` | All sessions (native and managed) with status |
 | `POST /api/sessions` | Create a session: `{agent, cwd, initialMessage, options?, requestID}`, or `command: {name, args}` instead of a first message for a command that starts one (`fresh: "start"`) |
-| `GET /api/history?session=&limit=&before=` | A page of native history, newest first |
+| `GET /api/history?session=&limit=&before=` | A page of native history, newest first; with `kept=1` instead, the newest page as it was last read, 204 without one |
 | `GET /api/events` | Server-sent events |
 | `POST /api/sessions/{id}/send` | `{text}`; `queue: true` queues during a turn, `steer: true` steers (a command, or a Claude, agy or dsh skill, is queued, with `reason`) |
 | `POST /api/sessions/{id}/queue/{qid}/steer`, `DELETE …/queue/{qid}`, `POST …/queue-resume` | The queue |

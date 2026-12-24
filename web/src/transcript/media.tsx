@@ -515,6 +515,12 @@ export function MediaList({
           case "path":
             return <PathChip key={i} path={m.path} />;
           case "omitted":
+            if (m.later)
+              return (
+                <span key={i} className="media-missing">
+                  <ImageIcon size={13} /> Image not loaded yet
+                </span>
+              );
             return (
               <span key={i} className="media-missing">
                 <ImageOff size={13} /> {omittedText(m.bytes)}

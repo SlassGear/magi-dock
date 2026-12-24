@@ -207,7 +207,9 @@ export default function App() {
     text: string;
     images: string[];
     at: number;
-    from: number;
+    // The rows there were: its echo is not one of them. (Not how many: the
+    // record's page may take the place of the kept one meanwhile.)
+    before: Set<string>;
   } | null>(null);
   // Images and videos open in the popup viewer.
   const [viewer, setViewer] = useState<{
@@ -1323,7 +1325,7 @@ export default function App() {
         text,
         images: attached.images.map((i) => i.url),
         at: Date.now(),
-        from: transcript.state.keys.length,
+        before: new Set(transcript.state.keys),
       });
     try {
       const res = await act("send", { text, queue, images, files });
@@ -1573,7 +1575,8 @@ export default function App() {
   const pendingSend = sending?.session === current?.id ? sending : null;
   useEffect(() => {
     if (!sending) return;
-    const echoed = transcript.state.keys.slice(sending.from).some((k) => {
+    const echoed = transcript.state.keys.some((k) => {
+      if (sending.before.has(k)) return false;
       const b = transcript.state.blocks.get(k)!;
       return (
         b.kind === "user" &&
@@ -2240,6 +2243,8 @@ export default function App() {
                     }
                     waiting={current.status === "waiting"}
                     startedAt={turnSince}
+                    updating={transcript.updating}
+                    onRetry={transcript.retry}
                     hasMore={transcript.hasMore}
                     loadingEarlier={transcript.loadingEarlier}
                     empty={

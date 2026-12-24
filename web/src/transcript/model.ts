@@ -19,8 +19,8 @@ export type Media =
   | { kind: "path"; path: string }
   | { kind: "url"; url: string }
   // Left out of the record sent to the page; upload: the workbench's copy,
-  // when it was added there.
-  | { kind: "omitted"; bytes?: number; upload?: string };
+  // when it was added there; later: it comes with the record, being read.
+  | { kind: "omitted"; bytes?: number; upload?: string; later?: boolean };
 
 export type StepStatus = "pending" | "in_progress" | "completed";
 export type Step = {

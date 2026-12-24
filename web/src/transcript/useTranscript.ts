@@ -34,6 +34,7 @@ export type RecordRemains = {
 
 type Action =
   | { type: "reset" }
+  | { type: "kept"; page: State }
   | { type: "live"; events: WorkbenchEvent[]; agent: Agent }
   | { type: "initial"; page: State }
   | { type: "earlier"; page: State }
@@ -69,22 +70,49 @@ export function loadInitial(cur: State, page: State): State {
   return { keys, blocks, liveStart: page.keys.length };
 }
 
-function reducer(s: State, a: Action): State {
+type SettledAction = Exclude<
+  Action,
+  { type: "reset" | "kept" | "initial" | "reconcile" }
+>;
+
+function step(s: State, a: SettledAction): State {
   switch (a.type) {
-    case "reset":
-      return emptyState();
     case "live":
       return applyEvents(s, a.events, { agent: a.agent, history: false });
-    case "initial":
-      return loadInitial(s, a.page);
     case "earlier":
       return prepend(s, a.page);
-    case "reconcile":
-      return reconcile(s, a.page) ?? s;
     case "follow":
       return follow(s, a.events, a.agent);
     case "settle":
       return settled(s);
+  }
+}
+
+// What is shown and, while that starts with the page kept from the last
+// time, what came since without it: the record's page goes on from there, so
+// nothing only the kept page had is left.
+export type Shown = { state: State; since: State | null };
+
+export const emptyShown = (): Shown => ({ state: emptyState(), since: null });
+
+export function reducer(s: Shown, a: Action): Shown {
+  switch (a.type) {
+    case "reset":
+      return emptyShown();
+    case "kept":
+      return { state: loadInitial(s.state, a.page), since: s.state };
+    case "initial":
+      return { state: loadInitial(s.since ?? s.state, a.page), since: null };
+    case "reconcile": {
+      // The record was read after all: the kept page has served.
+      const next = reconcile(s.since ?? s.state, a.page);
+      return next ? { state: next, since: null } : s;
+    }
+    default:
+      return {
+        state: step(s.state, a),
+        since: s.since && step(s.since, a),
+      };
   }
 }
 
@@ -105,7 +133,11 @@ export function useTranscript(
   session: Session | undefined,
   onError: (e: unknown) => void,
 ) {
-  const [state, dispatch] = useReducer(reducer, undefined, emptyState);
+  const [{ state, since }, dispatch] = useReducer(
+    reducer,
+    undefined,
+    emptyShown,
+  );
   const [approvals, setApprovals] = useState<Map<string, WorkbenchEvent>>(
     new Map(),
   );
@@ -126,6 +158,8 @@ export function useTranscript(
   const before = useRef<string | undefined>(undefined);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const sinceRef = useRef(since);
+  sinceRef.current = since;
   const busy = useRef(false);
   // The last status seen, to tell a new turn from an approval resuming one.
   const lastStatus = useRef("");
@@ -140,6 +174,7 @@ export function useTranscript(
   errorRef.current = onError;
   // Bumped to load the history again from the newest page.
   const [generation, setGeneration] = useState(0);
+  const retry = useCallback(() => setGeneration((g) => g + 1), []);
 
   const page = useCallback(
     (cursor?: string, limit = 200) =>
@@ -163,9 +198,20 @@ export function useTranscript(
     busy.current = BUSY.includes(session?.status ?? "");
     lastStatus.current = session?.status ?? "";
     let cancelled = false;
+    let read = false;
+    // The page as it was last read, at once, while the record is read again.
+    fetch(apiUrl(`history?session=${encodeURIComponent(id)}&kept=1`))
+      .then((r) => (r.status === 200 ? (r.json() as Promise<Page>) : null))
+      .then((p) => {
+        if (cancelled || read || !p?.events.length) return;
+        // A tool without a result may have one by now: not interrupted.
+        dispatch({ type: "kept", page: fromHistory(p.events, agent, true) });
+      })
+      .catch(() => {});
     page()
       .then((p) => {
         if (cancelled) return;
+        read = true;
         dispatch({
           type: "initial",
           page: fromHistory(
@@ -181,7 +227,12 @@ export function useTranscript(
         setHasMore(p.hasMore);
         setRecordMissing(p.recordMissing ?? null);
       })
-      .catch((e) => !cancelled && errorRef.current(e))
+      .catch((e) => {
+        if (cancelled) return;
+        // What was kept stays: nothing in it is known to still run.
+        if (!busy.current) dispatch({ type: "settle" });
+        errorRef.current(e);
+      })
       .finally(() => !cancelled && setLoading(false));
     // Approvals raised before this page subscribed are not in the event stream.
     getJSON<{
@@ -230,11 +281,12 @@ export function useTranscript(
       page()
         .then((p) => {
           const tail = fromHistory(p.events, agent, false);
-          const next = reconcile(stateRef.current, tail);
+          const kept = sinceRef.current;
+          const next = reconcile(kept ?? stateRef.current, tail);
           if (next) {
             dispatch({ type: "reconcile", page: tail });
             // Started over from this page: earlier ones go on from it.
-            if (tail.keys.length && next.keys[0] === tail.keys[0]) {
+            if (kept || (tail.keys.length && next.keys[0] === tail.keys[0])) {
               before.current = p.before;
               setHasMore(p.hasMore);
             }
@@ -344,6 +396,14 @@ export function useTranscript(
 
   return {
     state,
+    // The record is still being read behind what was kept.
+    updating:
+      since === null
+        ? undefined
+        : loading
+          ? ("reading" as const)
+          : ("failed" as const),
+    retry,
     approvals,
     hasMore,
     loading,

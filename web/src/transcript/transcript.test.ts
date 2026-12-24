@@ -11,7 +11,7 @@ import {
   withSending,
   type State,
 } from "./reducer";
-import { loadInitial } from "./useTranscript";
+import { emptyShown, loadInitial, reducer } from "./useTranscript";
 import { askStates } from "./questions";
 import { shapeUserText } from "./claude";
 import {
@@ -202,6 +202,48 @@ describe("claude adapter", () => {
     ]);
   });
 
+  it("is done with the kept page once a later read succeeds", () => {
+    // The record could not be read; then a turn ran and its record was.
+    let s = reducer(emptyShown(), {
+      type: "kept",
+      page: fromHistory(history.slice(0, 2), "claude", true),
+    });
+    s = reducer(s, { type: "live", events: live, agent: "claude" });
+    const early = fromHistory(history.slice(0, 3), "claude", false);
+    expect(reducer(s, { type: "reconcile", page: early }).since).toBeTruthy();
+    s = reducer(s, {
+      type: "reconcile",
+      page: fromHistory(history, "claude", false),
+    });
+    expect(s.since).toBeNull();
+    expect(shape(s.state)).toEqual(
+      shape(fromHistory(history, "claude", false)),
+    );
+  });
+
+  it("leaves an image of the kept page for the record's page", () => {
+    const s = fromHistory(
+      [
+        {
+          seq: 0,
+          session: "s",
+          kind: "native",
+          time: "",
+          data: {
+            type: "user",
+            uuid: "u",
+            message: {
+              content: [{ type: "image", omitted: true, later: true }],
+            },
+          },
+        },
+      ],
+      "claude",
+      true,
+    );
+    expect(blocks(s)[0].media).toEqual([{ kind: "omitted", later: true }]);
+  });
+
   it("waits for the CLI to write the latest record before reconciling", () => {
     const liveState = applyEvents(emptyState(), live, {
       agent: "claude",
@@ -301,6 +343,33 @@ describe("claude adapter", () => {
     // Nothing in common with the page: it starts over from there.
     const s = reconcile(before, fromHistory(records(50, 60), "codex", false))!;
     expect(s.keys).toEqual(ids(50, 60));
+  });
+
+  it("shows the kept page first, then only what the record has", () => {
+    const kept = fromHistory(history.slice(0, 3), "claude", true);
+    const page = fromHistory(history.slice(2), "claude", false);
+    const more = ev("delta", {
+      channel: "text",
+      item: "m9",
+      text: "And now",
+    });
+    let s = reducer(emptyShown(), { type: "kept", page: kept });
+    expect(s.state.keys).toEqual(kept.keys);
+    expect(s.state.blocks.get("toolu_1")!.tool!.status).toBe("running");
+    s = reducer(s, { type: "live", events: [more], agent: "claude" });
+    expect(s.state.keys).toHaveLength(kept.keys.length + 1);
+    s = reducer(s, { type: "initial", page });
+    expect(s.since).toBeNull();
+    // As without a kept page: what only that had is gone, what came live is
+    // there once.
+    let plain = reducer(emptyShown(), {
+      type: "live",
+      events: [more],
+      agent: "claude",
+    });
+    plain = reducer(plain, { type: "initial", page });
+    expect(shape(s.state)).toEqual(shape(plain.state));
+    expect(blocks(s.state).filter((b) => b.text === "And now")).toHaveLength(1);
   });
 
   it("follows records another client writes without duplicating", () => {

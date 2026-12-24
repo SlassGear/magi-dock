@@ -17,6 +17,7 @@ import type { Context, Draft } from "./reducer";
 import { stripAnsi } from "./ansi";
 
 export function imageMedia(c: Record<string, unknown>): Media {
+  if (c.later === true) return { kind: "omitted", later: true };
   if (c.omitted === true)
     return {
       kind: "omitted",

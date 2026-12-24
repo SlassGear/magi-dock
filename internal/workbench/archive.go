@@ -110,6 +110,7 @@ func (m *Manager) forgetDeleted(id string) error {
 		maps.DeleteFunc(m.sessions, func(_ string, v *runtime) bool { return v == r })
 	}
 	m.mu.Unlock()
+	m.kept.forget(id)
 	if err := m.store.Forget(id); err != nil {
 		return err
 	}

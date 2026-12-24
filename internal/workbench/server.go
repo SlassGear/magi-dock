@@ -1090,6 +1090,10 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		s.serveUpload(w, r, strings.TrimPrefix(path, "uploads/"))
 	case path == "history" && r.Method == "GET":
 		id := r.URL.Query().Get("session")
+		if r.URL.Query().Get("kept") != "" {
+			m.keptHistory(w, r, id)
+			return
+		}
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		if limit <= 0 || limit > 500 {
 			limit = 200
@@ -1109,6 +1113,7 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			fork = &f
 		}
 		m.mu.Unlock()
+		deletions := m.kept.deletions()
 		var v HistoryPage
 		var err error
 		if fork != nil {
@@ -1139,6 +1144,11 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			v.Events = dropLiveTurnSummary(v.Events)
 		}
 		writeJSON(w, v)
+		// The next time this session is opened it shows at once
+		// (history_kept.go).
+		if fork == nil && native.NativeID != "" && limit == historyPageSize && r.URL.Query().Get("before") == "" && len(v.Events) > 0 {
+			go m.keepHistory(native.ID, v, deletions)
+		}
 	case path == "download" && (r.Method == "GET" || r.Method == "HEAD"):
 		s.download(w, r)
 	case (path == "media" || path == "thumb") && r.Method == "GET":

@@ -173,6 +173,9 @@ func (m *Manager) Tidy() {
 	if err := m.Reconcile(); err != nil {
 		fmt.Fprintln(os.Stderr, "reconcile sessions:", err)
 	}
+	if err := m.tidyHistoryPages(); err != nil {
+		fmt.Fprintln(os.Stderr, "tidy conversations' pages:", err)
+	}
 	// Routine runs: a month; runs that never reported back end.
 	m.tidyRoutines(time.Now())
 	// Who opened and ended terminals: a week, like the rest.
