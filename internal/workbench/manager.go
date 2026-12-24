@@ -435,6 +435,9 @@ func (m *Manager) start(id string, quiet bool) error {
 		}
 	}
 	m.releaseDshRun(id)
+	if err := m.checkPendingFork(id); err != nil {
+		return err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.find(id)

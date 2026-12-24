@@ -217,19 +217,26 @@ func (m *Manager) releaseDshRun(id string) {
 // wakeDshSchedules starts the sleeping engines a task is due in.
 func (m *Manager) wakeDshSchedules(now time.Time) {
 	m.mu.Lock()
-	var due []string
+	var due, stuck []string
 	for id, t := range m.dshSchedules {
 		next := t.next()
 		if m.closing || next.IsZero() || next.After(now.Add(dshScheduleLead)) || now.Before(t.wait) {
 			continue
 		}
 		if r := m.find(id); r != nil && r.proc != nil {
-			continue
+			if r.ready || r.session.Status != "error" {
+				continue
+			}
+			stuck = append(stuck, r.session.ID)
 		}
 		t.wait = now.Add(dshScheduleRetry)
 		due = append(due, id)
 	}
 	m.mu.Unlock()
+	// dsh runs but could not open the session: it is asked again.
+	for _, id := range stuck {
+		_ = m.Stop(id, true)
+	}
 	for _, id := range due {
 		if err := m.Attach(id); err != nil {
 			continue

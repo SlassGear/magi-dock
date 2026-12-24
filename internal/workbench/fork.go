@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -139,6 +140,26 @@ func (m *Manager) forked(r *runtime, oldID string) {
 	r.fork = nil
 	_ = m.store.deleteSetting("fork:" + oldID)
 	_ = m.store.deleteSetting("fork:" + r.session.ID)
+}
+
+// checkPendingFork looks for a Claude fork's reply again as its engine
+// starts: the source may have been compacted or rewound past it since.
+func (m *Manager) checkPendingFork(id string) error {
+	m.mu.Lock()
+	var f forkSource
+	r := m.find(id)
+	if r != nil && r.fork != nil && r.proc == nil && r.session.Agent == "claude" && r.session.NativeID == "" {
+		f = *r.fork
+	}
+	m.mu.Unlock()
+	if f.At == "" {
+		return nil
+	}
+	src := Session{ID: nativeKey("claude", f.From), Agent: "claude", NativeID: f.From}
+	if _, err := m.catalog.forkCut(src, f.At); err != nil {
+		return fmt.Errorf("this fork can no longer start from the reply you chose, as its source went on (%w); fork again from a later reply", err)
+	}
+	return nil
 }
 
 // attachPendingFork gives a Claude fork waiting for its first message a

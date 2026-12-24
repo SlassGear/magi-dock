@@ -37,6 +37,15 @@ describe("where a session can be forked", () => {
     expect(
       points([user("u"), reply("a"), user("s", { steered: true }), reply("b")]),
     ).toEqual(["b"]);
+    // DSH's record does not mark a steer; both replies name turn 4.
+    expect(
+      points([
+        user("u"),
+        reply("a", { cut: "4" }),
+        user("s"),
+        reply("b", { cut: "4" }),
+      ]),
+    ).toEqual(["b"]);
     expect(
       points([
         user("u"),

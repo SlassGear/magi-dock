@@ -133,6 +133,8 @@ func (m *Manager) dshReceive(r *runtime, v map[string]any) {
 				r.dshRuns = map[string]bool{}
 			}
 			r.dshRuns[child] = true
+			r.last = time.Now()
+			return
 		}
 		r.childBusy[child] = p["busy"] == true
 		m.dshAgent(r, child, str(p["reason"]))

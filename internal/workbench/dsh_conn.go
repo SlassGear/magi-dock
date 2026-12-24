@@ -250,6 +250,10 @@ func (c *dshConn) Input(v any) error {
 	case "job/kill":
 		return c.call("job/kill", request(map[string]any{"jobId": p["jobId"]}), c.answer(id, nil))
 	case "subagent/stop":
+		if child := str(p["sessionId"]); c.runs[child] {
+			// A conversation of its own, which a scheduled task started.
+			return c.call("session/cancel", map[string]any{"request": map[string]any{"sessionId": child}}, c.answer(id, nil))
+		}
 		return c.call("subagents/interruptByUser", map[string]any{"childSessionId": p["sessionId"]}, c.answer(id, nil))
 	case "job/output":
 		stream := "output:" + str(id)
@@ -478,9 +482,11 @@ func (c *dshConn) ran(session string) []map[string]any {
 		_ = c.follow("child:"+session, map[string]any{"kind": "session", "sessionId": session})
 	}
 	c.runs[session] = true
-	started := dshChild(session, "", true)
-	obj(started["params"])["run"] = true
-	return []map[string]any{started}
+	// Whether it works is told by its own turns: dsh also names the last run's
+	// conversation here, only to look at it, before it starts the next.
+	run := dshChild(session, "", false)
+	obj(run["params"])["run"] = true
+	return []map[string]any{run}
 }
 
 func (c *dshConn) follow(id string, address map[string]any) error {

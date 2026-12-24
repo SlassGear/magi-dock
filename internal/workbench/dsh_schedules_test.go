@@ -185,13 +185,41 @@ func TestDshConnSchedules(t *testing.T) {
 	}
 	c.receive(map[string]any{"run": "s1"})
 	c.receive(map[string]any{"run": "s9"})
-	if len(told) != 1 || obj(told[0]["params"])["id"] != "s9" || p.sent[len(p.sent)-1]["open"] != "session/follow" {
+	if len(told) != 1 || obj(told[0]["params"])["id"] != "s9" || obj(told[0]["params"])["busy"] == true || p.sent[len(p.sent)-1]["open"] != "session/follow" {
 		t.Fatalf("told %v, sent %v", told, p.sent)
 	}
 	told = nil
 	c.receive(map[string]any{"id": p.sent[2]["id"], "value": []any{map[string]any{"id": "t", "title": "Nightly", "lastDelivery": map[string]any{"targetSessionId": "s9"}}}})
 	if len(told) != 2 || told[0]["method"] != "dsh/schedules" || obj(told[1]["params"])["name"] != "Nightly" {
 		t.Errorf("told %v", told)
+	}
+	// Stop ends its turn; it is no subagent.
+	if err := c.Input(dshRequest("stop", "subagent/stop", map[string]any{"sessionId": "s9"})); err != nil {
+		t.Fatal(err)
+	}
+	if last := p.sent[len(p.sent)-1]; last["call"] != "session/cancel" || obj(obj(last["args"])["request"])["sessionId"] != "s9" {
+		t.Errorf("sent %v", last)
+	}
+}
+
+// An engine that could not open the session is started again for its task.
+func TestDshSchedulesWakeStuck(t *testing.T) {
+	m, r, _ := dshTestManager(t)
+	starts, now := 0, time.Now()
+	m.launch = func(Session, func(map[string]any), func(error)) (Process, error) {
+		starts++
+		return nil, os.ErrNotExist
+	}
+	m.dshSchedules["dsh:s1"] = &dshTasks{Key: "s1", Tasks: []dshTask{{ID: "t", Next: now.UTC().Format(time.RFC3339)}}}
+	r.ready = false
+	m.wakeDshSchedules(now)
+	if starts != 0 {
+		t.Error("stopped an engine that is starting")
+	}
+	r.session.Status = "error"
+	m.wakeDshSchedules(now)
+	if starts != 1 {
+		t.Errorf("started %d times", starts)
 	}
 }
 

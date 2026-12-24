@@ -101,12 +101,7 @@ func gitChanges(dir string) (changes, error) {
 		}
 		base = strings.TrimSpace(string(out))
 	}
-	names, err := command(root, "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", base, "--").Output()
-	if err != nil {
-		return c, failed(err)
-	}
-	tracked := zeroSplit(names)
-	diff := command(root, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", base, "--")
+	diff := command(root, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--raw", "-z", "-p", base, "--")
 	out, err := diff.StdoutPipe()
 	if err != nil {
 		return c, err
@@ -114,7 +109,13 @@ func gitChanges(dir string) (changes, error) {
 	if err := diff.Start(); err != nil {
 		return c, err
 	}
-	// The diffs come in the order of the names, one for each.
+	// The names come first, so both are of the same moment, and then the
+	// diffs in their order, one for each.
+	in := bufio.NewReaderSize(out, 64<<10)
+	tracked, err := rawNames(in)
+	if err != nil {
+		return c, err
+	}
 	// Two when it became another kind of file, such as a link.
 	n, last, part, all := -1, "", "", true
 	flush := func() {
@@ -122,7 +123,7 @@ func gitChanges(dir string) (changes, error) {
 			c.add(tracked[n], part, all)
 		}
 	}
-	read := splitDiff(out, func(text string, whole bool) {
+	read := splitDiff(in, func(text string, whole bool) {
 		head, _, _ := strings.Cut(text, "\n")
 		if n >= 0 && head == last {
 			part, all = part+text, all && whole
@@ -138,7 +139,7 @@ func gitChanges(dir string) (changes, error) {
 	if read != nil {
 		return c, read
 	}
-	names, err = command(root, "ls-files", "-z", "--others", "--exclude-standard").Output()
+	names, err := command(root, "ls-files", "-z", "--others", "--exclude-standard").Output()
 	if err != nil {
 		return c, failed(err)
 	}
@@ -154,6 +155,26 @@ func gitChanges(dir string) (changes, error) {
 	return c, nil
 }
 
+// rawNames reads the list before git's diffs (--raw -z): for each file
+// ":<modes, ids and what happened>\x00<name>\x00", and an empty one at the end.
+func rawNames(in *bufio.Reader) ([]string, error) {
+	var out []string
+	for {
+		head, err := in.ReadString(0)
+		if err == io.EOF || err == nil && head == "\x00" {
+			return out, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		name, err := in.ReadString(0)
+		if err != nil {
+			return nil, errors.New("git's list of changes ends early")
+		}
+		out = append(out, strings.TrimSuffix(name, "\x00"))
+	}
+}
+
 func zeroSplit(b []byte) []string {
 	var out []string
 	for _, s := range strings.Split(string(b), "\x00") {
@@ -166,8 +187,7 @@ func zeroSplit(b []byte) []string {
 
 // splitDiff gives each file's part of a git diff, without holding more of a
 // large one than would be shown.
-func splitDiff(r io.Reader, file func(text string, whole bool)) error {
-	in := bufio.NewReaderSize(r, 64<<10)
+func splitDiff(in *bufio.Reader, file func(text string, whole bool)) error {
 	var part strings.Builder
 	open, whole, start := false, true, true
 	end := func() {

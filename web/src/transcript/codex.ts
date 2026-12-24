@@ -78,6 +78,11 @@ function deniedAction(action: Record<string, unknown>): string[] {
     case "execve":
       lines[0] = [text(action.program), JSON.stringify(action.argv)].join(" ");
       break;
+    case "command":
+      break;
+    default:
+      // A kind this page does not know: as Codex sent it.
+      return [JSON.stringify(action)];
   }
   if (action.cwd) lines.push("in " + text(action.cwd));
   return lines;

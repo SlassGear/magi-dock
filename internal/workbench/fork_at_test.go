@@ -127,6 +127,22 @@ func TestForkFromReply(t *testing.T) {
 	if kept.At != "a1" {
 		t.Errorf("kept %+v", kept)
 	}
+	// The source is looked at again before the fork's first start.
+	m.catalog.mu.Lock()
+	m.catalog.paths["claude:src-native"] = path
+	m.catalog.mu.Unlock()
+	if err := m.checkPendingFork(id); err != nil {
+		t.Error(err)
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.WriteString(`{"type":"system","subtype":"compact_boundary","uuid":"c","logicalParentUuid":"a1"}` + "\n" + `{"type":"user","uuid":"u2","parentUuid":"c","message":{"content":"two"}}` + "\n")
+	f.Close()
+	if err := m.checkPendingFork(id); err == nil || !strings.Contains(err.Error(), "fork again") {
+		t.Errorf("a source compacted since: %v", err)
+	}
 	launched := Session{ID: id, Agent: "claude", fork: &kept}
 	launched.run.Binary = "/nonexistent/claude"
 	if _, args, _ := agentCommand(launched); !strings.Contains(strings.Join(args, " "), "--session-id "+kept.Session+" --resume-session-at a1") {

@@ -22,6 +22,7 @@ func TestIdleRuntimesAndCachesAreDropped(t *testing.T) {
 	keep("engine", &runtime{session: Session{Status: "idle"}, proc: &fakeProcess{}})
 	keep("queued", &runtime{session: Session{Status: "sleeping"}, queue: []queued{{Text: "later"}}})
 	keep("asking", &runtime{session: Session{Status: "sleeping", Attention: "question"}})
+	keep("denied", &runtime{session: Session{Status: "sleeping"}, denied: map[string]map[string]any{"r": {}}})
 	keep("service", &runtime{session: Session{Status: "sleeping"}, previews: map[string]*Preview{"p": {}}})
 	m.mu.Unlock()
 	stale := time.Now().Add(-metadataKeep - time.Second)
@@ -35,7 +36,7 @@ func TestIdleRuntimesAndCachesAreDropped(t *testing.T) {
 		left = append(left, id)
 	}
 	m.mu.Unlock()
-	if len(left) != 5 || m.sessions["asleep"] != nil {
+	if len(left) != 6 || m.sessions["asleep"] != nil {
 		t.Fatalf("runtimes left %v", left)
 	}
 	// Quotas age out; capabilities stay (refreshed on schedule).

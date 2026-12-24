@@ -180,6 +180,14 @@ describe("Codex auto-review", () => {
     const allowed = after("review_allowed", { id: "r3", running: false });
     expect(allowed.denied).toBe("");
     expect(allowed.text).toContain("Allowed once. Codex was told; send a");
+    const unknown = run({
+      ...denied,
+      params: {
+        ...denied.params,
+        action: { type: "newKind", path: "/etc/x" },
+      },
+    });
+    expect(unknown[0].text).toContain('{"type":"newKind","path":"/etc/x"}');
     const huge = run({
       ...denied,
       params: {
