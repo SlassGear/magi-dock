@@ -903,6 +903,7 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			bad(w, err)
 			return
 		}
+		m.AdjustMemory()
 		writeJSON(w, p)
 	case path == "workspaces" && r.Method == "GET":
 		v, err := m.catalog.Workspaces()

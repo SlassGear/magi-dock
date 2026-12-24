@@ -203,6 +203,9 @@ type Manager struct {
 	catalog  *NativeCatalog
 	changes  *notifier
 	prefsMu  sync.Mutex
+	// The Go heap limit set last (memlimit.go).
+	memMu    sync.Mutex
+	memLimit int64
 	activity *ActivityIndex
 	// renameCodex renames an unloaded Codex thread; replaced in tests.
 	renameCodex func(map[string]any) error
@@ -1816,6 +1819,7 @@ func (m *Manager) Sweep() {
 	}
 	m.wakeDshSchedules(time.Now())
 	m.evictIdle()
+	m.AdjustMemory()
 	m.awake.Check()
 }
 

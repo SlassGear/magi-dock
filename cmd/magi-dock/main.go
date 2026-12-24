@@ -16,7 +16,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"runtime/debug"
 	"strings"
 	"syscall"
 	"time"
@@ -209,7 +208,6 @@ func serve(c config) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	debug.SetMemoryLimit(32 * 1024 * 1024)
 	store, err := workbench.OpenStore(c.dataDir)
 	if err != nil {
 		return err
@@ -219,6 +217,7 @@ func serve(c config) error {
 	if err != nil {
 		return err
 	}
+	manager.AdjustMemory()
 	assets, err := fs.Sub(web.Assets, "dist")
 	if err != nil {
 		return err

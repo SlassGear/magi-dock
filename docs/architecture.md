@@ -90,6 +90,7 @@ Nothing grows with uptime or with the number of sessions shown (retention.go):
   - A session's runtime outlives its engine by 15 minutes when nothing waits on it (no request, queue, question or running server). It is rebuilt from the store when the session is opened again.
   - A sleeping engine's leftovers (the last Codex turn request, task output names, speed samples) are dropped when it stops.
   - Capability caches go after 2 minutes.
+  - The Go heap's soft limit follows the sessions in use (memlimit.go): 40 MB, plus 2 MB for each active session and 1 MB for each other pinned one, at least half as much again as the heap holds, between 48 and 128 MB. It is set at start, when pins change and every 15 seconds. A limit close to what is held makes the collector run all the time. The agents' processes are not counted.
   - Usage is followed for 8 sessions at most, with four numbers per Claude reply.
   - Following another client keeps only the records of its current tail page. The page receives events over server-sent events (`GET /api/events`) and reconciles each finished turn with the native record.
 
