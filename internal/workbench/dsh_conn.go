@@ -21,6 +21,8 @@ import (
 //	dsh/questions, dsh/plan   requests for the user
 //	dsh/resolved  {id}: a request no longer waits
 //	dsh/child     {id, name, busy, reason}: a subagent, and how it ended
+//	              or, with run, a conversation a scheduled task started
+//	dsh/schedules {tasks}: the scheduled tasks, all of them
 //	dsh/jobs      {jobs}: the commands in the background, all of them
 //
 // dsh numbers a turn itself and starts some on its own (a goal's rounds, a
@@ -54,6 +56,11 @@ type dshConn struct {
 	attempts map[string]*dshAttempt
 	// The output of commands in the background being read, by stream.
 	outputs map[string]*dshJobOutput
+	// The bridge has the session's scheduled tasks; they are being read, and
+	// changed meanwhile.
+	schedules, reading, reread bool
+	// Conversations scheduled tasks started, by native id.
+	runs map[string]bool
 }
 
 // dshSide is a side chat: a fork of the session's, in the same process.
@@ -107,6 +114,7 @@ func newDshConn(out func(map[string]any)) *dshConn {
 		sides:    map[string]*dshSide{},
 		attempts: map[string]*dshAttempt{},
 		outputs:  map[string]*dshJobOutput{},
+		runs:     map[string]bool{},
 	}
 }
 
@@ -255,6 +263,14 @@ func (c *dshConn) Input(v any) error {
 		return c.call("permissionPresets/set", request(map[string]any{"preset": p["preset"]}), c.answer(id, nil))
 	case "session/set_team":
 		return c.call("agentTeams/setEnabled", map[string]any{"agentId": c.session, "enabled": p["enabled"]}, c.answer(id, nil))
+	case "schedule/attach":
+		if !c.schedules {
+			return nil
+		}
+		c.readSchedules()
+		return c.proc.Input(map[string]any{"attached": true})
+	case "schedule/run", "schedule/edit":
+		return c.call(str(msg["method"]), p, c.answer(id, nil))
 	case "session/rename":
 		return c.call("session/rename", request(map[string]any{"title": p["title"]}), c.answer(id, nil))
 	case "models/catalog", "permissionPresets/catalog", "account/getState":
@@ -413,6 +429,53 @@ func (c *dshConn) outputRead(stream string, item map[string]any) []map[string]an
 	return []map[string]any{{"jsonrpc": "2.0", "id": o.id, "result": map[string]any{"text": o.text.String()}}}
 }
 
+// readSchedules asks for the scheduled tasks, again if they change meanwhile
+// (c.mu held).
+func (c *dshConn) readSchedules() {
+	if c.reading {
+		c.reread = true
+		return
+	}
+	c.reading = c.call("schedule/catalog", map[string]any{}, func(value any, err map[string]any) []map[string]any {
+		c.reading = false
+		if c.reread {
+			c.reread = false
+			c.readSchedules()
+			return nil
+		}
+		if err != nil {
+			return nil
+		}
+		out := []map[string]any{{"method": "dsh/schedules", "params": map[string]any{"tasks": value}}}
+		// A conversation a task started is known by the task's name.
+		for _, raw := range asList(value) {
+			e := obj(raw)
+			if to := str(obj(e["lastDelivery"])["targetSessionId"]); c.runs[to] && c.children[to] != nil {
+				named := dshChild(to, str(e["title"]), true)
+				obj(named["params"])["name_only"] = true
+				out = append(out, named)
+			}
+		}
+		return out
+	}) == nil
+}
+
+// ran follows the conversation a scheduled task goes to, unless it is this
+// session.
+func (c *dshConn) ran(session string) []map[string]any {
+	if session == c.session {
+		return nil
+	}
+	if c.children[session] == nil {
+		c.children[session] = newDshTranscript(session)
+		_ = c.follow("child:"+session, map[string]any{"kind": "session", "sessionId": session})
+	}
+	c.runs[session] = true
+	started := dshChild(session, "", true)
+	obj(started["params"])["run"] = true
+	return []map[string]any{started}
+}
+
 func (c *dshConn) follow(id string, address map[string]any) error {
 	return c.proc.Input(map[string]any{"id": id, "open": "session/follow", "args": map[string]any{"request": map[string]any{"address": address, "assistantStream": true, "maxMessages": 1}}})
 }
@@ -432,9 +495,16 @@ func (c *dshConn) frame(v map[string]any) []map[string]any {
 		return []map[string]any{v}
 	}
 	if v["ready"] == true {
-		c.ready = true
+		c.ready, c.schedules = true, v["schedules"] == true
 		_ = c.proc.Input(map[string]any{"id": "events", "open": "$events", "args": map[string]any{}})
 		return nil
+	}
+	if v["tasks"] == true {
+		c.readSchedules()
+		return nil
+	}
+	if run := str(v["run"]); run != "" {
+		return c.ran(run)
 	}
 	id := str(v["id"])
 	if then := c.calls[id]; then != nil {

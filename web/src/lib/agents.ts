@@ -157,5 +157,6 @@ export const deleteEffect = (agent: string): string =>
       "will be deleted from Codex, including the Codex app and CLI. This cannot be undone.",
     claude:
       "will be deleted from Claude Code, with its subagents' transcripts and the file copies /rewind uses. Files in your project stay as they are. This cannot be undone.",
+    dsh: "will be deleted from DeepSeek Harness, with its scheduled tasks. This cannot be undone.",
   })[agent] ??
   `will be deleted from ${agentName(agent)}. This cannot be undone.`;

@@ -91,6 +91,11 @@ func (t *dshTranscript) show(e map[string]any) []dshShown {
 			if str(source["form"]) == "notice" {
 				notice(str(source["summary"]), "")
 			}
+			if str(source["kind"]) == "schedule" {
+				for _, prompt := range dshReminders(d["content"]) {
+					notice("Scheduled task: "+clip(prompt, 500), "")
+				}
+			}
 			return out
 		}
 		var texts []string
@@ -348,4 +353,26 @@ func dshFailure(v any) string {
 		return code
 	}
 	return msg
+}
+
+// dshReminders are the prompts of the scheduled tasks dsh sent in one
+// message, which holds them as JSON after a few lines for the model.
+func dshReminders(content any) []string {
+	var out []string
+	for _, raw := range asList(content) {
+		_, list, ok := strings.Cut(str(obj(raw)["text"]), "reminders_json: ")
+		var reminders []struct {
+			Prompt string `json:"reminder_prompt"`
+		}
+		if !ok || json.NewDecoder(strings.NewReader(list)).Decode(&reminders) != nil {
+			continue
+		}
+		for _, r := range reminders {
+			out = append(out, r.Prompt)
+		}
+	}
+	if len(out) == 0 {
+		out = append(out, "its message")
+	}
+	return out
 }

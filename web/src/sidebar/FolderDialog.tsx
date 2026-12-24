@@ -111,8 +111,7 @@ export function FolderDialog({
                 )}
                 {(plan.dsh ?? 0) > 0 && (
                   <li>
-                    {count(plan.dsh!, "DSH session")} will be deleted from
-                    DeepSeek Harness. This cannot be undone.
+                    {count(plan.dsh!, "DSH session")} {deleteEffect("dsh")}
                   </li>
                 )}
                 {plan.claude > 0 && (

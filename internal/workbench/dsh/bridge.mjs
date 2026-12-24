@@ -6,11 +6,37 @@
 //   {cancel: id}       ends a stream
 //
 // {ready: true} comes first. dsh stops when its stdin closes.
+//
+// Scheduled tasks (dsh_schedules.go): this session's are in a table of their
+// own, and none is sent before {attached: true}, so that Magi Dock sees it.
+//   {tasks: true}      the table changed
+//   {run: id}          a task goes to the session id
+
+import { join } from "node:path";
 
 export const name = "magi-dock-bridge";
-export const inject = ["connection", "typertGateway", "appReady"];
+
+const OWN = "magi-dock-schedules";
 
 export function apply(ctx) {
+  ctx.inject(["storage", "storage.backend.json"], (c) => {
+    const json = c.storage.backend.get("json");
+    const own = new json.constructor(
+      process.env.MAGI_DOCK_DSH_SCHEDULES || join(json.root, "unowned"),
+    );
+    c.effect(() => {
+      const unregister = c.storage.backend.register(OWN, own);
+      return async () => {
+        unregister();
+        await own.close();
+      };
+    });
+    c.provide("storage.backend." + OWN, own);
+  });
+  ctx.inject(["connection", "typertGateway", "appReady"], bridge);
+}
+
+function bridge(ctx) {
   const write = process.stdout.write.bind(process.stdout);
   // Whatever else prints to stdout must not break the frames.
   process.stdout.write = process.stderr.write.bind(process.stderr);
@@ -80,6 +106,16 @@ export function apply(ctx) {
     }
   }
 
+  let attach;
+  const attached = new Promise((done) => (attach = done));
+  ctx.on("schedule/resolve-agent", async (sessionId, next) => {
+    await attached;
+    const agent = await next();
+    send({ run: sessionId });
+    return agent;
+  });
+  ctx.on("schedule/changed", () => send({ tasks: true }));
+
   function receive(line) {
     let frame;
     try {
@@ -87,7 +123,8 @@ export function apply(ctx) {
     } catch {
       return;
     }
-    if (frame.cancel !== undefined) streams.get(frame.cancel)?.abort();
+    if (frame.attached) attach();
+    else if (frame.cancel !== undefined) streams.get(frame.cancel)?.abort();
     else if (frame.call)
       call(frame).catch((e) =>
         send({ id: frame.id, error: { code: "bridge", message: String(e) } }),
@@ -104,6 +141,6 @@ export function apply(ctx) {
       for (const line of lines) if (line.trim()) receive(line);
     });
     process.stdin.on("end", () => process.kill(process.pid, "SIGTERM"));
-    send({ ready: true });
+    send({ ready: true, schedules: true });
   });
 }

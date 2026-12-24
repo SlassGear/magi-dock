@@ -46,7 +46,8 @@ func dshVersion(version string) (known, supported bool) {
 // server out. The settings editor is out too, or picking a model for a
 // session would make it the user's default; and what dsh caches across
 // sessions goes to Magi Dock's own folder, as dsh does not lock it against
-// its other processes. Sessions, sign-in and plugins stay the user's.
+// its other processes. Scheduled tasks go to a table of the session's own
+// (dsh_schedules.go). Sessions, sign-in and plugins stay the user's.
 func dshOverlay(bridge, storages string) []byte {
 	quote := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
 	return []byte(`- insert:
@@ -58,7 +59,12 @@ func dshOverlay(bridge, storages string) []byte {
 - { id: config-editor, disabled: true }
 - id: storage-json
   config:
-    root: ` + quote(filepath.ToSlash(storages)) + "\n")
+    root: ` + quote(filepath.ToSlash(storages)) + `
+- id: storage-domain
+  config:
+    backend: json
+    routes: { schedule: magi-dock-schedules }
+`)
 }
 
 // fileURL is a path as a module address: on Windows Node takes no other.

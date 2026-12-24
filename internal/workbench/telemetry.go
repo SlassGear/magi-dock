@@ -638,6 +638,7 @@ func (m *Manager) Telemetry(id string) Telemetry {
 		t.Background = tasksOf(r)
 		t.Suggestion = suggestionOf(r)
 	}
+	t.Background = append(t.Background, m.dshScheduleRows(id)...)
 	m.mu.Unlock()
 	// Asks to other agents it waits for (docs/architecture.md#agent-messages), with Open on the
 	// session that has it.

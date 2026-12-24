@@ -140,6 +140,10 @@ type runtime struct {
 	// and those running a turn now (subagents.go).
 	children  map[string]string
 	childBusy map[string]bool
+	// dsh: the folder of its scheduled tasks, and the conversations they
+	// started in this engine (dsh_schedules.go).
+	scheduleKey string
+	dshRuns     map[string]bool
 	// Claude: timers that will wake the session (CronCreate, /loop), and
 	// the scheduling calls awaiting their results (schedule.go).
 	schedules     map[string]*schedule
@@ -166,6 +170,8 @@ type Manager struct {
 	runsKept   map[string]*keptRun
 	// An engine started for the new session being written (warm.go).
 	spare *spare
+	// dsh's scheduled tasks, by session (dsh_schedules.go).
+	dshSchedules map[string]*dshTasks
 	// dsh's account balance as last read, and when (dshBalance).
 	dshUsage   map[string]any
 	dshUsageAt time.Time
@@ -250,6 +256,7 @@ func NewManager(store *Store, launch Launch, idle time.Duration) (*Manager, erro
 	m.catalog.dshKept = storeDshIndex{m.store}
 	m.optRefresh.now = make(chan struct{}, 1)
 	m.loadAgents()
+	m.loadDshSchedules()
 	return m, nil
 }
 
@@ -423,6 +430,7 @@ func (m *Manager) start(id string, quiet bool) error {
 			return err
 		}
 	}
+	m.releaseDshRun(id)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := m.find(id)
@@ -479,6 +487,8 @@ func (m *Manager) start(id string, quiet bool) error {
 	m.claudeStart(r, &launched.run)
 	// The magi-dock command finds this workbench and session.
 	launched.run.Env = m.engineEnv(launched.run.Env, r.session.ID)
+	m.dshScheduleEnv(&launched.run, r.session)
+	r.scheduleKey = m.dshScheduleKey(r.session)
 	onMessage := func(v map[string]any) { m.receive(id, generation, v) }
 	onExit := func(err error) { m.exited(id, generation, err) }
 	if sp := r.spare; sp != nil {
@@ -1643,7 +1653,7 @@ func (m *Manager) stop(id string, sleep, background bool) error {
 	r.ready = false
 	r.turn = false
 	r.suggestion = ""
-	r.children, r.childBusy = nil, nil
+	r.children, r.childBusy, r.dshRuns = nil, nil, nil
 	m.releasePending(r)
 	clearTasks(r)
 	// Its timers ended with the process.
@@ -1724,7 +1734,7 @@ func (m *Manager) exited(id string, generation int, err error) {
 	r.ready = false
 	r.turn = false
 	r.suggestion = ""
-	r.children, r.childBusy = nil, nil
+	r.children, r.childBusy, r.dshRuns = nil, nil, nil
 	m.releasePending(r)
 	clearTasks(r)
 	// Its timers ended with the process.
@@ -1785,7 +1795,7 @@ func (m *Manager) Sweep() {
 		// So does dsh's, once it runs: one read from the record waits for
 		// "/goal resume".
 		pursuing := (r.session.Agent == "codex" || r.session.Agent == "dsh" && r.goalRead) && r.goal != nil && r.goal.Status == "active"
-		if !m.hasSideLocked(r.session.ID) && r.proc != nil && r.ready && !r.turn && !pursuing && len(r.pending) == 0 && (len(r.queue) == 0 || r.queuePaused) && !hasServicePreviews(r) && !inProcessWork(r) && !scheduledWork(r, time.Now()) && !processBusy(r.proc) && time.Since(r.last) >= m.idle {
+		if !m.hasSideLocked(r.session.ID) && r.proc != nil && r.ready && !r.turn && !pursuing && len(r.pending) == 0 && (len(r.queue) == 0 || r.queuePaused) && !hasServicePreviews(r) && !inProcessWork(r) && !scheduledWork(r, time.Now()) && !m.dshDueSoon(r, time.Now()) && !processBusy(r.proc) && (time.Since(r.last) >= m.idle || dshRunsDone(r)) {
 			ids = append(ids, id)
 		}
 	}
@@ -1793,6 +1803,7 @@ func (m *Manager) Sweep() {
 	for _, id := range ids {
 		_ = m.Stop(id, true)
 	}
+	m.wakeDshSchedules(time.Now())
 	m.evictIdle()
 	m.awake.Check()
 }
@@ -1805,6 +1816,12 @@ func (m *Manager) moveSessionRows(oldID, newID string) {
 			sc.Parent = newID
 			m.saveSide(sc)
 		}
+	}
+	if t := m.dshSchedules[oldID]; t != nil {
+		m.dshSchedules[newID] = t
+		delete(m.dshSchedules, oldID)
+		_ = m.store.setting("schedules:"+newID, t)
+		_ = m.store.deleteSetting("schedules:" + oldID)
 	}
 	_ = m.store.setting("options:"+newID, m.options(oldID))
 	_ = m.store.deleteSetting("options:" + oldID)

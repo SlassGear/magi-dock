@@ -121,9 +121,23 @@ func (m *Manager) dshReceive(r *runtime, v map[string]any) {
 		if name := str(p["name"]); name != "" || r.children[child] == "" {
 			r.children[child] = name
 		}
+		if p["name_only"] == true {
+			if t := r.tasks["agent:"+child]; t != nil {
+				t.Description = r.children[child]
+			}
+			return
+		}
+		if p["run"] == true {
+			if r.dshRuns == nil {
+				r.dshRuns = map[string]bool{}
+			}
+			r.dshRuns[child] = true
+		}
 		r.childBusy[child] = p["busy"] == true
 		m.dshAgent(r, child, str(p["reason"]))
 		m.syncAttention(r)
+	case "dsh/schedules":
+		m.dshScheduled(r, asList(p["tasks"]))
 	case "dsh/jobs":
 		m.dshJobs(r, asList(p["jobs"]))
 		m.syncAttention(r)
@@ -314,9 +328,16 @@ func (m *Manager) dshOpened(r *runtime, res map[string]any) {
 		p.MarkReady()
 	}
 	m.status(r, "idle")
-	if m.options(r.session.ID) != (Options{}) {
-		go m.dshSyncOptions(r.session.ID)
-	}
+	proc, sync := r.proc, m.options(r.session.ID) != (Options{})
+	id := r.session.ID
+	go func() {
+		if sync {
+			m.dshSyncOptions(id)
+		}
+		// Only now may dsh send a task that is due: seen here, and under the
+		// settings chosen while the engine slept.
+		_ = proc.Input(dshRequest("attach", "schedule/attach", nil))
+	}()
 }
 
 func (m *Manager) dshTurnEnded(r *runtime, p map[string]any) {
@@ -813,6 +834,11 @@ func (m *Manager) withDsh(cwd string, timeout time.Duration, fn func(dshAsker) e
 		return err
 	}
 	defer os.RemoveAll(dir)
+	if run.Env == nil {
+		run.Env = os.Environ()
+	}
+	// Not a session's: it must not send anyone's scheduled tasks.
+	run.Env = withEnv(run.Env, envDshSchedules, filepath.Join(dir, "schedules"))
 	overlay, err := os.ReadFile(run.Patch)
 	if err != nil {
 		return err
@@ -939,6 +965,7 @@ func (m *Manager) deleteDsh(s Session) error {
 	if err := m.catalog.deleteDshRecord(s); err != nil {
 		return err
 	}
+	m.deleteDshSchedules(s)
 	_ = os.Remove(filepath.Join(dshCheckpoints(m.store.dir), s.NativeID+".json"))
 	for _, child := range list {
 		if child.ParentID == s.ID {

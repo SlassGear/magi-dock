@@ -7,9 +7,13 @@ import {
   Eye,
   ExternalLink,
   FileText,
+  Pause,
+  Play,
   Plug,
   Square,
   SquareTerminal,
+  StepForward,
+  Trash2,
   Workflow,
 } from "lucide-react";
 import { PixelPulse } from "../components/pixel";
@@ -19,6 +23,7 @@ import { AnsiText } from "../transcript/Timeline";
 import {
   KIND_LABEL,
   backgroundChanged,
+  changeable,
   elapsed,
   running,
   stoppable,
@@ -38,6 +43,13 @@ const ICONS: Record<string, typeof Bot> = {
   process: Cpu,
   schedule: AlarmClock,
 };
+
+const SCHEDULE_ACTIONS = {
+  run: ["Run now", Play],
+  pause: ["Pause", Pause],
+  resume: ["Resume", StepForward],
+  delete: ["Delete", Trash2],
+} as const;
 
 // The end of a Claude task's output file, refreshed while it runs.
 function TaskOutput({
@@ -110,16 +122,14 @@ export function BackgroundTray({
     return () => clearInterval(timer);
   }, [live.length]);
   if (!tasks.length) return null;
-  const stop = async (task?: string) => {
-    setBusy(task ?? "*");
+  const act = async (task: string, path: string, body: object) => {
+    setBusy(task || "*");
     setError("");
     try {
       await api(
-        `sessions/${encodeURIComponent(sessionId)}/background-stop`,
+        `sessions/${encodeURIComponent(sessionId)}/${path}`,
         "POST",
-        {
-          task: task ?? "",
-        },
+        body,
       );
       backgroundChanged(sessionId);
     } catch (e) {
@@ -127,6 +137,15 @@ export function BackgroundTray({
     } finally {
       setBusy(null);
     }
+  };
+  const stop = (task = "") => act(task, "background-stop", { task });
+  const change = (t: BackgroundTask, action: string) => {
+    if (
+      action === "delete" &&
+      !confirm(`Delete the scheduled task “${taskTitle(t)}”?`)
+    )
+      return;
+    void act(t.id, "schedule", { task: t.id, action });
   };
   return (
     <div className={"bg-tray" + (live.length ? " live" : "")}>
@@ -171,7 +190,12 @@ export function BackgroundTray({
           {tasks.map((t) => {
             const Icon = ICONS[t.kind] ?? Cpu;
             return (
-              <li key={t.id} className={"bg-task " + t.status}>
+              <li
+                key={t.id}
+                className={
+                  "bg-task " + t.status + (changeable(t) ? " changeable" : "")
+                }
+              >
                 <div className="bg-task-row">
                   <Icon size={13} className="bg-kind" aria-hidden />
                   <span className="bg-kind-label">
@@ -207,6 +231,26 @@ export function BackgroundTray({
                         Output
                       </button>
                     )}
+                    {!readOnly &&
+                      changeable(t) &&
+                      (t.status === "paused"
+                        ? (["run", "resume", "delete"] as const)
+                        : (["run", "pause", "delete"] as const)
+                      ).map((action) => {
+                        const [label, Icon] = SCHEDULE_ACTIONS[action];
+                        return (
+                          <button
+                            key={action}
+                            type="button"
+                            className="goal-action"
+                            disabled={busy !== null}
+                            onClick={() => change(t, action)}
+                          >
+                            <Icon size={11} />
+                            {label}
+                          </button>
+                        );
+                      })}
                     {!readOnly && stoppable(t) && (
                       <button
                         type="button"

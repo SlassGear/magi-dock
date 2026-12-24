@@ -1616,6 +1616,30 @@ button.step-who:hover {
     display: none;
   }
 }
+/* A scheduled task keeps its name and time, and its three buttons take a
+   line of their own where one line is too short. */
+.bg-tray {
+  container: bg-tray / inline-size;
+}
+@container bg-tray (max-width: 560px) {
+  .bg-task.changeable .bg-task-row {
+    flex-wrap: wrap;
+    padding-top: 4px;
+  }
+  .bg-task.changeable :is(.bg-kind-label, .bg-time) {
+    display: none;
+  }
+  .bg-task.changeable .bg-title {
+    flex-basis: 0;
+  }
+  .bg-task.changeable .bg-state {
+    display: inline;
+  }
+  .bg-task.changeable .bg-actions {
+    flex-basis: 100%;
+    padding: 0 0 6px 20px;
+  }
+}
 /* The session's /goal above the composer. */
 .goal-bar {
   border: 1px solid var(--border);

@@ -48,7 +48,8 @@ type BackgroundTask struct {
 	Summary  string `json:"summary,omitempty"`
 	Progress string `json:"progress,omitempty"`
 	Output   bool   `json:"output,omitempty"`
-	// A scheduled task's next run (status "scheduled"; schedule.go).
+	// A scheduled task's next run (status "scheduled", or for dsh's also
+	// "paused"; schedule.go, dsh_schedules.go).
 	Next string `json:"next,omitempty"`
 	// An agent's own session (its subagent's record), for Open.
 	Session string `json:"session,omitempty"`

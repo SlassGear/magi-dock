@@ -1387,6 +1387,12 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			if err = decode(w, r, &v); err == nil {
 				err = m.StopBackground(id, v.Task)
 			}
+		case "schedule":
+			// One of a dsh session's scheduled tasks: run, pause, resume, delete.
+			var v struct{ Task, Action string }
+			if err = decode(w, r, &v); err == nil {
+				err = m.ChangeSchedule(id, v.Task, v.Action)
+			}
 		case "to-background":
 			var v struct{ ToolUseID string }
 			if err = decode(w, r, &v); err == nil {

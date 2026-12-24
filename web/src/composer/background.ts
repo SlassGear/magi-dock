@@ -6,13 +6,14 @@ import { unwrapShell } from "../transcript/summarize";
 // What a session runs outside its turns (internal/workbench/background.go):
 // Claude's background shells, monitors and subagents, Codex's background
 // terminals and subagents, or other processes the engine left running; and Claude's
-// scheduled tasks (CronCreate, /loop), "scheduled" until they run.
+// scheduled tasks (CronCreate, /loop), "scheduled" until they run. DSH's
+// scheduled tasks are listed also while its engine sleeps.
 export type BackgroundTask = {
   id: string;
   source: "claude" | "codex" | "agy" | "dsh" | "process";
   kind: string;
   description: string;
-  // running, scheduled, or how it ended: completed, failed, stopped, ended.
+  // running, scheduled, paused, or how it ended: completed, failed, stopped, ended.
   status: string;
   // A scheduled task's next run.
   next?: string;
@@ -49,11 +50,21 @@ export const KIND_LABEL: Record<string, string> = {
 export const running = (tasks: BackgroundTask[]) =>
   tasks.filter((t) => t.status === "running");
 
+// One of DSH's scheduled tasks, which the page can run, pause and delete.
+export const changeable = (t: BackgroundTask) =>
+  t.source === "dsh" && t.kind === "schedule";
+
 export const scheduled = (tasks: BackgroundTask[]) =>
   tasks.filter((t) => t.status === "scheduled");
 
-const clock = (iso: string) =>
-  new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+// The time, with the day when it is not today.
+export function clock(iso: string, now = new Date()): string {
+  const at = new Date(iso);
+  const time = { hour: "2-digit", minute: "2-digit" } as const;
+  return at.toDateString() === now.toDateString()
+    ? at.toLocaleTimeString([], time)
+    : at.toLocaleString([], { month: "short", day: "numeric", ...time });
+}
 
 // The command as typed, without the shell wrapper Codex adds.
 export const taskTitle = (t: BackgroundTask) =>
@@ -105,6 +116,10 @@ export function summary(tasks: BackgroundTask[], now: number): string {
         : `${waiting.length} scheduled tasks`;
     return `${head} · ${taskTitle(first)}${first.next ? ` · next ${clock(first.next)}` : ""}`;
   }
+  if (!live.length && tasks.length && tasks.every((t) => t.status === "paused"))
+    return tasks.length === 1
+      ? `Scheduled task paused · ${taskTitle(tasks[0])}`
+      : `${tasks.length} scheduled tasks paused`;
   if (!live.length) {
     const last = tasks[tasks.length - 1];
     return last

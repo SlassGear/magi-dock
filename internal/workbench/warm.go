@@ -161,6 +161,7 @@ func (m *Manager) WarmNew(agent, cwd string, chosen *Options) error {
 	sp := &spare{id: token()[:24], agent: agent, cwd: abs, permissions: options.Permissions, run: run}
 	launched := Session{ID: sp.id, Agent: agent, Cwd: abs, Workspace: workspaceNamespace(abs), Status: "sleeping", run: run}
 	launched.run.Env = m.engineEnv(run.Env, sp.id)
+	m.dshScheduleEnv(&launched.run, launched)
 	if sp.proc, err = m.startEngine(launched, sp.message, func(err error) {
 		sp.exited(err)
 		m.spareEnded(sp)

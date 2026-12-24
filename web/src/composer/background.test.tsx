@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   backgroundable,
+  changeable,
+  clock,
   elapsed,
   memory,
   stoppable,
@@ -43,6 +45,37 @@ describe("background work", () => {
       "Background shell done",
     );
     expect(summary([], now)).toBe("");
+  });
+
+  it("tells DSH's scheduled tasks, also paused ones", () => {
+    const at = task({
+      source: "dsh",
+      kind: "schedule",
+      description: "Nightly check",
+      status: "scheduled",
+      next: "2026-11-14T08:00:00Z",
+    });
+    const paused = { ...at, id: "t2", status: "paused", next: undefined };
+    expect(changeable(at)).toBe(true);
+    expect(changeable({ ...at, source: "claude" })).toBe(false);
+    expect(stoppable(at)).toBe(false);
+    expect(taskState(paused)).toBe("paused");
+    expect(summary([at, paused], now)).toContain("1 scheduled task · Nightly");
+    expect(summary([paused], now)).toBe(
+      "Scheduled task paused · Nightly check",
+    );
+    expect(summary([paused, { ...paused, id: "t3" }], now)).toBe(
+      "2 scheduled tasks paused",
+    );
+  });
+
+  it("names the day only when it is not today", () => {
+    const at = new Date(2026, 10, 14, 8, 30);
+    const day = at.toLocaleDateString([], { month: "short", day: "numeric" });
+    expect(clock(at.toISOString(), new Date(2026, 10, 14, 1))).not.toContain(
+      day,
+    );
+    expect(clock(at.toISOString(), new Date(2026, 10, 13, 23))).toContain(day);
   });
 
   it("shows progress while running and the end after", () => {
@@ -179,10 +212,7 @@ describe("scheduled tasks", () => {
     started: undefined,
     next: "2026-11-12T10:30:00Z",
   });
-  const at = new Date("2026-11-12T10:30:00Z").toLocaleTimeString([], {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const at = clock("2026-11-12T10:30:00Z");
 
   it("say when they run next, and are not running work", () => {
     expect(taskState(wake)).toBe(`next ${at}`);
