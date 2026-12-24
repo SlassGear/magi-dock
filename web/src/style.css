@@ -869,6 +869,26 @@ button.step-who:hover {
 .markdown ul {
   list-style: disc;
 }
+/* "- [x]" items: without the full-width text-field look every input gets, and
+   standing where the bullet would. */
+.markdown .task-list-item input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  vertical-align: -2px;
+}
+/* Else the browser draws a light box, which looks filled in. */
+.dark .markdown .task-list-item input[type="checkbox"] {
+  color-scheme: dark;
+}
+.markdown ul > .task-list-item {
+  list-style: none;
+}
+.markdown ul > .task-list-item > input[type="checkbox"],
+.markdown ul > .task-list-item > p:first-child > input[type="checkbox"] {
+  margin-left: -1.4em;
+  margin-right: calc(1.4em - 14px - 0.28em);
+}
 .markdown ol {
   list-style: decimal;
 }
