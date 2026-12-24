@@ -30,6 +30,9 @@ func mergeOptions(base, override Options) Options {
 	if override.Team != "" {
 		base.Team = override.Team
 	}
+	if override.Compact != "" {
+		base.Compact = override.Compact
+	}
 	return base
 }
 

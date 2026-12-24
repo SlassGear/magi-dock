@@ -111,6 +111,8 @@ export type Block = {
   steerId?: string;
   waiting?: boolean;
   canSendNow?: boolean;
+  // Claude did not continue the session under the account signed in now.
+  accountRefused?: boolean;
   // Codex: a reply it dropped while writing it, when a message came into
   // its turn (a steer); no record keeps it (codex.ts).
   cutOff?: boolean;

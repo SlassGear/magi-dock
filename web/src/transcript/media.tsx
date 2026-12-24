@@ -48,6 +48,10 @@ export type Env = {
   // The user decided about the plan here (kept planning, or implemented it
   // in a new session): it no longer needs them.
   dismissPlan?: () => void;
+  // Claude refused a session of another account: go on under the one signed
+  // in now, or in a fork.
+  continueAccount?: () => Promise<void>;
+  fork?: () => Promise<void>;
   // A subagent's own transcript, once the session list has it: Claude's by
   // agent id, Codex's by thread; and opening it.
   subagentSession?: (ref: {

@@ -13,6 +13,11 @@ import {
   type WorkbenchEvent,
 } from "./model";
 
+// What sending says when Claude refused the session's account
+// (claude_start.go): the conversation has the whole story, with its buttons.
+export const ACCOUNT_REFUSED =
+  "Claude did not continue this session under the account signed in now";
+
 export type State = {
   keys: string[];
   blocks: Map<string, Block>;
@@ -338,6 +343,28 @@ export function applyEvent(d: Draft, e: WorkbenchEvent, ctx: Context) {
       d.upsert({ ...block, time: e.time });
       return;
     }
+    case "account":
+      // Claude and a session of another account (claude_start.go).
+      d.remove("account");
+      d.upsert(
+        data.refused === true
+          ? {
+              key: "account",
+              kind: "error",
+              text: "This session was started with another account or an API key, so Claude did not continue it. Your message was not sent.",
+              accountRefused: true,
+              local: true,
+              time: e.time,
+            }
+          : {
+              key: "account",
+              kind: "notice",
+              text: "Continuing with the account signed in now.",
+              local: true,
+              time: e.time,
+            },
+      );
+      return;
     case "error":
       d.upsert({
         key: "error:" + e.seq,

@@ -24,6 +24,9 @@ type Options struct {
 	Permissions string `json:"permissions,omitempty"`
 	// dsh's agent team: "on" or "off"; empty leaves the session as it is.
 	Team string `json:"team,omitempty"`
+	// Claude's auto-compact window in tokens; empty is Claude's own choice.
+	// Read as the engine starts, so a change waits for the next start.
+	Compact string `json:"compact,omitempty"`
 }
 type Telemetry struct {
 	Options   Options        `json:"options"`
@@ -72,6 +75,8 @@ type metadata struct {
 	// Commands the CLI runs itself (Claude), and skills for "$" (both).
 	Commands []any `json:"commands,omitempty"`
 	Skills   []any `json:"skills,omitempty"`
+	// The auto-compact window can be chosen (Claude).
+	Compact bool `json:"compact,omitempty"`
 	// Claude commands that only work in its terminal UI.
 	TerminalCommands []string `json:"terminalCommands,omitempty"`
 	Updated          string   `json:"updated"`
@@ -394,6 +399,9 @@ func (m *Manager) probeMetadata(agent, cwd string, usageOnly bool) metadata {
 		return result
 	}
 	defer close()
+	if agent == "claude" && !usageOnly {
+		result.Compact = len(claudeTakes(run.Binary, claudeCompactFlag)) > 0
+	}
 	if agent == "codex" {
 		_, e = call("initialize", map[string]any{"clientInfo": map[string]any{"name": "workbench_metadata", "version": "0.1.0"}, "capabilities": map[string]any{"experimentalApi": true}})
 		if e == nil {
@@ -594,9 +602,17 @@ func (m *Manager) applyOptions(id string) error {
 	}
 	m.mu.Lock()
 	r.applied = o
+	compact := r.effective.Compact
 	r.effective = claudeApplied(r.effective, previous, o)
+	r.effective.Compact = compact
 	m.mu.Unlock()
 	return nil
+}
+
+// optionsPending is whether a choice waits for the next turn.
+func optionsPending(chosen, applied Options) bool {
+	applied.Compact = chosen.Compact
+	return chosen != applied
 }
 func (m *Manager) Telemetry(id string) Telemetry {
 	t := m.telemetry(id)
@@ -660,13 +676,13 @@ func (m *Manager) telemetry(id string) Telemetry {
 	defer m.mu.Unlock()
 	if r := m.find(id); r != nil {
 		if r.proc == nil && t.Updated > r.last.UTC().Format(time.RFC3339) {
-			t.Pending = o != r.applied
+			t.Pending = optionsPending(o, r.applied)
 			return t
 		}
 		if r.effective != (Options{}) {
 			t.Effective = r.effective
 		}
-		t.Pending = o != r.applied
+		t.Pending = optionsPending(o, r.applied)
 		if r.total != nil {
 			t.Total = r.total
 		}

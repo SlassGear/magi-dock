@@ -273,6 +273,16 @@ p {
   overflow-wrap: anywhere;
 }
 
+.error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.error-actions button {
+  color: var(--foreground);
+}
+
 .row.assistant .mark {
   color: var(--foreground);
   font-size: 14px;
@@ -3466,6 +3476,11 @@ textarea {
 
 .usage-body p {
   margin: 4px 0 10px;
+}
+.compact-window label {
+  display: inline;
+  margin: 0;
+  color: inherit;
 }
 .usage-body dl div {
   display: flex;

@@ -444,8 +444,9 @@ func (m *Manager) readyEngine(id string) (string, error) {
 		m.mu.Lock()
 		r := m.find(id)
 		if r == nil || r.proc == nil {
+			err := startupError(r)
 			m.mu.Unlock()
-			return "", errors.New("agent exited during startup")
+			return "", err
 		}
 		if r.ready {
 			thread := r.session.NativeID

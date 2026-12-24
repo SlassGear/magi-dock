@@ -131,7 +131,7 @@ import {
   type ViewItem,
 } from "./transcript/media";
 import { MediaViewer } from "./media/MediaViewer";
-import { withSending } from "./transcript/reducer";
+import { ACCOUNT_REFUSED, withSending } from "./transcript/reducer";
 import { splitFiles } from "./transcript/files";
 import { ApprovalCard, type Decision } from "./approval/ApprovalCard";
 import {
@@ -368,8 +368,10 @@ export default function App() {
   const pageBuild = useRef<string | undefined>(undefined);
   const externalEvent = useRef(transcript.external);
   externalEvent.current = transcript.external;
-  const catchError = (e: unknown) =>
-    setError(e instanceof Error ? e.message : String(e));
+  const catchError = (e: unknown) => {
+    const message = e instanceof Error ? e.message : String(e);
+    if (message.trim() !== ACCOUNT_REFUSED) setError(message);
+  };
   // The session's preview tabs, and the preview over the conversation.
   const previewTabs = usePreviewTabs(
     paired && active ? active : undefined,
@@ -1411,8 +1413,17 @@ export default function App() {
       throw e;
     }
   };
-  const planRef = useRef({ runCommand, startFromPlan });
-  planRef.current = { runCommand, startFromPlan };
+  // Claude refused a session of another account; the user says to go on.
+  const continueAccount = async () => {
+    setError("");
+    try {
+      await act("continue-account");
+    } catch (e) {
+      catchError(e);
+    }
+  };
+  const planRef = useRef({ runCommand, startFromPlan, continueAccount });
+  planRef.current = { runCommand, startFromPlan, continueAccount };
   // This session's subagents in the session list: rows link to them. A key,
   // so the page re-renders only when they change, not with each list update.
   const childKey = useMemo(
@@ -1487,6 +1498,8 @@ export default function App() {
                 `sessions/${encodeURIComponent(active)}/plan-dismiss`,
                 "POST",
               ).catch(() => {}),
+            continueAccount: () => planRef.current.continueAccount(),
+            fork: () => planRef.current.runCommand("fork", ""),
           }
         : {}),
     }),
@@ -2701,6 +2714,8 @@ export default function App() {
               implementPlan: undefined,
               implementPlanFresh: undefined,
               dismissPlan: undefined,
+              continueAccount: undefined,
+              fork: undefined,
             }}
           >
             <SidePanel

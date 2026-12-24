@@ -23,6 +23,7 @@ import { agentLabel, type AgentLabel } from "./agentMessage";
 import { api } from "../lib/api";
 import { openSessionLater } from "../lib/assistants";
 import { PixelChase } from "../components/pixel";
+import { Button } from "../components/ui/button";
 import {
   formatDuration,
   record,
@@ -716,7 +717,10 @@ function RowBody(props: RowProps) {
       return (
         <div className="row error" role="alert">
           <span className="mark">✗</span>
-          <div className="body error-text-block">{props.block.text}</div>
+          <div className="body error-text-block">
+            {props.block.text}
+            {props.block.accountRefused && <AccountActions />}
+          </div>
         </div>
       );
     case "turn":
@@ -728,6 +732,42 @@ function RowBody(props: RowProps) {
     default:
       return <NoticeRow {...props} />;
   }
+}
+
+// What can be done when Claude does not continue a session of another
+// account: never by itself.
+function AccountActions() {
+  const env = useEnv();
+  const [busy, setBusy] = useState(false);
+  const run = (act: () => Promise<void>) => {
+    setBusy(true);
+    act()
+      .catch(() => {})
+      .finally(() => setBusy(false));
+  };
+  if (!env.continueAccount) return null;
+  return (
+    <div className="error-actions">
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={busy}
+        onClick={() => run(env.continueAccount!)}
+      >
+        Continue with this account
+      </Button>
+      {env.fork && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => run(env.fork!)}
+        >
+          Fork
+        </Button>
+      )}
+    </div>
+  );
 }
 
 // The work behind a reply, folded (details.ts): how far it is while it

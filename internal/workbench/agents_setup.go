@@ -107,6 +107,9 @@ type agentRun struct {
 	Env    []string
 	// dsh: the overlay its engines start with (dsh.go).
 	Patch string
+	// Claude: what this start is given (claude_start.go).
+	Compact       string
+	SwitchAccount bool
 }
 
 func (r agentRun) command(args ...string) *exec.Cmd {

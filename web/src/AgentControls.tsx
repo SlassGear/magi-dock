@@ -98,6 +98,8 @@ type Meta = {
   usage?: Record<string, any>;
   // What the CLI uses for each setting without an override.
   defaults?: Options;
+  // The auto-compact window can be chosen (Claude).
+  compact?: boolean;
   updated?: string;
   error?: string;
 };
@@ -613,10 +615,15 @@ export function UsageDetails({ ctl, session, hint }: Part & { hint?: string }) {
             Context: {data?.context?.estimated ? "~" : ""}
             {count(data?.context?.used)} / {count(data?.context?.window)}
           </p>
-          {data?.context?.autoCompactThreshold != null && (
-            <p>
-              Auto-compact threshold: {count(data.context.autoCompactThreshold)}
-            </p>
+          {meta.compact ? (
+            <CompactWindow ctl={ctl} session={session} />
+          ) : (
+            data?.context?.autoCompactThreshold != null && (
+              <p>
+                Auto-compact threshold:{" "}
+                {count(data.context.autoCompactThreshold)}
+              </p>
+            )
           )}
           {data?.context?.categories && (
             <dl>
@@ -660,6 +667,43 @@ export function UsageDetails({ ctl, session, hint }: Part & { hint?: string }) {
         </span>
       )}
     </>
+  );
+}
+
+// When Claude compacts by itself: a smaller window keeps turns cheaper, a
+// larger one keeps more of the conversation.
+const COMPACT_WINDOWS = ["200000", "400000"];
+function CompactWindow({ ctl, session }: Part) {
+  const { data, options, save, saving } = ctl;
+  const chosen = options.compact ?? "";
+  const threshold = data?.context?.autoCompactThreshold;
+  // An engine keeps the window it started with.
+  const awake = !["sleeping", "stopped", "error"].includes(session.status);
+  const waits = awake && chosen !== (data?.effective.compact ?? "");
+  return (
+    <p className="compact-window">
+      <label>
+        Auto-compact window:{" "}
+        <select
+          value={chosen}
+          disabled={saving || session.readOnly}
+          onChange={(e) => void save({ compact: e.target.value })}
+        >
+          <option value="">Auto</option>
+          {(chosen && !COMPACT_WINDOWS.includes(chosen)
+            ? [chosen, ...COMPACT_WINDOWS]
+            : COMPACT_WINDOWS
+          ).map((v) => (
+            <option key={v} value={v}>
+              {count(Number(v))}
+            </option>
+          ))}
+        </select>
+      </label>
+      {waits
+        ? " Applies when Claude next wakes from sleep."
+        : threshold != null && ` Compacts at ${count(threshold)}.`}
+    </p>
   );
 }
 

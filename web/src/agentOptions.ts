@@ -6,6 +6,8 @@ export type Options = {
   permissions?: string;
   // DSH: "on" while the agent and its subagents share a task board.
   team?: string;
+  // Claude: the auto-compact window in tokens; unset is Claude's own choice.
+  compact?: string;
 };
 // The settings a new session starts with that an assistant can keep as its
 // own (docs/architecture.md#files-and-settings); speed stays per session.

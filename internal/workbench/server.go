@@ -1396,6 +1396,9 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			err = m.Stop(id, false)
 		case "resume":
 			err = m.Start(id)
+		case "continue-account":
+			// Claude: go on under the account signed in now.
+			err = m.ContinueAccount(id)
 		case "warm":
 			// A message is being written.
 			m.Warm(id)

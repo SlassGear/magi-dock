@@ -111,6 +111,9 @@ type runtime struct {
 	syncMu   sync.Mutex
 	// A fork's source until its own native session exists (fork.go).
 	fork *forkSource
+	// Claude would not continue the session under this account, and the
+	// user's word that it may (claude_start.go).
+	accountRefused, switchAccount bool
 	// Codex: an async question awaits an answer; a plan-mode turn ended with
 	// a plan that awaits a decision (planSeen: this turn produced one).
 	asking, planReady, planSeen bool
@@ -473,6 +476,7 @@ func (m *Manager) start(id string, quiet bool) error {
 	if run, err := m.cli(launched.Agent); err == nil {
 		launched.run = run
 	}
+	m.claudeStart(r, &launched.run)
 	// The magi-dock command finds this workbench and session.
 	launched.run.Env = m.engineEnv(launched.run.Env, r.session.ID)
 	onMessage := func(v map[string]any) { m.receive(id, generation, v) }
@@ -508,7 +512,9 @@ func (m *Manager) start(id string, quiet bool) error {
 	case "dsh":
 		return proc.Input(dshInitializeRequest())
 	default:
-		return proc.Input(map[string]any{"type": "control_request", "request_id": "init", "request": map[string]any{"subtype": "initialize"}})
+		// One that has ended already says why as it exits (exited).
+		_ = proc.Input(map[string]any{"type": "control_request", "request_id": "init", "request": map[string]any{"subtype": "initialize"}})
+		return nil
 	}
 }
 func (m *Manager) Send(id, text string) error { return m.SendWith(id, text, nil) }
@@ -607,8 +613,9 @@ func (m *Manager) send(id, text string, images []string, routine string) error {
 		m.mu.Lock()
 		r := m.find(id)
 		if r.proc == nil {
+			err := startupError(r)
 			m.mu.Unlock()
-			return errors.New("agent exited during startup")
+			return err
 		}
 		// Back to what the session is doing if the message is not sent after
 		// all: idle, or a turn the engine started itself.
@@ -911,6 +918,7 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 	if v["type"] == "stderr" {
 		m.emit(r.session.ID, "diagnostic", v)
 	}
+	m.noteAccountRefusal(r, v)
 	if r.session.Agent == "codex" {
 		if v["error"] != nil && m.retryWithoutAutoReview(r, v) {
 			return
@@ -1724,7 +1732,12 @@ func (m *Manager) exited(id string, generation int, err error) {
 	state := "sleeping"
 	if err != nil && !requested && !m.closing {
 		state = "error"
-		m.emit(r.session.ID, "error", map[string]any{"message": err.Error()})
+		if r.accountRefused {
+			// Said already; it can be continued.
+			state = "sleeping"
+		} else {
+			m.emit(r.session.ID, "error", map[string]any{"message": err.Error()})
+		}
 	}
 	m.status(r, state)
 }
@@ -1918,6 +1931,7 @@ func agentCommand(s Session) (string, []string, error) {
 	// Hook events: which hook runs, and when one fails. Prompt suggestions:
 	// what the user would likely type next (suggest.go).
 	args = append(args, claudeTakes(binary, "--include-hook-events", "--prompt-suggestions")...)
+	args = append(args, s.run.claudeArgs()...)
 	if s.NativeID != "" {
 		args = append(args, "--resume", s.NativeID)
 	} else if s.fork != nil {
@@ -1970,7 +1984,9 @@ func claudeTakes(binary string, flags ...string) []string {
 // pump delivers an engine's JSON lines and stderr until it exits. abort ends
 // the engine when its output cannot be read; done runs after the exit.
 func pump(cmd *exec.Cmd, out, stderr io.Reader, onMessage func(map[string]any), onExit func(error), abort, done func()) {
+	said := make(chan struct{})
 	go func() {
+		defer close(said)
 		scan := newLineReader(stderr)
 		for scan.Scan() {
 			onMessage(map[string]any{"type": "stderr", "text": scan.Text()})
@@ -1987,6 +2003,12 @@ func pump(cmd *exec.Cmd, out, stderr io.Reader, onMessage func(map[string]any), 
 		scanErr := scan.Err()
 		if scanErr != nil {
 			abort()
+		}
+		// Its last words say why it ended; Wait would cut them off. What it
+		// left running may hold stderr open, so not for long.
+		select {
+		case <-said:
+		case <-time.After(500 * time.Millisecond):
 		}
 		err := cmd.Wait()
 		if scanErr != nil {
