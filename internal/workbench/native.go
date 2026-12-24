@@ -776,23 +776,29 @@ func (c *NativeCatalog) HistoryWithState(s Session, before string, limit int, ow
 		}
 		return page, err
 	}
+	path, err := c.findTranscript(s.ID)
+	if err != nil {
+		return HistoryPage{}, err
+	}
+	return readClaudeHistory(path, s, before, limit)
+}
+
+// findTranscript is where a Claude session's transcript is.
+func (c *NativeCatalog) findTranscript(id string) (string, error) {
 	c.mu.Lock()
-	path := c.paths[s.ID]
-	if path == "" {
+	defer c.mu.Unlock()
+	if c.paths[id] == "" {
 		// Claude names a new session seconds before it writes the
 		// transcript; the list read in between must not hide it for 5 s.
 		c.updated = time.Time{}
 		if err := c.refreshLocked(); err != nil {
-			c.mu.Unlock()
-			return HistoryPage{}, err
+			return "", err
 		}
-		path = c.paths[s.ID]
 	}
-	c.mu.Unlock()
-	if path == "" {
-		return HistoryPage{}, errNoTranscript
+	if c.paths[id] == "" {
+		return "", errNoTranscript
 	}
-	return readClaudeHistory(path, s, before, limit)
+	return c.paths[id], nil
 }
 
 // errNoTranscript: no Claude transcript for the session (yet).

@@ -19,11 +19,9 @@ var codexTurnID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$`)
 func (c *NativeCatalog) forkCut(s Session, at string) (string, error) {
 	switch s.Agent {
 	case "claude":
-		c.mu.Lock()
-		path := c.paths[s.ID]
-		c.mu.Unlock()
-		if path == "" {
-			return "", errNoTranscript
+		path, err := c.findTranscript(s.ID)
+		if err != nil {
+			return "", err
 		}
 		return at, claudeCut(path, s, at)
 	case "codex":

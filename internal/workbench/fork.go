@@ -143,11 +143,9 @@ func (c *NativeCatalog) pendingForkHistory(s Session, f forkSource, before strin
 	if _, err := c.List(); err != nil {
 		return HistoryPage{}, err
 	}
-	c.mu.Lock()
-	path := c.paths[nativeKey("claude", f.From)]
-	c.mu.Unlock()
-	if path == "" {
-		return HistoryPage{}, errNoTranscript
+	path, err := c.findTranscript(nativeKey("claude", f.From))
+	if err != nil {
+		return HistoryPage{}, err
 	}
 	return readClaudeHistoryTo(path, s, f.At, before, limit)
 }

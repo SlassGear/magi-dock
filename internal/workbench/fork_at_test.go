@@ -182,6 +182,10 @@ func TestPendingForkShowsItsSource(t *testing.T) {
 			`{"type":"assistant","sessionId":"`+src+`","cwd":"/tmp/p","uuid":"a`+n+`","parentUuid":"u`+n+`","message":{"role":"assistant","content":[{"type":"text","text":"answer `+n+`"}]}}`)
 		parent = "a" + n
 	}
+	// Listed just before Claude wrote the source's record.
+	if _, err := c.List(); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(dir, src+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
