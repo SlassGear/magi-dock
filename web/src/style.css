@@ -4509,22 +4509,8 @@ button.agent-option {
   .composer .agent-option.is-open .agent-option-icon {
     color: var(--warning);
   }
-  /* On the corner of the last icon. */
-  .composer .agent-pending {
-    flex: none;
-    align-self: flex-start;
-    position: relative;
-    z-index: 1;
-    margin: 2px 0 0 -11px;
-    pointer-events: none;
-    width: 6px;
-    height: 6px;
-    overflow: hidden;
-    border-radius: 50%;
-    background: var(--warning);
-    color: transparent;
-  }
-  /* The line below the box has the figure. */
+  /* Said by the line below the box, as is the context's figure. */
+  .composer .agent-pending,
   .composer .context-ring {
     display: none;
   }
@@ -4562,7 +4548,17 @@ button.agent-option {
 .context-ring.high .ring-value {
   stroke: var(--warning);
 }
+.usage-pending {
+  display: none;
+  color: var(--warning);
+}
+@container (max-width: 560px) {
+  .usage-pending {
+    display: inline;
+  }
+}
 .composer-hint {
+  container-type: inline-size;
   padding: 6px 6px 0;
   color: var(--muted-foreground);
   font-size: 11px;

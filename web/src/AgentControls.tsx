@@ -549,9 +549,7 @@ export function AgentSelectors({ ctl, session }: Part) {
         />
       )}
       {data?.pending && (
-        <span className="subtle agent-pending" title="Pending — next turn">
-          Pending — next turn
-        </span>
+        <span className="subtle agent-pending">Pending — next turn</span>
       )}
     </div>
   );
@@ -569,6 +567,9 @@ export function UsageDetails({ ctl, session, hint }: Part & { hint?: string }) {
       >
         <summary>
           {hint && <span className="usage-hint">{hint}</span>}
+          {data?.pending && (
+            <span className="usage-pending">Pending — next turn · </span>
+          )}
           {session.status === "running" && data?.speed
             ? `~${data.speed.toFixed(1)} tok/s · `
             : !["running", "waiting"].includes(session.status) && data?.average
