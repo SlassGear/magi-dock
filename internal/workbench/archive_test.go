@@ -107,8 +107,10 @@ func TestThreadOperationsRefuseWhatTheyCannotChange(t *testing.T) {
 	if err := m.Archive(claude.ID); err == nil || !strings.Contains(err.Error(), "Claude Code") {
 		t.Fatalf("claude archive: %v", err)
 	}
-	if err := m.Delete(claude.ID); err == nil {
-		t.Fatal("claude delete")
+	// Claude has not named it yet, but its engine works.
+	m.sessions[claude.ID].turn = true
+	if err := m.Delete(claude.ID); err == nil || !strings.Contains(err.Error(), "turn") {
+		t.Fatalf("claude delete during a turn: %v", err)
 	}
 	m.sessions[s.ID].turn = true
 	if err := m.Archive(s.ID); err == nil || !strings.Contains(err.Error(), "turn") {
@@ -175,6 +177,8 @@ func TestCodexHistoryMarksSteeredUserMessages(t *testing.T) {
 	}
 }
 
+const folderClaude = "11111111-2222-4333-8444-555555555555"
+
 // A folder's sessions: Codex threads and a Claude session in a project,
 // its subfolder, a sibling with the same prefix, and the assistants under it.
 func folderFixture(t *testing.T) (*Manager, string, *[]string) {
@@ -205,7 +209,7 @@ INSERT INTO threads VALUES('one',?1,'one','',10,'cli','',0),('two',?2,'two','',1
 		t.Fatal(err)
 	}
 	data, _ := json.Marshal(map[string]any{"type": "user", "uuid": "u", "cwd": app, "message": map[string]any{"content": "hello"}})
-	os.WriteFile(filepath.Join(claude, "projects", "app", "k.jsonl"), append(data, '\n'), 0o600)
+	os.WriteFile(filepath.Join(claude, "projects", "app", folderClaude+".jsonl"), append(data, '\n'), 0o600)
 	m.catalog.CodexHome, m.catalog.ClaudeHome = codex, claude
 	m.sessions["codex:busy"] = &runtime{session: Session{ID: "codex:busy", Agent: "codex", NativeID: "busy"}, turn: true, pending: map[string]any{}, previews: map[string]*Preview{}}
 	var calls []string
@@ -224,7 +228,7 @@ INSERT INTO threads VALUES('one',?1,'one','',10,'cli','',0),('two',?2,'two','',1
 
 func TestFolderArchiveTakesTheFolderAndItsSubfolders(t *testing.T) {
 	m, app, calls := folderFixture(t)
-	m.UpdatePrefs("pinSession", "claude:k")
+	m.UpdatePrefs("pinSession", "claude:"+folderClaude)
 	plan, err := m.FolderSessions(app+"/", "archive", true)
 	if err != nil {
 		t.Fatal(err)
@@ -241,7 +245,7 @@ func TestFolderArchiveTakesTheFolderAndItsSubfolders(t *testing.T) {
 		t.Fatalf("archive: %+v %v", done, *calls)
 	}
 	p := m.Prefs()
-	if len(p.Hidden) != 1 || p.Hidden[0] != "claude:k" || len(p.PinnedSessions) != 0 {
+	if len(p.Hidden) != 1 || p.Hidden[0] != "claude:"+folderClaude || len(p.PinnedSessions) != 0 {
 		t.Fatalf("prefs: %+v", p)
 	}
 	if _, err := m.FolderSessions(app, "rename", true); err == nil {
@@ -255,6 +259,11 @@ func TestFolderArchiveTakesTheFolderAndItsSubfolders(t *testing.T) {
 func TestFolderDeleteReportsWhatFailed(t *testing.T) {
 	m, app, calls := folderFixture(t)
 	m.Rename("codex:one", "")
+	// Hidden ones go too.
+	m.UpdatePrefs("hide", "claude:"+folderClaude)
+	if plan, err := m.FolderSessions(app, "delete", true); err != nil || plan.Claude != 1 {
+		t.Fatalf("dry run: %+v %v", plan, err)
+	}
 	done, err := m.FolderSessions(app, "delete", false)
 	if err != nil {
 		t.Fatal(err)
@@ -266,6 +275,10 @@ func TestFolderDeleteReportsWhatFailed(t *testing.T) {
 	}
 	if done.Codex != 3 || done.Automated != 1 || len(done.Failed) != 1 || done.Failed[0].ID != "codex:two" || done.Failed[0].Reason != "refused" {
 		t.Fatalf("delete: %+v", done)
+	}
+	left, _ := filepath.Glob(filepath.Join(m.catalog.ClaudeHome, "projects", "app", "*"))
+	if done.Claude != 1 || len(left) != 0 || len(m.Prefs().Hidden) != 0 {
+		t.Fatalf("claude: %d deleted, left %v, hidden %v", done.Claude, left, m.Prefs().Hidden)
 	}
 }
 

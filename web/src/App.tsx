@@ -140,7 +140,7 @@ import {
   startingVerb,
   turnClock,
 } from "./composer/StatusLine";
-import { agentName } from "./lib/agents";
+import { agentName, deleteEffect } from "./lib/agents";
 import { GoalBar } from "./composer/GoalBar";
 import { goalChanged, useGoal } from "./composer/goal";
 import { BackgroundTray } from "./composer/BackgroundTray";
@@ -166,6 +166,7 @@ import {
   RefreshCw,
   Settings,
   Archive,
+  EyeOff,
   Trash2,
   ExternalLink,
   CornerLeftUp,
@@ -1194,6 +1195,12 @@ export default function App() {
       .catch(catchError);
   const onFolder = (path: string, name: string, op: FolderTarget["op"]) =>
     setFolderOp({ path, name, op });
+  // Codex archives; the others' sessions can only be hidden here.
+  const canPutAway =
+    !!deleting &&
+    (deleting.agent === "codex"
+      ? !deleting.archived
+      : !sidebarPrefs.prefs.hidden.includes(deleting.id));
   const deleteSession = async (s: Session) => {
     setDeleteBusy(true);
     try {
@@ -2752,13 +2759,12 @@ export default function App() {
               </DialogTitle>
               <p>
                 <strong>{displayTitle(deleting, sidebarPrefs.prefs)}</strong>{" "}
-                {deleting.agent === "agy" || deleting.agent === "dsh"
-                  ? `will be deleted from ${agentName(deleting.agent)}. This cannot be undone.`
-                  : "will be deleted from Codex, including the Codex app and CLI. This cannot be undone."}
+                {deleteEffect(deleting.agent)}
               </p>
-              {!deleting.archived && (
+              {canPutAway && (
                 <p className="subtle">
-                  To keep it out of the way instead, archive it.
+                  To keep it out of the way instead,{" "}
+                  {deleting.agent === "codex" ? "archive" : "hide"} it.
                 </p>
               )}
               <div className="confirm-actions">
@@ -2769,18 +2775,23 @@ export default function App() {
                 >
                   Cancel
                 </Button>
-                {!deleting.archived && (
+                {canPutAway && (
                   <Button
                     variant="ghost"
                     disabled={deleteBusy}
                     onClick={() => {
                       const s = deleting;
                       setDeleting(null);
-                      archiveSession(s, true);
+                      if (s.agent === "codex") archiveSession(s, true);
+                      else void sidebarPrefs.update("hide", s.id);
                     }}
                   >
-                    <Archive size={14} />
-                    Archive
+                    {deleting.agent === "codex" ? (
+                      <Archive size={14} />
+                    ) : (
+                      <EyeOff size={14} />
+                    )}
+                    {deleting.agent === "codex" ? "Archive" : "Hide"}
                   </Button>
                 )}
                 <Button

@@ -70,6 +70,7 @@ import { LIST_SHOWN, ShowMoreLess, limited } from "./limit";
 import { assistantRows, waitingFor } from "./waitingFor";
 import {
   buildSidebar,
+  deletable,
   relativeTime,
   resumeCommand,
   shortPath,
@@ -156,10 +157,9 @@ function RowMenu({
   const [copied, setCopied] = useState("");
   const [manual, setManual] = useState<string | null>(null);
   const hidden = actions.prefs.hidden.includes(session.id);
-  // Codex archives and deletes threads natively; Antigravity and DSH sessions
-  // are deleted and hidden, not archived; Claude Code's only hidden.
+  // Only Codex archives threads; the others' sessions are hidden instead.
   const canArchive = session.agent === "codex";
-  const canDelete = session.agent !== "claude";
+  const canDelete = deletable(session);
   const [pos, setPos] = useState({
     top: anchor.bottom + 4,
     left: anchor.right - 220,

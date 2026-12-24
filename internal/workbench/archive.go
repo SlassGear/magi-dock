@@ -2,26 +2,40 @@ package workbench
 
 import (
 	"errors"
+	"maps"
 	"path/filepath"
 	"strings"
 	"time"
 )
 
 // Archive, Unarchive and Delete use the Codex app-server's own thread
-// requests, so the Codex app and CLI see the same change. Claude Code has no
-// such operations for local sessions; there the sidebar offers Hide.
+// requests, so the Codex app and CLI see the same change. The other agents
+// have no archive (the sidebar offers Hide); they are deleted each in its
+// own way.
 
 func (m *Manager) Archive(id string) error   { return m.threadOp(id, "thread/archive") }
 func (m *Manager) Unarchive(id string) error { return m.threadOp(id, "thread/unarchive") }
 
-// Delete removes a Codex thread, an Antigravity conversation or a dsh session
-// for good, then everything the workbench kept about it.
+// Delete removes a session from its agent for good, then everything the
+// workbench kept about it.
 func (m *Manager) Delete(id string) error {
 	if err := m.Attach(id); err != nil {
 		return err
 	}
 	m.mu.Lock()
-	r := m.find(id)
+	r := m.runtimeOf(id)
+	if r == nil && m.find(id) != nil {
+		// Its runtime went on with another conversation (/clear).
+		m.mu.Unlock()
+		s, ok := m.catalog.Find(id)
+		if !ok {
+			return errors.New("session not found")
+		}
+		if err := m.deleteClaude(s); err != nil {
+			return err
+		}
+		return m.forgetDeleted(id)
+	}
 	var s Session
 	var busy, live bool
 	if r != nil {
@@ -62,18 +76,24 @@ func (m *Manager) Delete(id string) error {
 		}
 		return m.forgetDeleted(id)
 	}
+	if s.Agent == "claude" {
+		if err := m.deleteClaude(s); err != nil {
+			return err
+		}
+		return m.forgetDeleted(s.ID)
+	}
 	if err := m.threadOp(id, "thread/delete"); err != nil {
 		return err
 	}
 	return m.forgetDeleted(id)
 }
 
-// forgetDeleted drops everything the workbench kept about a session whose
-// Codex thread is gone.
+// forgetDeleted drops everything the workbench kept about a session its
+// agent no longer has.
 func (m *Manager) forgetDeleted(id string) error {
 	m.endTerminals(id, "session deleted")
 	m.mu.Lock()
-	if r := m.find(id); r != nil {
+	if r := m.runtimeOf(id); r != nil {
 		for _, q := range r.queue {
 			if q.Routine != "" {
 				go m.endTagged(q.Routine, id, "its session was deleted")
@@ -85,8 +105,10 @@ func (m *Manager) forgetDeleted(id string) error {
 		if r.turn {
 			go m.noteLastWords(id, "", "its session was deleted", nil, true)
 		}
+		// One created here is kept under the id it had before its agent
+		// named it.
+		maps.DeleteFunc(m.sessions, func(_ string, v *runtime) bool { return v == r })
 	}
-	delete(m.sessions, id)
 	m.mu.Unlock()
 	if err := m.store.Forget(id); err != nil {
 		return err
@@ -123,7 +145,7 @@ func (m *Manager) threadOp(id, method string) error {
 		if s.Agent == "dsh" {
 			return errors.New("DeepSeek Harness has no native archive; hide or delete the session instead")
 		}
-		return errors.New("Claude Code has no native archive or delete; hide the session instead")
+		return errors.New("Claude Code has no native archive; hide or delete the session instead")
 	}
 	if busy {
 		return errors.New("finish or interrupt the current turn first")
@@ -185,7 +207,8 @@ func (m *Manager) codexThreadRequests(method string, threads []string) map[strin
 
 // FolderResult is what archiving or deleting a folder's sessions did, or
 // would do: Codex sessions archived or deleted (Automated of them codex
-// exec runs), Claude sessions hidden.
+// exec runs), the others' deleted. Archiving hides those of agents without
+// an archive, all counted as Claude.
 type FolderResult struct {
 	Codex     int          `json:"codex"`
 	Automated int          `json:"automated"`
@@ -203,8 +226,8 @@ type FolderSkip struct {
 }
 
 // FolderSessions archives or deletes the Codex sessions started in a
-// project folder or any folder under it, and hides its Claude sessions
-// (Claude Code has neither). It takes the sessions the sidebar lists under
+// project folder or any folder under it; the other agents' are deleted, or
+// hidden for want of an archive. It takes the sessions the sidebar lists under
 // the folder in Projects and the codex exec runs started there (listed
 // under Other): not related ones started elsewhere, not assistants'.
 // Sessions at work or open in another client are skipped. dryRun only
@@ -232,40 +255,64 @@ func (m *Manager) FolderSessions(folder, op string, dryRun bool) (FolderResult, 
 		hidden[id] = true
 	}
 	var codex []Session
-	var agy, dsh []Session
-	var claude []string
-	for _, s := range list {
-		ns := s.Workspace
-		if ns == "" {
-			ns = s.Cwd
+	var agy, others []Session
+	var hide []string
+	// Claude can have a session under two projects.
+	seen, elsewhere := map[string]bool{}, map[string]bool{}
+	place := func(s Session) string {
+		if s.Workspace != "" {
+			return s.Workspace
 		}
-		if !under(ns, folder) || (s.Origin != "" && s.Origin != "project" && s.Origin != "automation") || (assistants != "" && under(s.Cwd, assistants)) {
+		return s.Cwd
+	}
+	for _, s := range list {
+		if s.Agent == "claude" && !under(place(s), folder) {
+			elsewhere[s.ID] = true
+		}
+	}
+	for _, s := range list {
+		if seen[s.ID] {
 			continue
 		}
-		if s.Agent == "claude" || ((s.Agent == "agy" || s.Agent == "dsh") && op == "archive") {
+		if !under(place(s), folder) || (s.Origin != "" && s.Origin != "project" && s.Origin != "automation") || (assistants != "" && under(s.Cwd, assistants)) {
+			continue
+		}
+		seen[s.ID] = true
+		if s.Agent != "codex" && op == "archive" {
 			// A subagent goes with its parent.
 			if s.ParentID == "" && !hidden[s.ID] {
-				claude = append(claude, s.ID)
+				hide = append(hide, s.ID)
 			}
 			continue
 		}
-		if s.Agent == "agy" || s.Agent == "dsh" {
-			if s.NativeID == "" || s.ParentID != "" {
+		if s.Agent != "codex" {
+			if (s.NativeID == "" && s.Agent != "claude") || s.ParentID != "" {
 				continue
 			}
 			m.mu.Lock()
-			r := m.find(s.ID)
-			busy := r != nil && (r.turn || len(r.pending) > 0 || len(r.queue) > 0)
+			r := m.runtimeOf(s.ID)
+			busy := r != nil && (r.turn || len(r.pending) > 0 || len(r.queue) > 0 || s.Agent == "claude" && claudeAtWork(r))
 			m.mu.Unlock()
 			switch {
 			case busy:
 				res.Skipped = append(res.Skipped, FolderSkip{s.ID, s.Title, "at work"})
+			case s.NativeID == "":
+				// A fork not sent yet goes before its source, which it needs.
+				others = append([]Session{s}, others...)
+				res.Claude++
+			case elsewhere[s.ID]:
+				res.Skipped = append(res.Skipped, FolderSkip{s.ID, s.Title, "also recorded in another folder"})
 			case m.isExternal(s):
 				res.Skipped = append(res.Skipped, FolderSkip{s.ID, s.Title, "open in another client"})
-			case s.Agent == "dsh":
-				dsh = append(dsh, s)
-			default:
+			case s.Agent == "agy":
 				agy = append(agy, s)
+			default:
+				others = append(others, s)
+				if s.Agent == "dsh" {
+					res.Dsh++
+				} else {
+					res.Claude++
+				}
 			}
 			continue
 		}
@@ -288,7 +335,8 @@ func (m *Manager) FolderSessions(folder, op string, dryRun bool) (FolderResult, 
 			}
 		}
 	}
-	res.Codex, res.Claude, res.Agy, res.Dsh = len(codex), len(claude), len(agy), len(dsh)
+	res.Codex, res.Agy = len(codex), len(agy)
+	res.Claude += len(hide)
 	if dryRun {
 		return res, nil
 	}
@@ -375,20 +423,24 @@ func (m *Manager) FolderSessions(folder, op string, dryRun bool) (FolderResult, 
 			}
 		}
 	}
-	for _, s := range dsh {
-		err := m.deleteDsh(s)
+	for _, s := range others {
+		remove, done := m.deleteClaude, &res.Claude
+		if s.Agent == "dsh" {
+			remove, done = m.deleteDsh, &res.Dsh
+		}
+		err := remove(s)
 		if err == nil {
 			err = m.forgetDeleted(s.ID)
 		}
 		if err != nil {
 			res.Failed = append(res.Failed, FolderSkip{s.ID, s.Title, err.Error()})
-			res.Dsh--
+			*done--
 		}
 	}
-	if len(claude) > 0 {
+	if len(hide) > 0 {
 		m.prefsMu.Lock()
 		p := m.Prefs()
-		for _, id := range claude {
+		for _, id := range hide {
 			p.Hidden = addUniqueMax(p.Hidden, id, hiddenLimit)
 			p.PinnedSessions = without(p.PinnedSessions, id)
 		}

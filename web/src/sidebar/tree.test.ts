@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   applyOp,
   buildSidebar,
+  deletable,
   emptyPrefs,
   listedByDefault,
   waitingAt,
@@ -624,4 +625,10 @@ describe("the sessions an assistant's card names", () => {
       waitingCard([s("a"), s("b"), s("c")], prefs, at, "b").map((x) => x.title),
     ).toEqual(["Renamed", "c"]);
   });
+});
+
+it("offers Delete for every agent, but not for a Claude subagent alone", () => {
+  for (const agent of ["claude", "codex", "agy", "dsh"] as const)
+    expect(deletable({ agent })).toBe(true);
+  expect(deletable({ agent: "claude", parentId: "claude:a" })).toBe(false);
 });

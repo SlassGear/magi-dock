@@ -1722,3 +1722,10 @@ These are maintainer notes on how each feature of Magi Dock (Agent Workbench bef
 - Playwright: the switch in Settings → About at desktop width, light and dark, and on a phone. No page errors.
 - Review (`/code-review high`, three times), fixed: runs, agents' messages and their limits not carried over to the turn that goes on; sessions not told yet forgotten by a second restart; engines started while the workbench stops; an ended session with an open plan woken; a session told although the user wrote to it first; a reply sent twice when it came while others were being told; the message taken for one the user typed.
 - Not tried: `magi-dock install` itself against a running service, and real agents' turns.
+
+## Deleting Claude sessions (after v0.13.0)
+
+- Go (`claude_delete_test.go`, `archive_test.go`), on made-up records in a temporary home: everything of the session goes and nothing else does (another session of the project, its memory, plans, the typed history, what a link points at); a session under two projects; ids that are no session's, subagents, a session at work, in the background too, or open elsewhere, and one a fork still needs are refused; a delete that fails leaves the transcript and can be repeated; after `/clear`, deleting the first conversation leaves the running one alone; background jobs, but not one with a worktree. A folder's sessions, hidden ones included. `go test ./...`, the related tests with `-race`, `go vet` for Windows and macOS.
+- Playwright on an isolated instance with made-up sessions, checked on disk: Delete, Hide from the confirmation, and Delete all sessions of a folder; the dialogs at desktop width, light and dark, and on a phone. No page errors.
+- Review (`/code-review high`, twice), fixed: after `/clear`, deleting the old conversation deleted the running one; a fork's source, background work and a copy in another folder deleted; a deleted session still known to the workbench; jobs left behind; a preview left running.
+- Not tried: deleting a session a real Claude wrote.

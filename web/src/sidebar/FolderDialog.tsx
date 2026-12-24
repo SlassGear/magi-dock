@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Archive, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { Button } from "../components/ui/button";
+import { deleteEffect } from "../lib/agents";
 import { api } from "../lib/api";
 import type { FolderOp } from "./Sidebar";
 
@@ -116,17 +117,17 @@ export function FolderDialog({
                 )}
                 {plan.claude > 0 && (
                   <li>
-                    {count(plan.claude, "Claude session")} will be hidden from
-                    the sidebar: Claude Code cannot archive or delete them, and
-                    their records stay as they are.
+                    {op === "delete"
+                      ? `${count(plan.claude, "Claude session")} ${deleteEffect("claude")}`
+                      : `${count(plan.claude, "session")} of other agents will be hidden from the sidebar: only Codex can archive. Their records stay as they are.`}
                   </li>
                 )}
               </ul>
             )}
             {plan.skipped.length > 0 && (
               <p className="subtle">
-                {count(plan.skipped.length, "session")} at work or open in
-                another client will be skipped.
+                {count(plan.skipped.length, "session")} at work, open in another
+                client or also recorded in another folder will be skipped.
               </p>
             )}
           </>
@@ -140,9 +141,12 @@ export function FolderDialog({
                 `Deleted ${count(done.agy!, "Antigravity session")}. `}
               {(done.dsh ?? 0) > 0 &&
                 `Deleted ${count(done.dsh!, "DSH session")}. `}
-              {done.claude > 0 && `Hid ${count(done.claude, "session")}. `}
+              {done.claude > 0 &&
+                (op === "delete"
+                  ? `Deleted ${count(done.claude, "Claude session")}. `
+                  : `Hid ${count(done.claude, "session")}. `)}
               {done.skipped.length > 0 &&
-                `Skipped ${count(done.skipped.length, "session")} at work or in another client.`}
+                `Skipped ${count(done.skipped.length, "session")} at work, in another client or also in another folder.`}
               {done.codex +
                 (done.agy ?? 0) +
                 (done.dsh ?? 0) +

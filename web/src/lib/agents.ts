@@ -149,3 +149,13 @@ export function loginText(l: LoginState): string {
   }
   return "";
 }
+
+// Where a deleted session is gone from (server archive.go).
+export const deleteEffect = (agent: string): string =>
+  ({
+    codex:
+      "will be deleted from Codex, including the Codex app and CLI. This cannot be undone.",
+    claude:
+      "will be deleted from Claude Code, with its subagents' transcripts and the file copies /rewind uses. Files in your project stay as they are. This cannot be undone.",
+  })[agent] ??
+  `will be deleted from ${agentName(agent)}. This cannot be undone.`;

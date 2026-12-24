@@ -566,3 +566,7 @@ export function resumeCommand(s: Session) {
   if (s.agent === "dsh") return `cd ${cwd} && dsh`;
   return `cd ${cwd} && claude --resume ${s.nativeId}`;
 }
+
+// A Claude subagent's transcript goes with the session that started it.
+export const deletable = (s: Pick<Session, "agent" | "parentId">): boolean =>
+  !(s.agent === "claude" && s.parentId);
