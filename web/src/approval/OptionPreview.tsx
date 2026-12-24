@@ -50,7 +50,10 @@ const optionOf = (target: EventTarget | null) =>
 // them (below, on a narrow card) the preview of the option shown, when any
 // option has one. Pointing at or focusing an option shows its preview; the
 // pane keeps it while the pointer or focus moves into the pane to read and
-// scroll, and an option without a preview leaves it as it is.
+// scroll, and an option without a preview leaves it as it is. All previews are
+// laid out over each other, so the pane is always as tall as the tallest: were
+// it to change height, the card, which sits on the composer,
+// would move the option from under the pointer.
 export function QuestionChoices({
   options,
   picked,
@@ -87,10 +90,23 @@ export function QuestionChoices({
         <div className="question-options">{children}</div>
         {shown && (
           <div className="option-preview" role="region" aria-label="Preview">
-            <div className="option-preview-title">Preview · {shown.label}</div>
-            <div className="option-preview-body">
-              <Markdown text={shown.preview!} />
-            </div>
+            {options
+              .filter((o) => o.preview)
+              .map((o) => (
+                <div
+                  key={o.label}
+                  className={
+                    "option-preview-page" + (o === shown ? " shown" : "")
+                  }
+                >
+                  <div className="option-preview-title">
+                    Preview · {o.label}
+                  </div>
+                  <div className="option-preview-body">
+                    <Markdown text={o.preview!} />
+                  </div>
+                </div>
+              ))}
           </div>
         )}
       </div>

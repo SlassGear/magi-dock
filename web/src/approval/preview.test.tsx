@@ -76,6 +76,9 @@ describe("option previews", () => {
     );
     expect(html).toContain("Preview · Short");
     expect(html).toContain("<h2>Short draft</h2>");
+    // Every preview is laid out, one shown: the card keeps its height.
+    expect(html.match(/option-preview-page/g)).toHaveLength(2);
+    expect(html.match(/option-preview-page shown/g)).toHaveLength(1);
     expect(html.match(/class="preview-mark"/g)).toHaveLength(2);
     const ask = renderToStaticMarkup(
       <AskCard

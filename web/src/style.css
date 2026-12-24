@@ -1085,6 +1085,10 @@ button.step-who:hover {
   overflow: auto;
   flex-shrink: 0;
 }
+/* Room for the previews and the buttons under them. */
+.approvals:has(.option-preview) {
+  max-height: 65%;
+}
 .approval {
   border: 1px solid var(--border);
   border-left: 3px solid var(--warning);
@@ -1150,6 +1154,11 @@ button.step-who:hover {
 }
 .approval-option .num {
   color: var(--muted-foreground);
+}
+/* A short label stays on one line; its description takes the wrapping. */
+.approval-option:has(> .hint) > .num + span {
+  flex-shrink: 0;
+  max-width: 60%;
 }
 .approval-option .hint {
   color: var(--muted-foreground);
@@ -1274,10 +1283,19 @@ button.step-who:hover {
   flex-shrink: 0;
 }
 .option-preview {
+  display: grid;
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--background);
+}
+.option-preview-page {
+  grid-area: 1 / 1;
+  min-width: 0;
+  visibility: hidden;
+}
+.option-preview-page.shown {
+  visibility: visible;
 }
 .option-preview-title {
   padding: 4px 10px;
@@ -1289,7 +1307,7 @@ button.step-who:hover {
   white-space: nowrap;
 }
 .option-preview-body {
-  max-height: min(360px, 40vh);
+  max-height: min(360px, 30vh);
   overflow: auto;
   padding: 6px 12px;
   font-size: 12.5px;
