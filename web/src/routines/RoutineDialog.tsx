@@ -10,6 +10,7 @@ import { AgentIcon } from "../components/AgentIcon";
 import { ProjectPicker } from "../newsession/ProjectPicker";
 import type { RecentProject } from "../newsession/recent";
 import { api } from "../lib/api";
+import { differs, mayDiscard } from "../lib/discard";
 import { DAYS, routineOf, type Draft, type Routine } from "./when";
 import { setUpAssistants, type Assistant } from "../lib/assistants";
 
@@ -30,11 +31,16 @@ export function RoutineDialog({
   onSaved?: (r: Routine) => void;
 }) {
   const [d, setD] = useState<Draft>(initial);
+  const [opened] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (patch: Partial<Draft>) => {
     setD((x) => ({ ...x, ...patch }));
     setError("");
+  };
+  const mayLeave = () => !busy && mayDiscard(differs(d, opened));
+  const leave = () => {
+    if (mayLeave()) onClose();
   };
   const sends = d.what === "message" || d.handOff;
   const save = async () => {
@@ -54,7 +60,7 @@ export function RoutineDialog({
     }
   };
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && leave()}>
       <DialogContent className="modal modal-content routine-dialog">
         <DialogTitle asChild>
           <h2>{d.id ? "Edit routine" : "New routine"}</h2>
@@ -63,7 +69,7 @@ export function RoutineDialog({
           className="modal-close"
           aria-label="Close"
           disabled={busy}
-          onClick={onClose}
+          onClick={leave}
         >
           <X size={18} />
         </button>
@@ -177,6 +183,7 @@ export function RoutineDialog({
                     variant="outline"
                     size="sm"
                     onClick={() => {
+                      if (!mayLeave()) return;
                       onClose();
                       setUpAssistants();
                     }}
@@ -348,7 +355,12 @@ export function RoutineDialog({
             </p>
           )}
           <div className="confirm-actions">
-            <Button type="button" variant="ghost" onClick={onClose}>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={onClose}
+            >
               Cancel
             </Button>
             <Button type="submit" disabled={busy}>

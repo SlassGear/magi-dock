@@ -43,7 +43,7 @@ The title comes from the first message until the CLI names the session; rename i
 | `/`, `$` | open the command or skill list | |
 | `/s ` | open your snippets; the one you pick replaces the message | |
 
-**Closing menus and dialogs.** A menu, the usage panel and the project list close with a click elsewhere, Esc or their button again, and only one is open at a time. Esc closes one thing at a time, the top one first.
+**Closing menus and dialogs.** A menu, the usage panel and the project list close with a click elsewhere, Esc or their button again, and only one is open at a time. Esc closes one thing at a time, the top one first. A dialog closes the same way, but asks first if you changed something in it and did not save; its Cancel button does not ask.
 
 **Steering.** A message sent during a turn goes into that turn and is marked *Steered*:
 - **Codex** adds it to the active turn (`turn/steer`); the model reads it at its next step. A reply Codex was writing at that moment is dropped (it keeps no record of it): the page stops it, keeps what was written, dimmed, and says *Cut off: a new message came in and Codex dropped this reply*. A refresh shows Codex's record, which does not have it. An agent's `ask` delivered into the turn does the same.

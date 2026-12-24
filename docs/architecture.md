@@ -360,7 +360,7 @@ The snippets file is `shared/wiki/snippets.md` in the repository of assistants (
 
 ## Menus and popups
 
-Every light popup (menus, the usage panel, the project picker, the command list) closes through `useDismiss` (`web/src/lib/dismiss.ts`): a press outside it, Esc, its button again, or another popup opening. It captures the keys and presses on the window, before the dialogs and the page's own Esc, so Esc closes only the top popup and never also the dialog it is in or the running turn; a dialog opened from a popup has them first. New ones use `PopupMenu` (a menu at a button or a point) or `DetailsPopup` (a panel by its own button), or the hook itself, and the `--z-popup` layer.
+Every light popup (menus, the usage panel, the project picker, the command list) closes through `useDismiss` (`web/src/lib/dismiss.ts`): a press outside it, Esc, its button again, or another popup opening. It captures the keys and presses on the window, before the dialogs and the page's own Esc, so Esc closes only the top popup and never also the dialog it is in or the running turn; a dialog opened from a popup has them first. New ones use `PopupMenu` (a menu at a button or a point) or `DetailsPopup` (a panel by its own button), or the hook itself, and the `--z-popup` layer. A dialog with a form asks through `mayDiscard` (`web/src/lib/discard.ts`) before it drops changes, and does not close while it saves.
 
 ## Wiki browser
 

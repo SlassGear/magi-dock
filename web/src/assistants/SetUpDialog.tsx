@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogTitle } from "../components/ui/dialog";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { api } from "../lib/api";
+import { differs, mayDiscard } from "../lib/discard";
 import {
   assistantsChanged,
   LANGUAGES,
@@ -34,6 +35,11 @@ export function SetUpDialog({
   const [language, setLanguage] = useState<Language>(browserLanguage);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const values = [name, agent, root, language];
+  const [opened] = useState(values);
+  const leave = () => {
+    if (!busy && mayDiscard(differs(values, opened))) onClose();
+  };
   const shown = name.trim() || MAIN_NAME;
   const submit = async () => {
     setBusy(true);
@@ -54,7 +60,7 @@ export function SetUpDialog({
     }
   };
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && leave()}>
       <DialogContent className="modal modal-content setup-dialog">
         <DialogTitle asChild>
           <h2>Meet {shown}, your personal assistant</h2>
@@ -63,7 +69,7 @@ export function SetUpDialog({
           className="modal-close"
           aria-label="Close"
           disabled={busy}
-          onClick={onClose}
+          onClick={leave}
         >
           <X size={18} />
         </button>

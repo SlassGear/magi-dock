@@ -6,6 +6,7 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Textarea } from "../components/ui/textarea";
 import { api } from "../lib/api";
+import { differs, mayDiscard } from "../lib/discard";
 import { NewSessionOptions } from "../AgentControls";
 import { OPTION_KEYS, type Options } from "../agentOptions";
 import {
@@ -93,7 +94,8 @@ export function AssistantSettings({
   useEffect(() => {
     void loadRoutines();
   }, [a.dir]);
-  const save = async () => {
+  // What saving would change.
+  const changes = () => {
     const patch: Record<string, unknown> = {};
     if (name.trim() !== a.name) patch.name = name.trim();
     if (description.trim() !== (a.description ?? ""))
@@ -116,6 +118,30 @@ export function AssistantSettings({
       if (!sameTable(options[v], a.options?.[v]))
         changedOptions[v] = table(options[v]);
     if (Object.keys(changedOptions).length) patch.options = changedOptions;
+    return patch;
+  };
+  // What the form holds, to compare with what it opened with: the file's own
+  // spacing, or a reload meanwhile, is not the user's change.
+  const values = [
+    name,
+    description,
+    capabilities,
+    examples,
+    requires,
+    agent,
+    sessions,
+    enabled,
+    // An uploaded icon took effect already.
+    icon !== (a.icon || DEFAULT_ICON) && icon,
+    AGENT_IDS.map((v) => table(options[v])),
+  ];
+  const [opened] = useState(values);
+  const mayLeave = () => !busy && mayDiscard(differs(values, opened));
+  const leave = () => {
+    if (mayLeave()) onClose();
+  };
+  const save = async () => {
+    const patch = changes();
     if (!Object.keys(patch).length) return onClose();
     setBusy(true);
     setError("");
@@ -131,7 +157,7 @@ export function AssistantSettings({
   };
   const main = a.dir === "main";
   return (
-    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && leave()}>
       <DialogContent className="modal modal-content setup-dialog assistant-settings">
         <DialogTitle asChild>
           <h2>{a.name}: settings</h2>
@@ -140,7 +166,7 @@ export function AssistantSettings({
           className="modal-close"
           aria-label="Close"
           disabled={busy}
-          onClick={onClose}
+          onClick={leave}
         >
           <X size={18} />
         </button>
@@ -303,6 +329,7 @@ export function AssistantSettings({
                       routine={r}
                       onChanged={() => void loadRoutines()}
                       onOpenRuns={() => {
+                        if (!mayLeave()) return;
                         onClose();
                         openRoutine(r.id);
                       }}
@@ -323,6 +350,7 @@ export function AssistantSettings({
                     variant="ghost"
                     size="sm"
                     onClick={() => {
+                      if (!mayLeave()) return;
                       onClose();
                       onOpenFile(a.path + "/" + f);
                     }}
