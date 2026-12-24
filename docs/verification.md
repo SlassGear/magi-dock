@@ -1736,3 +1736,7 @@ These are maintainer notes on how each feature of Magi Dock (Agent Workbench bef
 - dsh 0.3.0-rc.4 with a stand-in model, on an isolated instance: a session started with a team; tasks created, claimed, completed and given to a subagent; two tasks that write the same folder; off and on again from the page.
 - Playwright: the composer of a session and of a new one, four agents, at 360, 390 (light and dark), 768 and 1360 px. The settings take one line below 560 px and nothing leaves the box, also during a turn; DSH's composer at 390 px went from 185 to 100 px. At 768 and 1360 px DSH's is pixel for pixel as before.
 - Not tried: a team with a real DeepSeek model.
+
+## Later features of the CLIs (after v0.13.0)
+
+- `/diff` for Codex. Go (`git_diff_test.go`), on repositories of its own: staged, unstaged, deleted and untracked files, a name with spaces and "ü", a binary, an empty file, one without a last line end, large files, a repository inside, a file that became a link, no commit yet, no repository, an external diff program that must not run. Vitest (`changes.test.ts`).

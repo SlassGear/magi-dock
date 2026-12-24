@@ -1,5 +1,6 @@
 // Codex app-server adapter. Works on ThreadItem.type + id; unknown item
 // types become generic tool rows, so new Codex tools render without changes.
+import { changesBlock } from "./changes";
 import { imageMedia } from "./claude";
 import {
   list,
@@ -511,24 +512,7 @@ export function applyCodex(
       const key = "changes:" + text(p.turnId);
       d.remove(key);
       if (!diff.trim()) return;
-      const files = changedFiles(diff);
-      d.upsert({
-        key,
-        kind: "tool",
-        local: true,
-        tool: {
-          name: "Changes",
-          nativeType: "turnDiff",
-          input: {
-            files:
-              files.length > 3
-                ? `${files.slice(0, 3).join(", ")} and ${files.length - 3} more`
-                : files.join(", "),
-          },
-          status: "ok",
-          diff,
-        },
-      });
+      d.upsert(changesBlock(key, diff, changedFiles(diff)));
       return;
     }
     // A hook that failed, blocked a step or stopped the turn says so.

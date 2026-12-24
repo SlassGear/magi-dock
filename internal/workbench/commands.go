@@ -277,7 +277,7 @@ func (m *Manager) runCommand(id, name, args, replaces string) (CommandResult, er
 	m.mu.Lock()
 	r := m.find(id)
 	agent := r.session.Agent
-	readOnly := r.session.ReadOnly
+	readOnly, cwd := r.session.ReadOnly, r.session.Cwd
 	m.mu.Unlock()
 	if readOnly {
 		return res, errors.New("session is read-only")
@@ -403,6 +403,9 @@ func (m *Manager) runCommand(id, name, args, replaces string) (CommandResult, er
 	if agent != "codex" {
 		return res, fmt.Errorf("/%s is handled by the page", cmd.Name)
 	}
+	if cmd.Name == "diff" {
+		return res, m.showDiff(id, cwd)
+	}
 	// The rest drive the Codex app-server.
 	thread, err := m.readyEngine(id)
 	if err != nil {
@@ -417,9 +420,6 @@ func (m *Manager) runCommand(id, name, args, replaces string) (CommandResult, er
 			target = map[string]any{"type": "custom", "instructions": args}
 		}
 		return res, m.codexTurn(id, "review/start", map[string]any{"threadId": thread, "target": target, "delivery": "inline"})
-	case "diff":
-		_, err := m.rpc(id, "thread/shellCommand", map[string]any{"threadId": thread, "command": "git status --short && git diff"})
-		return res, err
 	case "goal":
 		return res, m.codexGoal(id, thread, args)
 	case "mcp":

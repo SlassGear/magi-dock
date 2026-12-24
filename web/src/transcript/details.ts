@@ -115,7 +115,8 @@ function replies(turn: Block[], live: boolean): Set<Block> {
 
 // What stays in sight whatever the turn did.
 function stays(b: Block, before: Block | undefined, o: Options): boolean {
-  if (b.key === o.planKey) return true;
+  // What /diff answered.
+  if (b.key === o.planKey || b.tool?.nativeType === "gitDiff") return true;
   if (o.level === "messages") {
     // Not a list of steps, which an agent keeps up to date as it works.
     if (b.text && (b.kind === "assistant" || (b.kind === "plan" && !b.steps)))

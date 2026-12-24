@@ -187,7 +187,7 @@ export function toolSummary(t: Tool, diff?: DiffLine[]): Summary {
       if (l.op === "+") add++;
       else if (l.op === "-") del++;
     }
-    return { lines: [`+${add} −${del}`] };
+    return { lines: [`+${add} −${del}`, ...(t.note ? [t.note] : [])] };
   }
   const name = toolTitle(t).name;
   const n = lineCount(out);
@@ -196,6 +196,7 @@ export function toolSummary(t: Tool, diff?: DiffLine[]): Summary {
   if (/^(grep|glob|list|search|ls)$/i.test(name))
     return { lines: [n ? `${n} result${n === 1 ? "" : "s"}` : "No results"] };
   const images = t.media?.length ?? 0;
+  if (!out && t.note) return { lines: [t.note], tone: "muted" };
   if (!out)
     return {
       lines: [images ? `${images} image${images > 1 ? "s" : ""}` : "Done"],

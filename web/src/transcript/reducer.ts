@@ -1,4 +1,5 @@
 import { applyAgy } from "./agy";
+import { changesEvent } from "./changes";
 import { applyClaude } from "./claude";
 import { applyCodex } from "./codex";
 import {
@@ -331,6 +332,12 @@ export function applyEvent(d: Draft, e: WorkbenchEvent, ctx: Context) {
         time: e.time,
       });
       return;
+    case "changes": {
+      const block = changesEvent(data, e.seq);
+      d.remove(block.key);
+      d.upsert({ ...block, time: e.time });
+      return;
+    }
     case "error":
       d.upsert({
         key: "error:" + e.seq,

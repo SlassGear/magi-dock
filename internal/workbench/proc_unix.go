@@ -9,6 +9,9 @@ import (
 	"syscall"
 )
 
+// hideWindow is for Windows only.
+func hideWindow(*exec.Cmd) {}
+
 // rawArgs passes args to the program as written (Windows only).
 func rawArgs(*exec.Cmd, []string) {}
 

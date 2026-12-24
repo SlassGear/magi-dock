@@ -65,18 +65,38 @@ export function withContext(diff: DiffLine[], context = 3): DiffLine[] {
 }
 
 export function parseUnified(diff: string): DiffLine[] {
-  return lines(diff)
-    .filter((l) => !l.startsWith("diff --git") && !l.startsWith("index "))
-    .map((l): DiffLine => {
+  // git heads each file with "diff --git": from its first "@@" to the next
+  // head every line is content, also a removed "-- comment".
+  const git = diff.startsWith("diff --git ");
+  let head = git;
+  const out: DiffLine[] = [];
+  for (const l of lines(diff)) {
+    if (l.startsWith("diff --git")) {
+      head = true;
+      continue;
+    }
+    if (l.startsWith("@@")) {
+      head = false;
+      out.push({ op: "@", text: l });
+    } else if (head || !git) {
+      if (l.startsWith("index ")) continue;
       if (l.startsWith("+++") || l.startsWith("---"))
-        return { op: "@", text: l.slice(4) };
-      if (l.startsWith("@@")) return { op: "@", text: l };
-      const op = l[0];
-      if (op === "+" || op === "-" || op === " ")
-        return { op, text: l.slice(1) };
-      return { op: " ", text: l };
-    });
+        out.push({ op: "@", text: l.slice(4) });
+      // "new file mode …", "Binary files … differ"
+      else if (head && l && !"+- ".includes(l[0]))
+        out.push({ op: "@", text: l });
+      else out.push(line(l));
+    } else out.push(line(l));
+  }
+  return out;
 }
+
+const line = (l: string): DiffLine => {
+  const op = l[0];
+  return op === "+" || op === "-" || op === " "
+    ? { op, text: l.slice(1) }
+    : { op: " ", text: l };
+};
 
 export function diffStats(diff: DiffLine[]) {
   let add = 0;
