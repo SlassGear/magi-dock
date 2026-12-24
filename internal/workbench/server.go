@@ -1102,9 +1102,20 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		native := rt.session
 		live := rt.turn
 		own := rt.proc != nil
+		var fork *forkSource
+		if native.Agent == "claude" && native.NativeID == "" && rt.fork != nil {
+			f := *rt.fork
+			fork = &f
+		}
 		m.mu.Unlock()
-		v, err := m.catalog.HistoryWithState(native, r.URL.Query().Get("before"), limit, own, live)
-		if errors.Is(err, errNoTranscript) && (own || rt.fork != nil) {
+		var v HistoryPage
+		var err error
+		if fork != nil {
+			v, err = m.catalog.pendingForkHistory(native, *fork, r.URL.Query().Get("before"), limit)
+		} else {
+			v, err = m.catalog.HistoryWithState(native, r.URL.Query().Get("before"), limit, own, live)
+		}
+		if errors.Is(err, errNoTranscript) && (own || fork != nil) {
 			// A new session's engine runs here but Claude has not written
 			// its transcript yet: nothing to show before the live events.
 			v, err = HistoryPage{Events: []Event{}}, nil

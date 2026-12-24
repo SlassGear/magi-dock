@@ -55,6 +55,12 @@ func pageBounds(n int, before string, limit int) (int, int) {
 }
 
 func readClaudeHistory(path string, s Session, before string, limit int) (HistoryPage, error) {
+	return readClaudeHistoryTo(path, s, "", before, limit)
+}
+
+// readClaudeHistoryTo reads the conversation as it was at the record last;
+// "" is its newest.
+func readClaudeHistoryTo(path string, s Session, last, before string, limit int) (HistoryPage, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return HistoryPage{}, err
@@ -63,6 +69,9 @@ func readClaudeHistory(path string, s Session, before string, limit int) (Histor
 	x := newClaudeIndex(s)
 	if err := x.scan(f, true); err != nil {
 		return HistoryPage{}, err
+	}
+	if last != "" {
+		x.head = last
 	}
 	page, err := x.page(f, s, before, limit)
 	if err == nil && !x.subagent && len(page.agentCalls) > 0 {

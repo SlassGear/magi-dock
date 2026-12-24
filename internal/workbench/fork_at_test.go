@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -162,5 +163,60 @@ func TestForkFromReply(t *testing.T) {
 	}
 	if err := m.forkable(s.ID); err != nil {
 		t.Error(err)
+	}
+}
+
+// Claude writes a fork's record with its first message. Until then the fork
+// shows its source, up to the reply it was made from, a page at a time.
+func TestPendingForkShowsItsSource(t *testing.T) {
+	c := NewNativeCatalog()
+	c.ClaudeHome, c.CodexHome, c.AgyHome, c.DshHome = t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	dir := filepath.Join(c.ClaudeHome, "projects", "-tmp-p")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const src = "11111111-1111-4111-8111-111111111111"
+	lines, parent := []string{}, ""
+	for _, n := range []string{"1", "2", "3"} {
+		lines = append(lines, `{"type":"user","sessionId":"`+src+`","cwd":"/tmp/p","uuid":"u`+n+`","parentUuid":"`+parent+`","message":{"role":"user","content":"ask `+n+`"}}`,
+			`{"type":"assistant","sessionId":"`+src+`","cwd":"/tmp/p","uuid":"a`+n+`","parentUuid":"u`+n+`","message":{"role":"assistant","content":[{"type":"text","text":"answer `+n+`"}]}}`)
+		parent = "a" + n
+	}
+	if err := os.WriteFile(filepath.Join(dir, src+".jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fork := Session{ID: "waiting", Agent: "claude"}
+	read := func(at, before string, limit int) (string, HistoryPage) {
+		t.Helper()
+		page, err := c.pendingForkHistory(fork, forkSource{From: src, At: at}, before, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, e := range page.Events {
+			var v map[string]any
+			_ = json.Unmarshal(e.Data, &v)
+			if e.Session != fork.ID {
+				t.Errorf("an event of %q", e.Session)
+			}
+			ids = append(ids, str(v["uuid"]))
+		}
+		return strings.Join(ids, " "), page
+	}
+	if got, _ := read("a2", "", 200); got != "u1 a1 u2 a2" {
+		t.Errorf("up to the reply: %s", got)
+	}
+	got, page := read("a2", "", 2)
+	if got != "u2 a2" || !page.HasMore {
+		t.Errorf("the newest page: %s %v", got, page.HasMore)
+	}
+	if got, _ := read("a2", page.Before, 2); got != "u1 a1" {
+		t.Errorf("the page before: %s", got)
+	}
+	if got, _ := read("", "", 200); got != "u1 a1 u2 a2 u3 a3" {
+		t.Errorf("the whole conversation: %s", got)
+	}
+	if _, err := c.pendingForkHistory(fork, forkSource{From: "gone"}, "", 200); !errors.Is(err, errNoTranscript) {
+		t.Errorf("a source that is gone: %v", err)
 	}
 }

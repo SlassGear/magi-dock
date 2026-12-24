@@ -1539,10 +1539,12 @@ export default function App() {
             fork: () => planRef.current.runCommand("fork", ""),
             allowDenied: (review: string) =>
               planRef.current.allowDenied(review),
-            // Not a subagent's: it goes on only in the session it is of.
-            forkAt: current.parentId
-              ? undefined
-              : (cut: string) => planRef.current.forkAt(cut),
+            // Not a subagent's: it goes on only in the session it is of. Nor
+            // a fork's that waits for its first message: it is not made yet.
+            forkAt:
+              current.parentId || !current.nativeId
+                ? undefined
+                : (cut: string) => planRef.current.forkAt(cut),
           }
         : {}),
     }),
@@ -1553,6 +1555,7 @@ export default function App() {
       current?.readOnly,
       current?.archived,
       current?.parentId,
+      current?.nativeId,
       current?.agent,
       current?.id,
       childKey,

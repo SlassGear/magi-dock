@@ -281,7 +281,7 @@ func (c *dshConn) Input(v any) error {
 		c.readSchedules()
 		return c.proc.Input(map[string]any{"attached": true})
 	case "schedule/run", "schedule/edit":
-		return c.call(str(msg["method"]), p, c.answer(id, nil))
+		return c.call(str(msg["method"]), p, c.answer(id, obj))
 	case "session/rename":
 		return c.call("session/rename", request(map[string]any{"title": p["title"]}), c.answer(id, nil))
 	case "models/catalog", "permissionPresets/catalog", "account/getState":

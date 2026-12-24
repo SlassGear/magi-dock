@@ -293,8 +293,26 @@ func (m *Manager) ChangeSchedule(id, task, action string) error {
 	if _, err := m.readyEngine(key); err != nil {
 		return err
 	}
-	_, err := m.rpc(key, method, map[string]any{"request": request})
-	return err
+	result, err := m.rpc(key, method, map[string]any{"request": request})
+	if err != nil {
+		return err
+	}
+	return dshScheduleRefusal(action, result)
+}
+
+// dshScheduleRefusal is why dsh left a task as it was: it answers with a
+// code then, not with an error.
+func dshScheduleRefusal(action string, result map[string]any) error {
+	switch code := str(result["code"]); {
+	case code == "", code == "schedule_not_found" && action == "delete":
+		return nil
+	case code == "schedule_not_found":
+		return errors.New("this task is no longer scheduled")
+	case code == "schedule_execution_pending":
+		return errors.New("this task is running or ran less than a minute ago, and DSH leaves a minute between runs; try again in a moment")
+	default:
+		return errors.New("DSH did not change the task: " + code)
+	}
 }
 
 // deleteDshSchedules removes a deleted session's tasks.

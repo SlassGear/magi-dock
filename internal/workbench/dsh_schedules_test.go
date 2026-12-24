@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -157,6 +158,33 @@ func TestChangeDshSchedule(t *testing.T) {
 	}
 	if len(p.sent) != 0 {
 		t.Errorf("sent %v", p.sent)
+	}
+}
+
+// dsh refuses with a code in an answer that is no error.
+func TestDshScheduleRefusal(t *testing.T) {
+	var told []map[string]any
+	p := &dshInputs{}
+	conn := newDshConn(func(v map[string]any) { told = append(told, v) })
+	conn.proc, conn.session, conn.ready, conn.client = p, "s1", true, "c"
+	if err := conn.Input(dshRequest("run", "schedule/run", map[string]any{"request": map[string]any{"id": "t1"}})); err != nil || len(p.sent) != 1 {
+		t.Fatalf("sent %v %v", p.sent, err)
+	}
+	conn.receive(map[string]any{"id": p.sent[0]["id"], "value": map[string]any{"id": "t1", "code": "schedule_execution_pending"}})
+	if len(told) != 1 || dshScheduleRefusal("run", obj(told[0]["result"])) == nil {
+		t.Errorf("the refusal did not come through: %v", told)
+	}
+	for _, c := range []struct{ action, code, want string }{
+		{"run", "", ""},
+		{"run", "schedule_execution_pending", "a minute"},
+		{"pause", "schedule_not_found", "no longer scheduled"},
+		{"delete", "schedule_not_found", ""},
+		{"resume", "schedule_conflict", "schedule_conflict"},
+	} {
+		err := dshScheduleRefusal(c.action, map[string]any{"id": "t1", "code": c.code})
+		if (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s %q: %v", c.action, c.code, err)
+		}
 	}
 }
 

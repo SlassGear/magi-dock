@@ -65,11 +65,6 @@ func (m *Manager) Fork(id, at string) (string, error) {
 	m.find(s.ID).fork = f
 	m.mu.Unlock()
 	if src.Agent == "claude" {
-		text := "Forked from " + src.Title + ". The conversation so far carries over with your first message here."
-		if at != "" {
-			text = "Forked from " + src.Title + ", up to the reply you chose. That conversation carries over with your first message here."
-		}
-		m.notice(s.ID, text)
 		m.notice(id, "Forked into a new session.")
 		return s.ID, nil
 	}
@@ -140,6 +135,21 @@ func (m *Manager) forked(r *runtime, oldID string) {
 	r.fork = nil
 	_ = m.store.deleteSetting("fork:" + oldID)
 	_ = m.store.deleteSetting("fork:" + r.session.ID)
+}
+
+// pendingForkHistory is what a Claude fork starts with, read from its
+// source: Claude writes the fork's own record with its first message.
+func (c *NativeCatalog) pendingForkHistory(s Session, f forkSource, before string, limit int) (HistoryPage, error) {
+	if _, err := c.List(); err != nil {
+		return HistoryPage{}, err
+	}
+	c.mu.Lock()
+	path := c.paths[nativeKey("claude", f.From)]
+	c.mu.Unlock()
+	if path == "" {
+		return HistoryPage{}, errNoTranscript
+	}
+	return readClaudeHistoryTo(path, s, f.At, before, limit)
 }
 
 // checkPendingFork looks for a Claude fork's reply again as its engine
