@@ -315,6 +315,9 @@ p {
 .row.assistant.cut-off .body > :not(.cut-off-note, .row-actions) {
   opacity: 0.7;
 }
+.allow-denied {
+  margin-top: 4px;
+}
 .cut-off-note {
   margin: 4px 0 0;
   font-size: 12px;

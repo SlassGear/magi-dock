@@ -140,6 +140,9 @@ type runtime struct {
 	// and those running a turn now (subagents.go).
 	children  map[string]string
 	childBusy map[string]bool
+	// Codex: what auto-review denied in the latest turn, by review
+	// (codex_denials.go).
+	denied map[string]map[string]any
 	// dsh: the folder of its scheduled tasks, and the conversations they
 	// started in this engine (dsh_schedules.go).
 	scheduleKey string
@@ -1008,6 +1011,7 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 		params := obj(v["params"])
 		trackAttention(r, method, params)
 		trackReply(r, method, params)
+		trackDenials(r, method, params)
 		if method == "mcpServer/startupStatus/updated" {
 			r.mcp[str(params["name"])] = str(params["status"])
 			if mcpSettled(r) && !r.turn {

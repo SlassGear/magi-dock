@@ -52,6 +52,40 @@ export function reviewTarget(action: Record<string, unknown>): string {
   return text(action.type);
 }
 
+// All of a denied action: what the user would allow.
+function deniedAction(action: Record<string, unknown>): string[] {
+  const lines = [reviewTarget(action)];
+  switch (action.type) {
+    case "applyPatch":
+      lines.push(...list(action.files).map(text));
+      break;
+    case "networkAccess":
+      if (action.target)
+        lines.push(`${text(action.target)} · ${text(action.protocol)}`);
+      break;
+    case "mcpToolCall":
+      lines[0] = [action.server, action.connectorName, action.toolName]
+        .map(text)
+        .filter(Boolean)
+        .join(" · ");
+      break;
+    case "requestPermissions":
+      lines.push(JSON.stringify(action.permissions));
+      break;
+    case "writeStdin":
+      lines.push(text(action.stdin));
+      break;
+    case "execve":
+      lines[0] = [text(action.program), JSON.stringify(action.argv)].join(" ");
+      break;
+  }
+  if (action.cwd) lines.push("in " + text(action.cwd));
+  return lines;
+}
+
+// Longer than this cannot be allowed from here (codex_denials.go).
+const DENIED_MAX = 16 * 1024;
+
 const REVIEW_WORDS: Record<string, string> = {
   approved: "approved",
   denied: "denied",
@@ -553,13 +587,24 @@ export function applyCodex(
       const review = record(p.review);
       const status = text(review.status);
       const risk = text(review.riskLevel);
-      const target = reviewTarget(record(p.action));
-      const head = `Auto-review ${REVIEW_WORDS[status] ?? status}${target ? ": " + (target.length > 160 ? target.slice(0, 159) + "…" : target) : ""}${risk ? ` (${risk} risk)` : ""}`;
+      const action = record(p.action);
+      const denied =
+        status === "denied" &&
+        !!p.reviewId &&
+        !!action.type &&
+        new TextEncoder().encode(JSON.stringify(action)).length <= DENIED_MAX;
+      const [target, ...rest] = denied
+        ? deniedAction(action)
+        : [reviewTarget(action)];
+      const head = `Auto-review ${REVIEW_WORDS[status] ?? status}${target ? ": " + (!denied && target.length > 160 ? target.slice(0, 159) + "…" : target) : ""}${risk ? ` (${risk} risk)` : ""}`;
       d.upsert({
         key: "review:" + (text(p.reviewId) || ctx.seq),
         kind: "notice",
         tone: status === "approved" ? undefined : "warn",
-        text: [head, text(review.rationale)].filter(Boolean).join("\n"),
+        text: [head, ...rest, text(review.rationale)]
+          .filter(Boolean)
+          .join("\n"),
+        denied: denied && !ctx.history ? text(p.reviewId) : undefined,
         local: true,
       });
       return;

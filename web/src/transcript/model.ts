@@ -117,6 +117,8 @@ export type Block = {
   // (fork_at.go): Claude's record, the turn (Codex, DSH) or Antigravity's
   // message.
   cut?: string;
+  // Codex: a denial of its auto-review that the user can still allow once.
+  denied?: string;
   // Codex: a reply it dropped while writing it, when a message came into
   // its turn (a steer); no record keeps it (codex.ts).
   cutOff?: boolean;

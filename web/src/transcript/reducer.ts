@@ -343,6 +343,22 @@ export function applyEvent(d: Draft, e: WorkbenchEvent, ctx: Context) {
       d.upsert({ ...block, time: e.time });
       return;
     }
+    case "turn":
+      // The session went on: what was denied before stays so.
+      for (const key of d.keys)
+        if (d.get(key)?.denied) d.patch(key, { denied: "" });
+      return;
+    case "review_allowed": {
+      const key = "review:" + text(data.id);
+      const old = d.get(key);
+      if (!old) return;
+      d.patch(key, {
+        denied: "",
+        tone: "info",
+        text: `${old.text}\nAllowed once. ${data.running === true ? "Codex was told." : "Codex was told; send a message for it to go on."}`,
+      });
+      return;
+    }
     case "account":
       // Claude and a session of another account (claude_start.go).
       d.remove("account");

@@ -1438,7 +1438,27 @@ export default function App() {
       catchError(e);
     }
   };
-  const planActions = { runCommand, startFromPlan, continueAccount, forkAt };
+  // Codex: what its auto-review denied, once.
+  const allowDenied = async (review: string) => {
+    if (!current) return;
+    setError("");
+    try {
+      await api(
+        `sessions/${encodeURIComponent(current.id)}/allow-denied`,
+        "POST",
+        { review },
+      );
+    } catch (e) {
+      catchError(e);
+    }
+  };
+  const planActions = {
+    runCommand,
+    startFromPlan,
+    continueAccount,
+    forkAt,
+    allowDenied,
+  };
   const planRef = useRef(planActions);
   planRef.current = planActions;
   // This session's subagents in the session list: rows link to them. A key,
@@ -1517,6 +1537,8 @@ export default function App() {
               ).catch(() => {}),
             continueAccount: () => planRef.current.continueAccount(),
             fork: () => planRef.current.runCommand("fork", ""),
+            allowDenied: (review: string) =>
+              planRef.current.allowDenied(review),
             // Not a subagent's: it goes on only in the session it is of.
             forkAt: current.parentId
               ? undefined
@@ -2739,6 +2761,7 @@ export default function App() {
               continueAccount: undefined,
               fork: undefined,
               forkAt: undefined,
+              allowDenied: undefined,
             }}
           >
             <SidePanel

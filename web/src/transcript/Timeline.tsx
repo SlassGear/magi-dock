@@ -642,9 +642,32 @@ function PlanRow({ block, planPrompt }: RowProps) {
   );
 }
 
+// Codex's auto-review denied this; the user may allow just this, once.
+function AllowDenied({ review }: { review: string }) {
+  const { allowDenied } = useEnv();
+  const [busy, setBusy] = useState(false);
+  if (!allowDenied) return null;
+  return (
+    <button
+      type="button"
+      className="goal-action allow-denied"
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void allowDenied(review)
+          .catch(() => {})
+          .finally(() => setBusy(false));
+      }}
+    >
+      Allow once
+    </button>
+  );
+}
+
 function NoticeRow({ block, open, onToggle }: RowProps) {
   const lines = (block.text ?? "").split("\n");
-  const long = lines.length > 6;
+  // What can be allowed is shown whole.
+  const long = lines.length > 6 && !block.denied;
   if (block.detail !== undefined)
     return (
       <div
@@ -713,6 +736,7 @@ function NoticeRow({ block, open, onToggle }: RowProps) {
             {open ? "Show less" : `… +${lines.length - 6} lines`}
           </button>
         )}
+        {block.denied && <AllowDenied review={block.denied} />}
       </div>
     </div>
   );

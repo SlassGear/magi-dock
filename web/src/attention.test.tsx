@@ -153,6 +153,43 @@ describe("Codex auto-review", () => {
     ]);
   });
 
+  it("offers to allow a denial until it was, or the session went on", () => {
+    const long = "echo " + "x".repeat(300);
+    const denied = {
+      method: "item/autoApprovalReview/completed",
+      params: {
+        reviewId: "r3",
+        review: { status: "denied", riskLevel: "high", rationale: "Why." },
+        action: {
+          type: "command",
+          command: long,
+          cwd: "/work/app",
+          source: "shell",
+        },
+      },
+    };
+    const after = (kind?: string, data: Record<string, unknown> = {}) =>
+      applyEvents(
+        emptyState(),
+        [native(denied), ...(kind ? [{ ...native(data), seq: 99, kind }] : [])],
+        { agent: "codex", history: false },
+      ).blocks.get("review:r3")!;
+    expect(after().denied).toBe("r3");
+    expect(after().text).toContain(`${long} (high risk)\nin /work/app\nWhy.`);
+    expect(after("turn", { id: "t" }).denied).toBe("");
+    const allowed = after("review_allowed", { id: "r3", running: false });
+    expect(allowed.denied).toBe("");
+    expect(allowed.text).toContain("Allowed once. Codex was told; send a");
+    const huge = run({
+      ...denied,
+      params: {
+        ...denied.params,
+        action: { type: "command", command: "x".repeat(17000) },
+      },
+    });
+    expect(huge[0].denied).toBeUndefined();
+  });
+
   it("names what was reviewed", () => {
     expect(reviewTarget({ type: "applyPatch", files: ["a", "b"] })).toBe(
       "changes to 2 files",

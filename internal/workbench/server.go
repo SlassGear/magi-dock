@@ -1416,6 +1416,12 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
+		case "allow-denied":
+			// Codex: what its auto-review denied, once.
+			var v struct{ Review string }
+			if err = decode(w, r, &v); err == nil {
+				err = m.AllowDenied(id, v.Review)
+			}
 		case "continue-account":
 			// Claude: go on under the account signed in now.
 			err = m.ContinueAccount(id)
