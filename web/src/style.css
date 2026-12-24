@@ -298,6 +298,12 @@ p {
   left: -26px;
   opacity: 0;
   transition: opacity 0.1s;
+  display: grid;
+  gap: 2px;
+}
+/* Under a reply of one line the second button reaches into the next row. */
+.vrow:has(> .row.assistant:is(:hover, :focus-within) .fork-here) {
+  z-index: 1;
 }
 .row.assistant:hover .row-actions,
 .row-actions:focus-within {

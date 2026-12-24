@@ -299,7 +299,7 @@ func (m *Manager) runCommand(id, name, args, replaces string) (CommandResult, er
 		return res, err
 	}
 	if cmd.Name == "fork" {
-		forked, err := m.Fork(id)
+		forked, err := m.Fork(id, "")
 		res.Session = forked
 		return res, err
 	}

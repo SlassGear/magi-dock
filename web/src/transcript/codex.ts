@@ -434,7 +434,10 @@ export function applyCodex(
   switch (method) {
     case "item/started":
     case "item/completed":
-      return item(d, record(p.item), method === "item/completed", ctx);
+      item(d, record(p.item), method === "item/completed", ctx);
+      if (record(p.item).type === "agentMessage" && p.turnId)
+        d.patch(text(record(p.item).id), { cut: text(p.turnId) });
+      return;
     case "turn/plan/updated": {
       const key = "plan:" + text(p.turnId);
       d.remove(key);

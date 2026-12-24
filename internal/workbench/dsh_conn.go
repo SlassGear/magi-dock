@@ -222,7 +222,11 @@ func (c *dshConn) Input(v any) error {
 			return c.opened(id)(p, err)
 		})
 	case "session/fork":
-		return c.call("session/fork", map[string]any{"request": map[string]any{"sessionId": p["sessionId"]}}, c.opened(id))
+		from := map[string]any{"sessionId": p["sessionId"]}
+		if p["atSeq"] != nil {
+			from["atSeq"] = p["atSeq"]
+		}
+		return c.call("session/fork", map[string]any{"request": from}, c.opened(id))
 	case "session/prompt":
 		mode := "queue"
 		if p["steer"] == true {

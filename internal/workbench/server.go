@@ -1402,6 +1402,20 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			err = m.Stop(id, false)
 		case "resume":
 			err = m.Start(id)
+		case "fork":
+			// A new session with the conversation up to a reply.
+			var v struct{ At string }
+			if err = decode(w, r, &v); err == nil {
+				if v.At == "" {
+					err = errors.New("no reply was named")
+				} else if err = m.forkable(id); err == nil {
+					var forked string
+					if forked, err = m.Fork(id, v.At); err == nil {
+						writeJSON(w, CommandResult{Session: forked})
+						return
+					}
+				}
+			}
 		case "continue-account":
 			// Claude: go on under the account signed in now.
 			err = m.ContinueAccount(id)

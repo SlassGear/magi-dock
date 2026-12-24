@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -241,6 +242,9 @@ func (m *Manager) dshAnswered(r *runtime, id string, v map[string]any) {
 			method, params["sessionId"] = "session/resume", r.session.NativeID
 		} else if r.fork != nil {
 			method, params["sessionId"] = "session/fork", r.fork.From
+			if at, err := strconv.Atoi(r.fork.At); err == nil {
+				params["atSeq"] = at
+			}
 		}
 		if err := r.proc.Input(dshRequest("session", method, params)); err != nil {
 			m.dshFail(r, err.Error())

@@ -113,6 +113,10 @@ export type Block = {
   canSendNow?: boolean;
   // Claude did not continue the session under the account signed in now.
   accountRefused?: boolean;
+  // A reply: what names it to the server when a session is forked from here
+  // (fork_at.go): Claude's record, the turn (Codex, DSH) or Antigravity's
+  // message.
+  cut?: string;
   // Codex: a reply it dropped while writing it, when a message came into
   // its turn (a steer); no record keeps it (codex.ts).
   cutOff?: boolean;

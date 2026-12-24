@@ -16,19 +16,31 @@ import (
 type forkSource struct {
 	From    string `json:"from"`
 	Session string `json:"session,omitempty"`
+	// The conversation up to and with this reply, or all of it: Claude's
+	// record, Codex's turn, Antigravity's message, or dsh's event number.
+	At string `json:"at,omitempty"`
 }
 
 // Fork starts a new session from this one's conversation so far, run by
 // its own engine: the source keeps running untouched (a fork made in the
 // source's engine stays loaded there, and so read-only, until that engine
 // sleeps). It returns the session to open.
-func (m *Manager) Fork(id string) (string, error) {
+//
+// at, from the page, names the last reply to take along (Block.cut in
+// web/src/transcript); "" takes everything.
+func (m *Manager) Fork(id, at string) (string, error) {
 	m.mu.Lock()
 	r := m.find(id)
 	src := r.session
 	m.mu.Unlock()
 	if src.NativeID == "" {
 		return "", errors.New("nothing to fork yet: this session has no conversation")
+	}
+	if at != "" {
+		var err error
+		if at, err = m.catalog.forkCut(src, at); err != nil {
+			return "", err
+		}
 	}
 	title := src.Title
 	if title == "" {
@@ -40,7 +52,7 @@ func (m *Manager) Fork(id string) (string, error) {
 		return "", err
 	}
 	_ = m.store.setting("options:"+s.ID, m.options(src.ID))
-	f := &forkSource{From: src.NativeID}
+	f := &forkSource{From: src.NativeID, At: at}
 	if src.Agent == "claude" {
 		f.Session = uuid.NewString()
 		if err := m.store.setting("fork:"+s.ID, f); err != nil {
@@ -52,7 +64,11 @@ func (m *Manager) Fork(id string) (string, error) {
 	m.find(s.ID).fork = f
 	m.mu.Unlock()
 	if src.Agent == "claude" {
-		m.notice(s.ID, "Forked from "+src.Title+". The conversation so far carries over with your first message here.")
+		text := "Forked from " + src.Title + ". The conversation so far carries over with your first message here."
+		if at != "" {
+			text = "Forked from " + src.Title + ", up to the reply you chose. That conversation carries over with your first message here."
+		}
+		m.notice(s.ID, text)
 		m.notice(id, "Forked into a new session.")
 		return s.ID, nil
 	}
@@ -88,6 +104,19 @@ func (m *Manager) Fork(id string) (string, error) {
 			return "", errors.New(agentNames[src.Agent] + " did not fork the session; see its errors")
 		}
 	}
+}
+
+// forkable is whether the session can be forked from the page.
+func (m *Manager) forkable(id string) error {
+	if err := m.Attach(id); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s := m.find(id).session; s.ReadOnly || s.Archived || s.ParentID != "" {
+		return errors.New("this session cannot be forked")
+	}
+	return nil
 }
 
 // loadFork reads a fork that waits for its first message (m.mu held).

@@ -1422,8 +1422,25 @@ export default function App() {
       catchError(e);
     }
   };
-  const planRef = useRef({ runCommand, startFromPlan, continueAccount });
-  planRef.current = { runCommand, startFromPlan, continueAccount };
+  // A new session with the conversation up to a reply (forks.ts).
+  const forkAt = async (at: string) => {
+    if (!current) return;
+    setError("");
+    try {
+      const res = await api<{ session: string }>(
+        `sessions/${encodeURIComponent(current.id)}/fork`,
+        "POST",
+        { at },
+      );
+      await refresh();
+      selectSession(res.session);
+    } catch (e) {
+      catchError(e);
+    }
+  };
+  const planActions = { runCommand, startFromPlan, continueAccount, forkAt };
+  const planRef = useRef(planActions);
+  planRef.current = planActions;
   // This session's subagents in the session list: rows link to them. A key,
   // so the page re-renders only when they change, not with each list update.
   const childKey = useMemo(
@@ -1500,6 +1517,10 @@ export default function App() {
               ).catch(() => {}),
             continueAccount: () => planRef.current.continueAccount(),
             fork: () => planRef.current.runCommand("fork", ""),
+            // Not a subagent's: it goes on only in the session it is of.
+            forkAt: current.parentId
+              ? undefined
+              : (cut: string) => planRef.current.forkAt(cut),
           }
         : {}),
     }),
@@ -1509,6 +1530,7 @@ export default function App() {
       current?.cwd,
       current?.readOnly,
       current?.archived,
+      current?.parentId,
       current?.agent,
       current?.id,
       childKey,
@@ -2716,6 +2738,7 @@ export default function App() {
               dismissPlan: undefined,
               continueAccount: undefined,
               fork: undefined,
+              forkAt: undefined,
             }}
           >
             <SidePanel

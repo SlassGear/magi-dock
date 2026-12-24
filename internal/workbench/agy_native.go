@@ -538,25 +538,27 @@ func sliceAgyHistory(events []Event, before string, limit int) HistoryPage {
 // session/load into compact session/update events with deterministic history keys.
 func coalesceAgyUpdates(s Session, notifs []map[string]any) []Event {
 	var out []map[string]any
-	var pendingKind string
+	var pendingKind, pendingID string
 	var pendingBuf strings.Builder
 
 	flush := func() {
 		if pendingKind == "" {
 			return
 		}
+		update := map[string]any{
+			"sessionUpdate": pendingKind,
+			"content":       map[string]any{"type": "text", "text": pendingBuf.String()},
+		}
+		// The last of the messages put together: where a fork can end.
+		if pendingID != "" {
+			update["messageId"] = pendingID
+		}
 		out = append(out, map[string]any{
 			"jsonrpc": "2.0",
 			"method":  "session/update",
-			"params": map[string]any{
-				"sessionId": s.NativeID,
-				"update": map[string]any{
-					"sessionUpdate": pendingKind,
-					"content":       map[string]any{"type": "text", "text": pendingBuf.String()},
-				},
-			},
+			"params":  map[string]any{"sessionId": s.NativeID, "update": update},
 		})
-		pendingKind = ""
+		pendingKind, pendingID = "", ""
 		pendingBuf.Reset()
 	}
 
@@ -571,6 +573,9 @@ func coalesceAgyUpdates(s Session, notifs []map[string]any) []Event {
 					flush()
 				}
 				pendingKind = kind
+				if id := str(u["messageId"]); id != "" {
+					pendingID = id
+				}
 				pendingBuf.WriteString(str(c["text"]))
 				continue
 			}

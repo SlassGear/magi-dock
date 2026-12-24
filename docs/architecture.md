@@ -35,6 +35,8 @@ An engine stays running between turns and is put to sleep after the idle timeout
 
 `/fork` (Codex and Claude, `fork.go`) creates a new session with the source's settings, titled "Fork: <title>", and the new session's own engine makes the fork; the source's engine and any turn it runs are left alone.
 
+A fork from a reply (`sessions/{id}/fork {at}`, `forkSource.At`) ends there. The page marks the last reply of each finished turn (`forks.ts`) and sends what names it (`Block.cut`); `forkCut` (`fork_at.go`) looks it up in the session's record before anything is made: for Claude the record's uuid, on the newest branch and after the last compaction (`--resume-session-at`, which `claude --help` does not list); for Codex the turn (`lastTurnId`, which Codex checks itself); for Antigravity the message id its replay gives (`_meta.jetbrains.air.fork.messageId`); for DeepSeek Harness the event that ended the turn (`atSeq`).
+
 - **Codex:** the new engine starts with `thread/fork` (`excludeTurns`, `deferGoalContinuation`) in place of `thread/start`; the page opens the fork once Codex names it. A goal comes along and starts only with the first message there.
 - **Claude:** the fork waits for its first message, sent by an engine started with `--resume <source> --fork-session --session-id <chosen>`; until then the source is kept in the `fork:<id>` setting, across restarts. Its history starts at its first message.
 

@@ -205,7 +205,7 @@ func TestDeleteClaudeWithAnUnsentFork(t *testing.T) {
 	if err := m.Attach(id); err != nil {
 		t.Fatal(err)
 	}
-	fork, err := m.Fork(id)
+	fork, err := m.Fork(id, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestDeleteClaudeFolder(t *testing.T) {
 	if err := m.Attach(id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Fork(id); err != nil {
+	if _, err := m.Fork(id, ""); err != nil {
 		t.Fatal(err)
 	}
 	// Both sessions and the fork, which goes before its source.

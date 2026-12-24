@@ -401,6 +401,9 @@ func (m *Manager) agyReceive(r *runtime, v map[string]any) {
 			} else if r.fork != nil {
 				reqMethod = "session/fork"
 				reqParams["sessionId"] = r.fork.From
+				if r.fork.At != "" {
+					reqParams["_meta"] = map[string]any{"jetbrains": map[string]any{"air": map[string]any{"fork": map[string]any{"messageId": r.fork.At}}}}
+				}
 			}
 			_ = r.proc.Input(map[string]any{"jsonrpc": "2.0", "id": "session", "method": reqMethod, "params": reqParams})
 			return

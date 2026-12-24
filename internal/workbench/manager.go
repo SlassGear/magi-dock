@@ -963,6 +963,9 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 				params["threadId"] = r.fork.From
 				params["excludeTurns"] = true
 				params["deferGoalContinuation"] = true
+				if r.fork.At != "" {
+					params["lastTurnId"] = r.fork.At
+				}
 			}
 			_ = r.proc.Input(map[string]any{"id": "thread", "method": method, "params": params})
 		case "thread":
@@ -1955,6 +1958,9 @@ func agentCommand(s Session) (string, []string, error) {
 		// A fork: the new record is written with the first message, under
 		// the id chosen for it (fork.go).
 		args = append(args, "--resume", s.fork.From, "--fork-session", "--session-id", s.fork.Session)
+		if s.fork.At != "" {
+			args = append(args, "--resume-session-at", s.fork.At)
+		}
 		// Its own name: the copied record carries the source's.
 		if s.Title != "" {
 			args = append(args, "--name", s.Title)

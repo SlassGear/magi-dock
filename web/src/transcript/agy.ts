@@ -274,6 +274,11 @@ export function applyAgy(
         key: itemId || "agy:a:" + seqKey,
         kind: "assistant",
         text: body,
+        // DSH's rows are named after their turn: delta:<session>:<turn>:….
+        cut:
+          text(u.messageId) ||
+          /^delta:.*:(\d+):\d+:\d+$/.exec(itemId)?.[1] ||
+          undefined,
       });
       return;
     }

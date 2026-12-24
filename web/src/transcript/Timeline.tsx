@@ -16,6 +16,7 @@ import {
   ArrowUpRight,
   ChevronRight,
   FileText,
+  GitFork,
 } from "lucide-react";
 import { splitFiles } from "./files";
 import { routineLabel } from "../routines/when";
@@ -48,6 +49,7 @@ import { AskCard } from "./AskCard";
 import { PlanPrompt } from "./PlanPrompt";
 import { pendingPlan } from "./plans";
 import { agyPendingPlan } from "./agy";
+import { forkPoints } from "./forks";
 import { attentionSource, rowOf } from "./locate";
 import {
   itemOf,
@@ -107,6 +109,8 @@ type RowProps = {
   ask?: AskState;
   // Codex's plan still waiting for a decision (plans.ts).
   planPrompt?: boolean;
+  // The last reply of a turn: a session can be forked here (forks.ts).
+  forkable?: boolean;
 };
 
 function Fold({
@@ -530,7 +534,30 @@ function UserRow({ block, open, onToggle }: RowProps) {
   );
 }
 
-function AssistantRow({ block, ask }: RowProps) {
+function ForkHere({ cut }: { cut: string }) {
+  const { forkAt } = useEnv();
+  const [busy, setBusy] = useState(false);
+  if (!forkAt) return null;
+  return (
+    <button
+      type="button"
+      className="copy-button fork-here"
+      aria-label="Fork from here"
+      title="Fork from here: a new session with the conversation up to this reply. Files stay as they are now."
+      disabled={busy}
+      onClick={() => {
+        setBusy(true);
+        void forkAt(cut)
+          .catch(() => {})
+          .finally(() => setBusy(false));
+      }}
+    >
+      <GitFork size={12} />
+    </button>
+  );
+}
+
+function AssistantRow({ block, ask, forkable }: RowProps) {
   if (block.questions?.length && ask)
     return (
       <div className="row assistant">
@@ -567,6 +594,7 @@ function AssistantRow({ block, ask }: RowProps) {
         {!block.streaming && block.text && (
           <div className="row-actions">
             <CopyButton text={block.text} label="Copy message" />
+            {forkable && block.cut && <ForkHere cut={block.cut} />}
           </div>
         )}
       </div>
@@ -904,6 +932,14 @@ export function Timeline({
     () => askStates(state.keys.map((k) => state.blocks.get(k)!)),
     [state],
   );
+  const forks = useMemo(
+    () =>
+      forkPoints(
+        state.keys.map((k) => state.blocks.get(k)!),
+        running,
+      ),
+    [state, running],
+  );
   // Each agent shows a plan that waits for a decision its own way.
   const planKey = useMemo(() => {
     const blocks = state.keys.map((k) => state.blocks.get(k)!);
@@ -1174,6 +1210,7 @@ export function Timeline({
                       onToggle={toggle}
                       ask={asks.get(b.key)}
                       planPrompt={b.key === planKey}
+                      forkable={forks.has(b.key)}
                     />
                   )}
                 </div>

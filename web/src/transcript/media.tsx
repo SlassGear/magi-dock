@@ -52,6 +52,8 @@ export type Env = {
   // in now, or in a fork.
   continueAccount?: () => Promise<void>;
   fork?: () => Promise<void>;
+  // Forks the session up to and with a reply (Block.cut).
+  forkAt?: (cut: string) => Promise<void>;
   // A subagent's own transcript, once the session list has it: Claude's by
   // agent id, Codex's by thread; and opening it.
   subagentSession?: (ref: {
