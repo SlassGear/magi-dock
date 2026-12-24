@@ -434,7 +434,9 @@ func withCodexSubagents(request codexRequest, s Session, turns []any, events []E
 			}
 			i++
 		}
-		i++ // the turn's summary
+		if obj(raw)[codexCutEnd] != true {
+			i++ // the turn's summary
+		}
 	}
 	if len(spawns) == 0 {
 		return events

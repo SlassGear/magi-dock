@@ -267,6 +267,10 @@ type externalTail struct {
 	fetched time.Time
 	claude  *claudeIndex
 	codex   *codexClient
+	// Codex items last seen unfinished, and whether one left the tail so:
+	// its end is only in a page read again.
+	open   map[string]bool
+	missed bool
 }
 
 func (m *Manager) followExternal(id string) *externalTail {
@@ -336,6 +340,9 @@ func (t *externalTail) poll() *externalUpdate {
 	t.fetched = time.Now()
 	if events, err := t.tail(s, path, u.Running); err == nil {
 		u.Events, u.Reset = t.fresh(events)
+		if s.Agent == "codex" && t.unfinished(events, u.Running) {
+			u.Events, u.Reset = nil, true
+		}
 	}
 	if !external {
 		t.close()
@@ -347,9 +354,9 @@ func (t *externalTail) poll() *externalUpdate {
 	return u
 }
 
-// tail reads the newest records: the last two Codex turns through a
-// read-only app-server, or the newest Claude branch records from an index
-// that only reads appended bytes.
+// tail reads the newest records, no more than the page loaded, or older ones
+// would show after it: Codex's through a read-only app-server, or the newest
+// Claude branch records from an index that only reads appended bytes.
 func (t *externalTail) tail(s Session, path string, running bool) ([]Event, error) {
 	if s.Agent == "dsh" {
 		return t.m.catalog.dshTail(s, 80)
@@ -372,14 +379,10 @@ func (t *externalTail) tail(s Session, path string, running bool) ([]Event, erro
 			}
 			t.codex = c
 		}
-		page, err := t.codex.request("tail", "thread/turns/list", map[string]any{"threadId": s.NativeID, "limit": 2, "sortDirection": "desc", "itemsView": "full"})
+		turns, _, err := codexTurnsPage(t.codex.request, s, "", historyPageSize)
 		if err != nil {
 			t.close()
 			return nil, err
-		}
-		turns, _ := page["data"].([]any)
-		for i, j := 0, len(turns)-1; i < j; i, j = i+1, j-1 {
-			turns[i], turns[j] = turns[j], turns[i]
 		}
 		events := codexTurnEvents(s, turns)
 		if running {
@@ -438,6 +441,38 @@ func (t *externalTail) fresh(events []Event) ([]Event, bool) {
 	}
 	t.sent = sent
 	return out, false
+}
+
+// unfinished follows the Codex items still in progress. It reports, once the
+// turn is over, that one left the tail unfinished: the page would show it
+// interrupted, so it has to load again.
+func (t *externalTail) unfinished(events []Event, running bool) bool {
+	open, held := map[string]bool{}, map[string]bool{}
+	for _, e := range events {
+		var v struct {
+			Params struct {
+				Item struct {
+					Status string `json:"status"`
+				} `json:"item"`
+			} `json:"params"`
+		}
+		key := eventKey(e)
+		held[key] = true
+		if json.Unmarshal(e.Data, &v) == nil && v.Params.Item.Status == "inProgress" {
+			open[key] = true
+		}
+	}
+	for key := range t.open {
+		if !held[key] {
+			t.missed = true
+		}
+	}
+	t.open = open
+	if running || !t.missed {
+		return false
+	}
+	t.missed = false
+	return true
 }
 
 // eventKey identifies a native record: a Claude uuid, a Codex item id or a

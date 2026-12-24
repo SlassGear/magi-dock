@@ -230,9 +230,15 @@ export function useTranscript(
       page()
         .then((p) => {
           const tail = fromHistory(p.events, agent, false);
-          if (reconcile(stateRef.current, tail))
+          const next = reconcile(stateRef.current, tail);
+          if (next) {
             dispatch({ type: "reconcile", page: tail });
-          else if (n < 2)
+            // Started over from this page: earlier ones go on from it.
+            if (tail.keys.length && next.keys[0] === tail.keys[0]) {
+              before.current = p.before;
+              setHasMore(p.hasMore);
+            }
+          } else if (n < 2)
             timers.current.push(
               window.setTimeout(() => attempt(n + 1), 1500 * (n + 1)),
             );

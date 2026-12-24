@@ -43,7 +43,16 @@ func ingestKey(session string) string { return "assistant:ingested:" + session }
 func (m *Manager) conversationTurns(s Session) ([]exportTurn, error) {
 	var pages [][]Event
 	before := ""
-	for i := 0; i < ingestPages; i++ {
+	// Whole however long: what was taken in already is counted in turns
+	// from the start.
+	if s.Agent == "codex" {
+		events, err := m.catalog.codexConversation(s)
+		if err != nil {
+			return nil, err
+		}
+		pages = append(pages, events)
+	}
+	for i := 0; s.Agent != "codex" && i < ingestPages; i++ {
 		page, err := m.catalog.History(s, before, ingestPageSize)
 		if err != nil {
 			return nil, err

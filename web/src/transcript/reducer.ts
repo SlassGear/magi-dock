@@ -525,6 +525,8 @@ export function reconcile(s: State, tail: State): State | null {
       !b.local &&
       !b.streaming &&
       !b.cutOff &&
+      // A subagent's line is in the page only with the item that names it.
+      !b.parent &&
       !k.startsWith("s:") &&
       !k.startsWith("delta:")
     );
@@ -534,8 +536,22 @@ export function reconcile(s: State, tail: State): State | null {
   const blocks = new Map<string, Block>();
   for (const k of prefix) blocks.set(k, s.blocks.get(k)!);
   const keys = prefix.slice();
-  const overlaps = tail.keys.some((k) => blocks.has(k));
-  if (!overlaps && prefix.length) {
+  // A subagent's row and lines are written again by later turns: they do not
+  // tell where the tail starts.
+  const own = tail.keys.filter(
+    (k) => !k.startsWith("agent:") && !tail.blocks.get(k)!.parent,
+  );
+  const placed = own.length ? own : tail.keys;
+  const overlaps = placed.some((k) => blocks.has(k));
+  // A long turn's tail can start inside the turn: what came live before that
+  // stays.
+  const joins = live.indexOf(placed[0]);
+  if (!overlaps && joins > 0)
+    for (const k of live.slice(0, joins)) {
+      keys.push(k);
+      blocks.set(k, s.blocks.get(k)!);
+    }
+  else if (!overlaps && prefix.length && joins < 0) {
     // The tail is newer than everything loaded: start over from the tail.
     keys.length = 0;
     blocks.clear();
@@ -559,10 +575,14 @@ export function reconcile(s: State, tail: State): State | null {
     .map((k) => tail.blocks.get(k)!)
     .filter((b) => b.kind === "notice" && b.key.startsWith("notice:goal:"))
     .map((b) => b.text ?? "");
+  // The subagents whose lines the tail has; the others keep their live ones.
+  const told = new Set(tail.keys.map((k) => tail.blocks.get(k)!.parent));
   for (let i = 0; i < live.length; i++) {
     const b = s.blocks.get(live[i])!;
-    if (tail.blocks.has(b.key)) continue;
-    if (!b.streaming && !b.cutOff && (!b.local || b.kind === "user")) continue;
+    if (blocks.has(b.key)) continue;
+    const line = !!b.parent && blocks.has(b.parent) && !told.has(b.parent);
+    if (!line && !b.streaming && !b.cutOff && (!b.local || b.kind === "user"))
+      continue;
     if (
       b.kind === "notice" &&
       recorded.some((t) => b.text === t || !!b.text?.startsWith(t + "\n"))

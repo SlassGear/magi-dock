@@ -838,6 +838,7 @@ type codexClient struct {
 	// readErr is why reading its output stopped, set before lines closes.
 	readErr error
 	mu      sync.Mutex
+	asked   int
 }
 
 // startCodexClient starts the codex on PATH, as the workbench's own
@@ -889,6 +890,10 @@ func startCodexClientWith(run agentRun, name string) (*codexClient, error) {
 func (c *codexClient) request(id, method string, params any) (map[string]any, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	// Never the same twice: a late answer to a request that timed out is not
+	// taken for the answer to a later one.
+	c.asked++
+	id += "-" + strconv.Itoa(c.asked)
 	if err := c.enc.Encode(map[string]any{"id": id, "method": method, "params": params}); err != nil {
 		return nil, err
 	}
@@ -946,77 +951,16 @@ func (c *NativeCatalog) codexHistory(s Session, before string, limit int) (Histo
 	return page, err
 }
 
-func codexHistoryPage(request codexRequest, s Session, before string, limit int) (HistoryPage, error) {
-	// Turns are listed newest first; the opaque Codex cursor pages toward older turns.
-	var turns []any
-	cursor := strings.TrimPrefix(before, "codex:")
-	legacy := strings.HasPrefix(before, "legacy:")
-	next := ""
-	if !legacy {
-		count := 0
-		for {
-			params := map[string]any{"threadId": s.NativeID, "limit": 10, "sortDirection": "desc", "itemsView": "full"}
-			if cursor != "" {
-				params["cursor"] = cursor
-			}
-			page, e := request("turns", "thread/turns/list", params)
-			if e != nil {
-				if cursor != "" {
-					return HistoryPage{}, e
-				}
-				legacy = true
-				break
-			}
-			data, _ := page["data"].([]any)
-			for _, turn := range data {
-				turns = append(turns, turn)
-				items, _ := obj(turn)["items"].([]any)
-				count += len(items) + 1
-			}
-			next = str(page["nextCursor"])
-			cursor = next
-			if next == "" || count >= limit {
-				break
-			}
-		}
-		for i, j := 0, len(turns)-1; i < j; i, j = i+1, j-1 {
-			turns[i], turns[j] = turns[j], turns[i]
-		}
-	}
-	if legacy {
-		read, e := request("legacy", "thread/read", map[string]any{"threadId": s.NativeID, "includeTurns": true})
-		if e != nil {
-			return HistoryPage{}, e
-		}
-		turns, _ = obj(read["thread"])["turns"].([]any)
-	}
-	events := codexTurnEvents(s, turns)
-	if !legacy {
-		events = withCodexSubagents(request, s, turns, events)
-	}
-	if legacy {
-		start, end := pageBounds(len(events), strings.TrimPrefix(before, "legacy:"), limit)
-		page := HistoryPage{Events: events[start:end], HasMore: start > 0}
-		if start > 0 {
-			page.Before = "legacy:" + strconv.Itoa(start)
-		}
-		return page, nil
-	}
-	page := HistoryPage{Events: events, HasMore: next != ""}
-	if next != "" {
-		page.Before = "codex:" + next
-	}
-	return page, nil
-}
-
 // codexTurnEvents renders chronological Codex turns as history events: each
-// item, then the turn summary.
+// item, then the turn summary. A page can hold part of a turn
+// (codex_history.go).
 func codexTurnEvents(s Session, turns []any) []Event {
 	events := []Event{}
 	for _, raw := range turns {
 		turn := obj(raw)
 		items, _ := turn["items"].([]any)
-		prompted := false
+		// The turn's first message is on an earlier page.
+		prompted := turn[codexCutStart] == true
 		for _, item := range items {
 			bounded := boundJSON(item)
 			// A user message after the turn's first was steered into it.
@@ -1028,6 +972,9 @@ func codexTurnEvents(s Session, turns []any) []Event {
 			}
 			b, _ := json.Marshal(map[string]any{"method": "item/completed", "history": true, "params": map[string]any{"turnId": turn["id"], "item": bounded}})
 			events = append(events, Event{Session: s.ID, Kind: "native", Data: b})
+		}
+		if turn[codexCutEnd] == true {
+			continue
 		}
 		summary := map[string]any{"id": turn["id"], "status": turn["status"], "error": turn["error"], "durationMs": turn["durationMs"]}
 		b, _ := json.Marshal(map[string]any{"method": "turn/completed", "history": true, "params": map[string]any{"turn": summary}})
