@@ -98,6 +98,10 @@ export function optionName(
   );
 }
 
+// Permission choices under which nothing asks or is held back.
+export const fullAccess = (id: string) =>
+  /^:?(danger-)?full-access$|^bypassPermissions$/.test(id);
+
 // Text for the dropdown entry that clears the override.
 export const defaultLabel = (name: string) =>
   name && !/^default$/i.test(name) ? `Default (${name})` : "Default";

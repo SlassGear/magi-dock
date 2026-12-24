@@ -29,6 +29,7 @@ import {
   defaultLabel,
   findModel,
   modelName,
+  fullAccess,
   optionName,
   resolveOption,
   type OptionItem,
@@ -321,6 +322,8 @@ export function useAgentControls({
       key === "model" ? modelName(meta.models, v) : optionName(key, v, items);
     return (
       <OptionPill
+        setting={key}
+        value={override || fallback}
         label={label}
         icon={ICONS[key]}
         override={override}
@@ -363,6 +366,8 @@ export function useAgentControls({
 // The native select covers the pill, so its first entry can read
 // "Default (low)" while the pill itself shows just "low".
 function OptionPill({
+  setting,
+  value,
   label,
   ariaLabel,
   icon: Icon,
@@ -374,6 +379,9 @@ function OptionPill({
   disabled,
   onChange,
 }: {
+  setting: keyof Options;
+  // What is in effect, chosen here or by the CLI.
+  value: string;
   label: string;
   ariaLabel?: string;
   icon?: LucideIcon;
@@ -388,7 +396,10 @@ function OptionPill({
 }) {
   if (loading)
     return (
-      <label className="agent-option is-loading" title={`${label}: loading`}>
+      <label
+        className={`agent-option opt-${setting} is-loading`}
+        title={`${label}: loading`}
+      >
         {Icon && <Icon size={13} className="agent-option-icon" aria-hidden />}
         <Loader2 size={11} className="agent-option-spin" aria-hidden />
         <span className="agent-value">Loading…</span>
@@ -406,7 +417,11 @@ function OptionPill({
       : items;
   return (
     <label
-      className={"agent-option " + (override ? "is-set" : "is-default")}
+      className={
+        `agent-option opt-${setting} ` +
+        (override ? "is-set" : "is-default") +
+        (setting === "permissions" && fullAccess(value) ? " is-open" : "")
+      }
       title={`${label}: ${shown || "unknown"}${override ? "" : " (CLI default)"}`}
     >
       {Icon && <Icon size={13} className="agent-option-icon" aria-hidden />}
@@ -502,7 +517,11 @@ export function AgentSelectors({ ctl, session }: Part) {
           disabled: v.allowed === false,
         })),
       )}
-      {data?.pending && <span className="subtle">Pending — next turn</span>}
+      {data?.pending && (
+        <span className="subtle agent-pending" title="Pending — next turn">
+          Pending — next turn
+        </span>
+      )}
     </div>
   );
 }
@@ -792,6 +811,8 @@ export function NewSessionOptions({
           return (
             <OptionPill
               key={key}
+              setting={key}
+              value={override || fallback}
               label={label}
               ariaLabel={`${labelPrefix} ${label}`}
               icon={ICONS[key]}

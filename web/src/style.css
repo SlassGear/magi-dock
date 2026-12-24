@@ -4448,6 +4448,76 @@ textarea {
 .composer .agent-selectors {
   gap: 4px;
 }
+/* A narrow composer (a phone, or beside open panels) keeps its settings on
+   one line: the model by name, the others as icons that open the same list. */
+.composer {
+  container-type: inline-size;
+}
+@container (max-width: 560px) {
+  .composer .agent-selectors {
+    flex: 1 1 0;
+    flex-wrap: nowrap;
+  }
+  .composer .agent-option {
+    height: 30px;
+  }
+  .composer .opt-model {
+    flex: 0 1 auto;
+    min-width: 48px;
+    padding: 0 7px;
+  }
+  .composer .agent-option:not(.opt-model) {
+    flex: none;
+    justify-content: center;
+    width: 32px;
+    padding: 0;
+  }
+  .composer .agent-option:not(.opt-model) .agent-value,
+  .composer .agent-option-caret,
+  .composer .agent-option.is-loading:not(.opt-model) .agent-option-icon {
+    display: none;
+  }
+  .composer .agent-option.is-set .agent-option-icon {
+    color: var(--foreground);
+  }
+  .composer .agent-option.is-open .agent-option-icon {
+    color: var(--warning);
+  }
+  /* On the corner of the last icon. */
+  .composer .agent-pending {
+    flex: none;
+    align-self: flex-start;
+    position: relative;
+    z-index: 1;
+    margin: 2px 0 0 -11px;
+    pointer-events: none;
+    width: 6px;
+    height: 6px;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--warning);
+    color: transparent;
+  }
+  /* The line below the box has the figure. */
+  .composer .context-ring {
+    display: none;
+  }
+}
+/* The smallest phones, with the buttons of a running turn beside them. */
+@container (max-width: 350px) {
+  .composer .composer-bottom {
+    gap: 6px;
+  }
+  .composer .agent-selectors {
+    gap: 3px;
+  }
+  .composer .opt-model {
+    min-width: 40px;
+  }
+  .composer .agent-option:not(.opt-model) {
+    width: 28px;
+  }
+}
 .context-ring svg {
   display: block;
 }

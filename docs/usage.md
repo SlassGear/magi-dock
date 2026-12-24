@@ -454,7 +454,7 @@ The header's **⋯** menu sets the **Mode** (System, Light or Dark) and the **Th
 
 A theme other than Default colors the whole page, and both agents the same way: the interface, headings, links, inline code, code highlighting and the ANSI colors in tool output. The colors come from each project's published palette. Where an accent was too faint to read on its background (yellows on light backgrounds, Nord's accents in light mode), only its lightness was changed, keeping the hue.
 
-The interface adapts to phones: the sidebar and the right panel slide over the conversation.
+The interface adapts to phones: the sidebar and the right panel slide over the conversation. In a narrow composer the settings keep to one line: the model by name, the others as icons that open the same lists. An icon stands out when you changed the setting, is amber for full access, and has a dot when a change waits for the next turn.
 
 ## Copying text
 
