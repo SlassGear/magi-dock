@@ -11,6 +11,9 @@
 // own, and none is sent before {attached: true}, so that Magi Dock sees it.
 //   {tasks: true}      the table changed
 //   {run: id}          a task goes to the session id
+//
+// The call magi-dock/changes {sessionId, seq} is answered here: what a turn
+// changed, which dsh's web page would fetch file by file (dsh_changes.go).
 
 import { join } from "node:path";
 
@@ -50,7 +53,40 @@ function bridge(ctx) {
   const streams = new Map();
   const noUplink = (async function* () {})();
 
+  // dsh keeps the comparisons only while it runs. Magi Dock shows no more
+  // than this much of them; the other files are named.
+  async function changes({ sessionId, seq }) {
+    let summary;
+    // Not in every setup of dsh.
+    const service = ctx.get("workspaceChanges");
+    if (service) summary = service.summary(sessionId, seq);
+    if (!summary) return null;
+    const until = AbortSignal.timeout(10_000);
+    let room = 1 << 20;
+    const files = [];
+    for (const [index, { path }] of summary.files.entries()) {
+      let file = { path, kind: "skipped" };
+      if (room > 0 && !until.aborted) {
+        try {
+          const diff = await service.diff(sessionId, seq, index, until);
+          const { kind, before, after, hunks } = diff ?? file;
+          const size = JSON.stringify(hunks ?? []).length;
+          if (size <= room) {
+            room -= size;
+            file = { path, kind, before, after, hunks };
+          }
+        } catch {
+          // Named only.
+        }
+      }
+      files.push(file);
+    }
+    return { files, total: summary.total };
+  }
+
   async function call({ id, call: method, args }) {
+    if (method === "magi-dock/changes")
+      return send({ id, value: await changes(args) });
     const response = await api.fetch(
       new Request("http://127.0.0.1/api/" + method, {
         method: "POST",
@@ -141,6 +177,6 @@ function bridge(ctx) {
       for (const line of lines) if (line.trim()) receive(line);
     });
     process.stdin.on("end", () => process.kill(process.pid, "SIGTERM"));
-    send({ ready: true, schedules: true });
+    send({ ready: true, schedules: true, changes: true });
   });
 }

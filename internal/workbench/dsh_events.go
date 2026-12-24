@@ -83,6 +83,9 @@ func (t *dshTranscript) show(e map[string]any) []dshShown {
 		out = append(out, dshShown{"notice", n, at})
 	}
 	switch str(e["type"]) {
+	case "workspace/changes":
+		// Only that there are some: dshComplete puts them in.
+		out = append(out, dshShown{"changes", map[string]any{"id": dshChangesID(t.session, d["turn"])}, at})
 	case "user/message":
 		source := obj(d["source"])
 		if str(source["kind"]) != "user" {

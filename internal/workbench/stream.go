@@ -88,7 +88,7 @@ func classifyLive(v map[string]any) (delta, int) {
 				return delta{}, liveDrop
 			}
 			return delta{}, liveKeep
-		case "session/request_permission", "dsh/turn", "dsh/state", "dsh/notice", "dsh/questions", "dsh/plan", "dsh/resolved", "dsh/child", "dsh/jobs", "dsh/lost":
+		case "session/request_permission", "dsh/turn", "dsh/state", "dsh/notice", "dsh/questions", "dsh/plan", "dsh/resolved", "dsh/child", "dsh/jobs", "dsh/schedules", "dsh/changes", "dsh/lost":
 			return delta{}, liveDrop
 		}
 		if codexDropped[method] {

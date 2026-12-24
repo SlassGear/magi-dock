@@ -257,6 +257,7 @@ func NewManager(store *Store, launch Launch, idle time.Duration) (*Manager, erro
 	m.catalog.startAgy = m.startAgyClient
 	m.catalog.agyKept = storeAgyHistory{m.store}
 	m.catalog.dshKept = storeDshIndex{m.store}
+	m.catalog.dshChanges = m.dshStoredChanges
 	m.optRefresh.now = make(chan struct{}, 1)
 	m.loadAgents()
 	m.loadDshSchedules()

@@ -137,6 +137,9 @@ func (m *Manager) dshReceive(r *runtime, v map[string]any) {
 		r.childBusy[child] = p["busy"] == true
 		m.dshAgent(r, child, str(p["reason"]))
 		m.syncAttention(r)
+	case "dsh/changes":
+		m.flushDelta(r)
+		m.emit(r.session.ID, "changes", p["changes"])
 	case "dsh/schedules":
 		m.dshScheduled(r, asList(p["tasks"]))
 	case "dsh/jobs":

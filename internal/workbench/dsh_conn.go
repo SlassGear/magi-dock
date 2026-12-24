@@ -23,6 +23,7 @@ import (
 //	dsh/child     {id, name, busy, reason}: a subagent, and how it ended
 //	              or, with run, a conversation a scheduled task started
 //	dsh/schedules {tasks}: the scheduled tasks, all of them
+//	dsh/changes   {changes}: what a turn changed, as a "changes" event
 //	dsh/jobs      {jobs}: the commands in the background, all of them
 //
 // dsh numbers a turn itself and starts some on its own (a goal's rounds, a
@@ -59,6 +60,8 @@ type dshConn struct {
 	// The bridge has the session's scheduled tasks; they are being read, and
 	// changed meanwhile.
 	schedules, reading, reread bool
+	// The bridge tells what a turn changed (dsh_changes.go).
+	changes bool
 	// Conversations scheduled tasks started, by native id.
 	runs map[string]bool
 }
@@ -499,7 +502,7 @@ func (c *dshConn) frame(v map[string]any) []map[string]any {
 		return []map[string]any{v}
 	}
 	if v["ready"] == true {
-		c.ready, c.schedules = true, v["schedules"] == true
+		c.ready, c.schedules, c.changes = true, v["schedules"] == true, v["changes"] == true
 		_ = c.proc.Input(map[string]any{"id": "events", "open": "$events", "args": map[string]any{}})
 		return nil
 	}
@@ -604,6 +607,10 @@ func dshLive(rows []dshShown) []map[string]any {
 		if str(obj(obj(s.data["params"])["update"])["sessionUpdate"]) == "user_message_chunk" {
 			continue
 		}
+		if s.kind == "changes" {
+			// Asked for, and told once they are there.
+			continue
+		}
 		if s.kind == "notice" {
 			out = append(out, map[string]any{"method": "dsh/notice", "params": s.data})
 		} else {
@@ -705,6 +712,8 @@ func (c *dshConn) happened(e map[string]any) []map[string]any {
 		after = append(after, c.toolCalled(d)...)
 	case "tool/result":
 		c.toolDone(d)
+	case "workspace/changes":
+		c.changed(e)
 	case "subagent/catalog":
 		if child := str(d["childId"]); child != "" && c.children[child] == nil {
 			c.children[child] = newDshTranscript(child)

@@ -53,6 +53,8 @@ type NativeCatalog struct {
 	dshPaths   map[string]string
 	dshRecords map[string]*dshRecord
 	dshKept    dshIndexKeeper
+	// What a dsh turn changed, as kept when it did (dsh_changes.go).
+	dshChanges func(session, id string) json.RawMessage
 	dshSaved   time.Time
 	byID       map[string]int
 

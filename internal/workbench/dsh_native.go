@@ -578,12 +578,22 @@ func (c *NativeCatalog) dshUsage(s Session) (Telemetry, error) {
 	return d.usage, nil
 }
 
-// dshComplete puts in what rows only name: images, and the steps of the
+// dshComplete puts in what rows only name: images, what turns changed, and the steps of the
 // subagents started on the page.
 func (c *NativeCatalog) dshComplete(s Session, events []Event) []Event {
 	budget := subagentPageBytes
 	out := make([]Event, 0, len(events))
 	for _, e := range events {
+		if e.Kind == "changes" {
+			var v struct{ ID string }
+			_ = json.Unmarshal(e.Data, &v)
+			if c.dshChanges != nil {
+				if e.Data = c.dshChanges(s.ID, v.ID); e.Data != nil {
+					out = append(out, e)
+				}
+			}
+			continue
+		}
 		if e.Kind != "native" {
 			out = append(out, e)
 			continue
