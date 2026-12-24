@@ -263,7 +263,7 @@ function Steps({ steps }: { steps: Step[] }) {
                 ? "◐"
                 : "☐"}
           </span>
-          <span>{s.text}</span>
+          <span className="step-text">{s.text}</span>
         </li>
       ))}
     </ul>

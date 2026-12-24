@@ -218,6 +218,14 @@ export function freshRoute(
           options: { ...options, mode: cmd.name },
           text: args,
         };
+      case "team": {
+        const off = /^off$/i.test(args);
+        return {
+          kind: "options",
+          options: { ...options, team: off ? "off" : "on" },
+          text: off || /^on$/i.test(args) ? "" : args,
+        };
+      }
       case "model":
         // As in a session: the effort and speed of another model start over.
         return args

@@ -72,6 +72,7 @@ var workbenchCommands = []workbenchCommand{
 	{fresh: "option", Command: Command{Name: "effort", ArgumentHint: "<level>", Description: "Set the reasoning effort"}},
 	{fresh: "option", Command: Command{Name: "permissions", ArgumentHint: "<profile>", Description: "Set what the agent may do"}},
 	{agents: "claude,codex", fresh: "option", Command: Command{Name: "fast", ArgumentHint: "[on|off]", Description: "Toggle fast mode"}},
+	{agents: "dsh", fresh: "option", Command: Command{Name: "team", ArgumentHint: "[task|off]", Description: "Let the agent and its subagents share a task board, and send the task if given"}},
 	{agents: "codex,dsh", Command: Command{Name: "compact", Description: "Summarize the conversation to free context"}},
 	{agents: "codex,agy", fresh: "start", Command: Command{Name: "review", ArgumentHint: "[instructions]", Description: "Review the current changes for issues"}},
 	{agents: "codex,dsh", fresh: "start", Command: Command{Name: "goal", ArgumentHint: "[<objective>|clear|edit|pause|resume]", Description: "Set, show, pause or clear the goal of a long task"}},
@@ -324,6 +325,20 @@ func (m *Manager) runCommand(id, name, args, replaces string) (CommandResult, er
 		}
 		res.Options = &o
 		if args != "" {
+			res.Sent = true
+			return res, m.Send(id, args)
+		}
+		return res, nil
+	case "team":
+		off := strings.EqualFold(args, "off")
+		team := "on"
+		if off {
+			team = "off"
+		}
+		if err := setOption(func(o *Options) { o.Team = team }); err != nil {
+			return res, err
+		}
+		if args != "" && !off && !strings.EqualFold(args, "on") {
 			res.Sent = true
 			return res, m.Send(id, args)
 		}

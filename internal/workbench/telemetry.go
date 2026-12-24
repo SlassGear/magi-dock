@@ -22,6 +22,8 @@ type Options struct {
 	Speed       string `json:"speed,omitempty"`
 	Mode        string `json:"mode,omitempty"`
 	Permissions string `json:"permissions,omitempty"`
+	// dsh's agent team: "on" or "off"; empty leaves the session as it is.
+	Team string `json:"team,omitempty"`
 }
 type Telemetry struct {
 	Options   Options        `json:"options"`
@@ -53,6 +55,8 @@ type Telemetry struct {
 	Reading bool `json:"reading,omitempty"`
 	// The session's /goal, if any (goal.go).
 	Goal *Goal `json:"goal,omitempty"`
+	// The task board of a dsh agent team, while it is on.
+	Team []TeamTask `json:"team,omitempty"`
 	// What runs outside the turns, and recently ended (background.go).
 	Background []BackgroundTask `json:"background,omitempty"`
 	// What the user would likely type next (suggest.go).
@@ -605,6 +609,14 @@ func (m *Manager) Telemetry(id string) Telemetry {
 	}
 	t.Goal = nil
 	m.store.readSetting("goal:"+id, &t.Goal)
+	t.Team = nil
+	if t.Effective.Team == "" {
+		// Asleep: a record read for its usage does not say.
+		t.Effective.Team = t.Options.Team
+	}
+	if t.Effective.Team == "on" {
+		m.store.readSetting("team:"+id, &t.Team)
+	}
 	m.mu.Lock()
 	if r := m.find(id); r != nil && r.proc != nil {
 		t.Background = tasksOf(r)

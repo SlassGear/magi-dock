@@ -253,6 +253,8 @@ func (c *dshConn) Input(v any) error {
 		return c.call("session/selectModel", request(sel), c.answer(id, nil))
 	case "session/set_permissions":
 		return c.call("permissionPresets/set", request(map[string]any{"preset": p["preset"]}), c.answer(id, nil))
+	case "session/set_team":
+		return c.call("agentTeams/setEnabled", map[string]any{"agentId": c.session, "enabled": p["enabled"]}, c.answer(id, nil))
 	case "session/rename":
 		return c.call("session/rename", request(map[string]any{"title": p["title"]}), c.answer(id, nil))
 	case "models/catalog", "permissionPresets/catalog", "account/getState":
@@ -505,7 +507,7 @@ func (c *dshConn) frame(v map[string]any) []map[string]any {
 }
 
 // dshStateKeys are the projections the workbench shows.
-var dshStateKeys = []string{"modelSelection", "permissions", "plan", "goal", "title", "contextPressure", "tokenUsage"}
+var dshStateKeys = []string{"modelSelection", "permissions", "plan", "goal", "title", "contextPressure", "tokenUsage", "agentTeam"}
 
 func dshState(values map[string]any) []map[string]any {
 	kept := map[string]any{}

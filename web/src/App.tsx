@@ -142,7 +142,8 @@ import {
 } from "./composer/StatusLine";
 import { agentName, deleteEffect } from "./lib/agents";
 import { GoalBar } from "./composer/GoalBar";
-import { goalChanged, useGoal } from "./composer/goal";
+import { goalChanged, useAims } from "./composer/goal";
+import { teamSteps } from "./composer/team";
 import { BackgroundTray } from "./composer/BackgroundTray";
 import {
   backgroundChanged,
@@ -329,7 +330,7 @@ export default function App() {
   const running = ["running", "waiting", "starting"].includes(
     current?.status ?? "",
   );
-  const goal = useGoal(current?.id);
+  const { goal, team } = useAims(current?.id);
   const background = useBackground(current?.id);
   // Asked before putting an engine with background work to sleep.
   const [sleepAsk, setSleepAsk] = useState(false);
@@ -2267,6 +2268,11 @@ export default function App() {
                   sessionId={current.id}
                   tasks={background}
                   readOnly={!!current.readOnly || !!current.archived}
+                />
+                <TodoPanel
+                  title="Team tasks"
+                  steps={teamSteps(team)}
+                  busy={running}
                 />
                 <TodoPanel steps={plan} busy={running} />
                 <QueueList

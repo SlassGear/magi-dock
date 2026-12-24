@@ -23,7 +23,16 @@ export type Media =
   | { kind: "omitted"; bytes?: number; upload?: string };
 
 export type StepStatus = "pending" | "in_progress" | "completed";
-export type Step = { text: string; status: StepStatus };
+export type Step = {
+  text: string;
+  status: StepStatus;
+  // On a team's board: who has the task (their session, if there is one),
+  // what it waits for, and files another task also writes.
+  who?: string;
+  session?: string;
+  waits?: string;
+  overlaps?: string;
+};
 
 export type Tool = {
   name: string;

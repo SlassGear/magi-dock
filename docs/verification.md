@@ -1729,3 +1729,10 @@ These are maintainer notes on how each feature of Magi Dock (Agent Workbench bef
 - Playwright on an isolated instance with made-up sessions, checked on disk: Delete, Hide from the confirmation, and Delete all sessions of a folder; the dialogs at desktop width, light and dark, and on a phone. No page errors.
 - Review (`/code-review high`, twice), fixed: after `/clear`, deleting the old conversation deleted the running one; a fork's source, background work and a copy in another folder deleted; a deleted session still known to the workbench; jobs left behind; a preview left running.
 - Not tried: deleting a session a real Claude wrote.
+
+## Settings on a narrow composer, and DSH agent teams (after v0.13.0)
+
+- Go (`team_test.go`): the board as dsh sends it, kept while asleep and dropped with the session, `/team` for DSH only, and dsh told only of a change. Vitest (`team.test.tsx`): the board's rows, plain todos as before, `/team` in the new session box.
+- dsh 0.3.0-rc.4 with a stand-in model, on an isolated instance: a session started with a team; tasks created, claimed, completed and given to a subagent; two tasks that write the same folder; off and on again from the page.
+- Playwright: the composer of a session and of a new one, four agents, at 360, 390 (light and dark), 768 and 1360 px. The settings take one line below 560 px and nothing leaves the box, also during a turn; DSH's composer at 390 px went from 185 to 100 px. At 768 and 1360 px DSH's is pixel for pixel as before.
+- Not tried: a team with a real DeepSeek model.

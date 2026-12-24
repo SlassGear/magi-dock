@@ -649,12 +649,35 @@ p {
   color: var(--muted-foreground);
   flex-shrink: 0;
 }
-.step.completed span:last-child {
+.step.completed .step-text {
   text-decoration: line-through;
   color: var(--muted-foreground);
 }
-.step.in_progress span:last-child {
+.step.in_progress .step-text {
   font-weight: 600;
+}
+/* On a team's board: who has the task, or what it waits for. */
+.step-who {
+  flex: none;
+  max-width: 45%;
+  margin-left: auto;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--muted-foreground);
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.step-who:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+.step-overlap {
+  flex: none;
+  margin-top: 4px;
+  color: var(--warning);
 }
 /* The work behind a reply, folded (transcript/details.ts). */
 .work-head {
@@ -4447,6 +4470,9 @@ textarea {
 }
 .composer .agent-selectors {
   gap: 4px;
+}
+button.agent-option {
+  cursor: pointer;
 }
 /* A narrow composer (a phone, or beside open panels) keeps its settings on
    one line: the model by name, the others as icons that open the same list. */

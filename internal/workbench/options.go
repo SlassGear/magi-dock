@@ -27,6 +27,9 @@ func mergeOptions(base, override Options) Options {
 	if override.Permissions != "" {
 		base.Permissions = override.Permissions
 	}
+	if override.Team != "" {
+		base.Team = override.Team
+	}
 	return base
 }
 

@@ -139,7 +139,7 @@ func (s *Store) Forget(id string) error {
 		"DELETE FROM session_activity WHERE id = ?1",
 		"DELETE FROM file_previews WHERE session = ?1",
 		"DELETE FROM preview_tabs WHERE session = ?1",
-		"DELETE FROM settings WHERE key = 'options:' || ?1 OR key = 'telemetry:' || ?1 OR key = 'goal:' || ?1 OR key = 'fork:' || ?1",
+		"DELETE FROM settings WHERE key = 'options:' || ?1 OR key = 'telemetry:' || ?1 OR key = 'goal:' || ?1 OR key = 'team:' || ?1 OR key = 'fork:' || ?1",
 		"DELETE FROM cache WHERE key = 'history_usage:' || ?1",
 	} {
 		if _, err := s.db.Exec(q, id); err != nil {

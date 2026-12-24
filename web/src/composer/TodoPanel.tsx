@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ChevronRight, ListTodo } from "lucide-react";
+import { ChevronRight, ListTodo, TriangleAlert } from "lucide-react";
+import { openSessionLater } from "../lib/assistants";
 import type { State } from "../transcript/reducer";
 import type { Step } from "../transcript/model";
 
@@ -12,7 +13,15 @@ export function latestPlan(state: State): Step[] | undefined {
   return undefined;
 }
 
-export function TodoPanel({ steps, busy }: { steps?: Step[]; busy: boolean }) {
+export function TodoPanel({
+  title = "Todos",
+  steps,
+  busy,
+}: {
+  title?: string;
+  steps?: Step[];
+  busy: boolean;
+}) {
   const [open, setOpen] = useState(true);
   if (!steps?.length) return null;
   const done = steps.filter((s) => s.status === "completed").length;
@@ -28,7 +37,7 @@ export function TodoPanel({ steps, busy }: { steps?: Step[]; busy: boolean }) {
       >
         <ListTodo size={13} />
         <span>
-          Todos {done}/{steps.length}
+          {title} {done}/{steps.length}
         </span>
         {!open && current && (
           <span className="todo-current">· {current.text}</span>
@@ -49,7 +58,33 @@ export function TodoPanel({ steps, busy }: { steps?: Step[]; busy: boolean }) {
                     ? "◐"
                     : "☐"}
               </span>
-              <span>{s.text}</span>
+              <span className="step-text">{s.text}</span>
+              {s.overlaps && (
+                <TriangleAlert
+                  size={12}
+                  className="step-overlap"
+                  role="img"
+                  aria-label={s.overlaps}
+                >
+                  <title>{s.overlaps}</title>
+                </TriangleAlert>
+              )}
+              {s.waits ? (
+                <span className="step-who" title={s.waits}>
+                  {s.waits}
+                </span>
+              ) : s.session ? (
+                <button
+                  type="button"
+                  className="step-who"
+                  title={`Open ${s.who}'s conversation`}
+                  onClick={() => openSessionLater(s.session!)}
+                >
+                  {s.who}
+                </button>
+              ) : (
+                s.who && <span className="step-who">{s.who}</span>
+              )}
             </li>
           ))}
         </ul>

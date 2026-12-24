@@ -176,6 +176,12 @@ func dshOptions(o Options, values map[string]any) Options {
 			o.Mode = "plan"
 		}
 	}
+	if team, ok := values["agentTeam"]; ok {
+		o.Team = "off"
+		if obj(team)["enabled"] == true {
+			o.Team = "on"
+		}
+	}
 	return o
 }
 

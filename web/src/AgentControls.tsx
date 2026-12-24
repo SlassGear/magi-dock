@@ -14,6 +14,7 @@ import {
   ChevronDown,
   ListChecks,
   Shield,
+  Users,
   Zap,
   type LucideIcon,
 } from "lucide-react";
@@ -361,6 +362,29 @@ export function useAgentControls({
   };
 }
 
+// Shown while a DSH agent team is on (/team); turning it off keeps its tasks.
+function TeamPill({
+  disabled,
+  onOff,
+}: {
+  disabled?: boolean;
+  onOff: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="agent-option opt-team is-set"
+      aria-label="Turn the agent team off"
+      title="Agent team is on: the agent and its subagents share a task board. Click to turn it off; the tasks stay."
+      disabled={disabled}
+      onClick={onOff}
+    >
+      <Users size={13} className="agent-option-icon" aria-hidden />
+      <span className="agent-value">Team</span>
+    </button>
+  );
+}
+
 // One setting as a compact pill: an icon names the setting and the text shows
 // the value in effect. CLI defaults are muted; the user's overrides are not.
 // The native select covers the pill, so its first entry can read
@@ -461,6 +485,7 @@ type Part = {
 // Model / effort / speed / mode / permission pills for the composer footer.
 export function AgentSelectors({ ctl, session }: Part) {
   const { meta, data, chosenModel, effort, select, loading } = ctl;
+  const { options, saving, save } = ctl;
   return (
     <div className="agent-selectors">
       {select(
@@ -516,6 +541,12 @@ export function AgentSelectors({ ctl, session }: Part) {
           ]),
           disabled: v.allowed === false,
         })),
+      )}
+      {(options.team || data?.effective.team) === "on" && (
+        <TeamPill
+          disabled={saving || session.readOnly}
+          onOff={() => void save({ team: "off" })}
+        />
       )}
       {data?.pending && (
         <span className="subtle agent-pending" title="Pending — next turn">
@@ -831,6 +862,9 @@ export function NewSessionOptions({
             />
           );
         })}
+      {value.team === "on" && (
+        <TeamPill onOff={() => onChange({ ...value, team: "off" })} />
+      )}
     </div>
   );
 }

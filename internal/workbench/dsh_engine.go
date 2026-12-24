@@ -357,13 +357,20 @@ func (m *Manager) dshTurnEnded(r *runtime, p map[string]any) {
 // dshStateChanged follows what dsh says of the session: settings, goal,
 // title and how full its context is.
 func (m *Manager) dshStateChanged(r *runtime, values map[string]any) {
-	was := r.effective.Mode
+	was, team := r.effective.Mode, r.effective.Team
 	r.effective = dshOptions(r.effective, values)
+	if r.effective.Team != team {
+		// Its board comes and goes.
+		m.changes.Broadcast()
+	}
 	// An approved plan takes dsh out of plan mode by itself: the setting kept
 	// for the session follows, or the next message would plan again.
 	if o := m.options(r.session.ID); was != r.effective.Mode && o.Mode == was {
 		o.Mode, r.applied.Mode = r.effective.Mode, r.effective.Mode
 		_ = m.store.setting("options:"+r.session.ID, o)
+	}
+	if team, ok := values["agentTeam"]; ok {
+		m.setTeam(r, dshTeam(team, r.session.NativeID))
 	}
 	if goal, ok := values["goal"]; ok {
 		m.setGoal(r, dshGoal(goal))
@@ -494,6 +501,11 @@ func (m *Manager) dshApplyOptions(id string) error {
 			line = "/plan"
 		}
 		if err := m.dshCommand(id, line); err != nil {
+			return err
+		}
+	}
+	if want.Team != "" && want.Team != have.Team && (want.Team == "on" || have.Team != "") {
+		if _, err := m.rpc(id, "session/set_team", map[string]any{"enabled": want.Team == "on"}); err != nil {
 			return err
 		}
 	}
