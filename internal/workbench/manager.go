@@ -129,6 +129,10 @@ type runtime struct {
 	taskOutputs  map[string]string
 	terminalPoll *time.Timer
 	noTerminals  bool
+	// Codex: the terminals of every thread were listed since the last turn,
+	// and the subagent threads that may have some.
+	terminalsListed bool
+	terminalThreads map[string]bool
 	// Claude: foreground tasks by their tool_use id (they can move to the
 	// background once registered), and moves asked for before that.
 	foreground     map[string]string
@@ -818,6 +822,7 @@ func (m *Manager) beginTurn(r *runtime) {
 	r.suggestion = ""
 	r.reply = ""
 	r.turn = true
+	r.terminalsListed = false
 	r.selfTurn = false
 	r.interrupted = false
 	r.stopAsked = false
@@ -1084,6 +1089,7 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 		}
 		if method == "turn/completed" {
 			// Commands it left running are listed after the turn.
+			r.terminalsListed = false
 			m.scheduleTerminalPoll(r, 300*time.Millisecond)
 			r.turn = false
 			// Ended: a stop from now on has no turn to stop.
@@ -1258,6 +1264,15 @@ func (m *Manager) childRecord(r *runtime, child string, v map[string]any) {
 			r.childBusy = map[string]bool{}
 		}
 		r.childBusy[child] = method == "turn/started"
+		// Its terminals are its own thread's, and may outlast its turn.
+		if r.terminalThreads == nil {
+			r.terminalThreads = map[string]bool{}
+		}
+		r.terminalThreads[child] = true
+		r.terminalsListed = false
+		if method == "turn/completed" {
+			m.scheduleTerminalPoll(r, 300*time.Millisecond)
+		}
 		if r.children == nil {
 			r.children = map[string]string{}
 		}
@@ -1643,7 +1658,7 @@ func (m *Manager) stop(id string, sleep, background bool) error {
 		m.mu.Unlock()
 		return errors.New("session has active work or previews")
 	}
-	if sleep && !background && (processBusy(r.proc) || inProcessWork(r) || scheduledWork(r, time.Now())) {
+	if sleep && !background && (engineBusy(r) || inProcessWork(r) || scheduledWork(r, time.Now())) {
 		m.mu.Unlock()
 		return errors.New("background work is running; stop it, or sleep stopping it")
 	}
@@ -1811,7 +1826,7 @@ func (m *Manager) Sweep() {
 		// So does dsh's, once it runs: one read from the record waits for
 		// "/goal resume".
 		pursuing := (r.session.Agent == "codex" || r.session.Agent == "dsh" && r.goalRead) && r.goal != nil && r.goal.Status == "active"
-		if !m.hasSideLocked(r.session.ID) && r.proc != nil && r.ready && !r.turn && !pursuing && len(r.pending) == 0 && (len(r.queue) == 0 || r.queuePaused) && !hasServicePreviews(r) && !inProcessWork(r) && !scheduledWork(r, time.Now()) && !m.dshDueSoon(r, time.Now()) && !processBusy(r.proc) && (time.Since(r.last) >= m.idle || dshRunsDone(r)) {
+		if !m.hasSideLocked(r.session.ID) && r.proc != nil && r.ready && !r.turn && !pursuing && len(r.pending) == 0 && (len(r.queue) == 0 || r.queuePaused) && !hasServicePreviews(r) && !inProcessWork(r) && !scheduledWork(r, time.Now()) && !m.dshDueSoon(r, time.Now()) && (time.Since(r.last) >= m.idle || dshRunsDone(r)) && !engineBusy(r) {
 			ids = append(ids, id)
 		}
 	}
@@ -2151,12 +2166,15 @@ func (p *systemProcess) MarkReady() {
 func (p *systemProcess) RootPID() int { return p.main }
 
 // ExtraPIDs are the unit's processes that were not there when the engine
-// became ready.
+// became ready, or nil when that cannot be told.
 func (p *systemProcess) ExtraPIDs() []int {
 	now := p.processes()
+	if now == nil || p.baseline == nil {
+		return nil
+	}
 	out := []int{}
 	for id := range now {
-		if p.baseline != nil && !p.baseline[id] {
+		if !p.baseline[id] {
 			if pid, err := strconv.Atoi(id); err == nil {
 				out = append(out, pid)
 			}
@@ -2205,6 +2223,36 @@ func processBusy(p Process) bool {
 		return v.Busy()
 	}
 	return false
+}
+
+// engineBusy is whether processes of the engine are work it left running
+// (m.mu held). An extra process alone does not tell: MCP servers start after
+// the engine is ready, again for each Codex subagent and after a lost
+// connection, and start programs of their own (a browser). Codex and Claude
+// list the commands they keep running, so without one only a process that
+// outlived the command that started it is work. Where that is not known,
+// every extra process is.
+func engineBusy(r *runtime) bool {
+	if !processBusy(r.proc) {
+		return false
+	}
+	switch r.session.Agent {
+	case "claude":
+	case "codex":
+		if r.noTerminals || !r.terminalsListed {
+			return true
+		}
+	default:
+		return true
+	}
+	for _, t := range r.tasks {
+		// A subagent's commands are listed besides it.
+		if t.Status == "running" && t.Kind != "agent" {
+			return true
+		}
+	}
+	left, known := outlived(r.proc)
+	return left || !known
 }
 
 func mcpSettled(r *runtime) bool {

@@ -98,11 +98,15 @@ func (p *directProcess) MarkReady() { p.baseline = p.group.PIDs() }
 func (p *directProcess) RootPID() int { return 0 }
 
 // ExtraPIDs are the group's processes that were not there when the engine
-// became ready.
+// became ready, or nil when that cannot be told.
 func (p *directProcess) ExtraPIDs() []int {
+	now := p.group.PIDs()
+	if now == nil || p.baseline == nil {
+		return nil
+	}
 	out := []int{}
-	for pid := range p.group.PIDs() {
-		if p.baseline != nil && !p.baseline[pid] {
+	for pid := range now {
+		if !p.baseline[pid] {
 			out = append(out, pid)
 		}
 	}

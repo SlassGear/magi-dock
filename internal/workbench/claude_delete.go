@@ -89,7 +89,7 @@ func claudeJobs(home, id string) (out []string) {
 // background too (m.mu held).
 func claudeAtWork(r *runtime) bool {
 	return r.turn || len(r.pending) > 0 || len(r.queue) > 0 ||
-		r.proc != nil && (backgroundOf(r) > 0 || inProcessWork(r) || processBusy(r.proc) || scheduledWork(r, time.Now()))
+		r.proc != nil && (backgroundOf(r) > 0 || inProcessWork(r) || engineBusy(r) || scheduledWork(r, time.Now()))
 }
 
 // unsentFork is whether a fork still waits for its first message: only then

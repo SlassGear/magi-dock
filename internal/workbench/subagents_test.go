@@ -588,7 +588,7 @@ func TestCodexSubagentIsListedAsBackgroundWork(t *testing.T) {
 	// Asked again: the same row works again; the terminal poll leaves it.
 	recv(map[string]any{"method": "turn/started", "params": map[string]any{"threadId": "kid", "turn": map[string]any{"id": "k2"}}})
 	m.mu.Lock()
-	m.applyTerminals(r, nil)
+	m.applyTerminals(r, "", nil)
 	m.mu.Unlock()
 	if got := task(); got.Status != "running" || got.Summary != "" || got.Ended != "" {
 		t.Fatalf("again: %+v", got)

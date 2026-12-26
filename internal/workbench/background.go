@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	goruntime "runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,8 +23,9 @@ import (
 //     carry the details. stop_task stops one; background_tasks moves a
 //     foreground command or subagent to the background (Ctrl+B).
 //   - Codex's background terminals are only listed on request
-//     (thread/backgroundTerminals/list), so they are polled after turns and
-//     while any runs; terminate and clean stop them.
+//     (thread/backgroundTerminals/list), by thread, so the session's and its
+//     subagents' are polled after turns and while any runs; terminate and
+//     clean stop them.
 //   - A Codex subagent is a thread of its own: the session's thread says it
 //     started one (a subAgentActivity item), and the subagent's turns and
 //     items come on the same connection (codexAgent*). It is listed as an
@@ -62,7 +64,8 @@ type BackgroundTask struct {
 	outputFile string
 	toolUseID  string
 	order      int
-	// A Codex subagent: its thread, its turn at work, its last message.
+	// A Codex subagent: its thread, its turn at work, its last message. A
+	// Codex terminal: the subagent's thread it belongs to, if one's.
 	thread, turnID, said string
 }
 
@@ -272,6 +275,7 @@ func (m *Manager) trackClaudeTask(r *runtime, v map[string]any) {
 func clearTasks(r *runtime) {
 	r.tasks = nil
 	r.others = nil
+	r.terminalsListed, r.terminalThreads = false, nil
 	if r.terminalPoll != nil {
 		r.terminalPoll.Stop()
 		r.terminalPoll = nil
@@ -367,32 +371,74 @@ func (m *Manager) pollTerminals(id string) {
 		m.mu.Unlock()
 		return
 	}
-	thread := r.session.NativeID
+	generation := r.generation
+	// The session's own thread, then its subagents': each lists its own.
+	threads := []string{""}
+	for t := range r.terminalThreads {
+		threads = append(threads, t)
+	}
+	native := r.session.NativeID
 	m.mu.Unlock()
-	v, err := m.rpc(id, "thread/backgroundTerminals/list", map[string]any{"threadId": thread, "limit": 50})
+	failed := false
+	for _, thread := range threads {
+		ask := thread
+		if ask == "" {
+			ask = native
+		}
+		v, err := m.rpc(id, "thread/backgroundTerminals/list", map[string]any{"threadId": ask, "limit": 50})
+		m.mu.Lock()
+		if r = m.find(id); r == nil || r.proc == nil || r.generation != generation {
+			m.mu.Unlock()
+			return
+		}
+		gone := err != nil && thread != "" && strings.Contains(err.Error(), "thread not found")
+		switch {
+		case err == nil || gone:
+			// A subagent's thread Codex unloaded took its terminals along.
+			list := asList(v["data"])
+			m.applyTerminals(r, thread, list)
+			if len(list) == 0 && !r.childBusy[thread] {
+				delete(r.terminalThreads, thread)
+			}
+		case strings.Contains(err.Error(), "method") || strings.Contains(err.Error(), "unknown"):
+			// A Codex without background terminals.
+			r.noTerminals = true
+			m.mu.Unlock()
+			return
+		default:
+			failed = true
+		}
+		m.mu.Unlock()
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	r = m.find(id)
-	if r == nil || r.proc == nil {
+	if r = m.find(id); r == nil || r.proc == nil || r.generation != generation {
 		return
 	}
-	if err != nil {
-		// A Codex without background terminals.
-		if strings.Contains(err.Error(), "method") || strings.Contains(err.Error(), "unknown") {
-			r.noTerminals = true
-		}
-		return
-	}
-	m.applyTerminals(r, asList(v["data"]))
-	if runningTasks(r) > 0 {
+	r.terminalsListed = !failed && !r.turn
+	if failed {
+		m.scheduleTerminalPoll(r, terminalRetry)
+	} else if runningTasks(r) > 0 {
 		m.scheduleTerminalPoll(r, 5*time.Second)
 	}
 	m.syncAttention(r)
 }
 
-// applyTerminals replaces the running Codex terminals with a listing (m.mu
-// held).
-func (m *Manager) applyTerminals(r *runtime, list []any) {
+// terminalRetry is when a listing that failed is asked for again.
+var terminalRetry = 30 * time.Second
+
+// terminalTask is the id of a Codex terminal among the tasks; thread is the
+// subagent's it belongs to, "" for the session's own.
+func terminalTask(thread, process string) string {
+	if thread != "" {
+		return "terminal:" + thread + ":" + process
+	}
+	return "terminal:" + process
+}
+
+// applyTerminals replaces the running terminals of a Codex thread with a
+// listing (m.mu held).
+func (m *Manager) applyTerminals(r *runtime, thread string, list []any) {
 	live := map[string]bool{}
 	for _, raw := range list {
 		e := obj(raw)
@@ -400,18 +446,18 @@ func (m *Manager) applyTerminals(r *runtime, list []any) {
 		if id == "" {
 			continue
 		}
-		live[id] = true
-		t := r.task("terminal:" + id)
+		live[terminalTask(thread, id)] = true
+		t := r.task(terminalTask(thread, id))
 		if t.Status != "running" {
 			continue
 		}
-		t.Source, t.Kind = "codex", "terminal"
+		t.Source, t.Kind, t.thread = "codex", "terminal", thread
 		t.Description = str(e["command"])
 		t.PID, t.CPU, t.RSSKb = int(num(e["osPid"])), num(e["cpuPercent"]), num(e["rssKb"])
 		t.toolUseID = str(e["itemId"])
 	}
 	for _, t := range r.tasks {
-		if t.Source == "codex" && t.Kind == "terminal" && t.Status == "running" && !live[strings.TrimPrefix(t.ID, "terminal:")] {
+		if t.Source == "codex" && t.Kind == "terminal" && t.Status == "running" && t.thread == thread && !live[t.ID] {
 			m.endTask(r, t, "ended", "")
 		}
 	}
@@ -424,6 +470,30 @@ func (m *Manager) applyTerminals(r *runtime, list []any) {
 type extraLister interface {
 	ExtraPIDs() []int
 	RootPID() int
+}
+
+// outlived is whether a process the engine started outlived the command that
+// started it: it no longer descends from the engine. known is false where
+// that cannot be told.
+func outlived(p Process) (left, known bool) {
+	lister, ok := p.(extraLister)
+	if !ok {
+		return false, false
+	}
+	root := lister.RootPID()
+	if root <= 0 {
+		// An engine run as a child: its group is its descendants, except on
+		// Windows, whose job keeps what outlived its parent.
+		_, direct := p.(*directProcess)
+		return false, direct && goruntime.GOOS != "windows"
+	}
+	extra := lister.ExtraPIDs()
+	for _, pid := range extra {
+		if !descendsFrom(pid, root) {
+			return true, true
+		}
+	}
+	return false, extra != nil
 }
 
 // settled is how long a process must have run to count: the CLIs start short
@@ -544,7 +614,7 @@ func (m *Manager) StopBackground(id, taskID string) error {
 		return errors.New("no such background task")
 	}
 	var errs []error
-	cleaned := false
+	cleaned := map[string]bool{}
 	// Codex subagents stopped: the session's turn may be waiting for them.
 	var stoppedAgents []string
 	for _, t := range targets {
@@ -553,6 +623,10 @@ func (m *Manager) StopBackground(id, taskID string) error {
 		case "claude":
 			_, err = m.rpc(id, "stop_task", map[string]any{"task_id": t.ID})
 		case "codex":
+			owner := thread
+			if t.thread != "" {
+				owner = t.thread
+			}
 			if t.Kind == "agent" {
 				if t.NoStop {
 					continue
@@ -562,12 +636,12 @@ func (m *Manager) StopBackground(id, taskID string) error {
 					stoppedAgents = append(stoppedAgents, t.Description)
 				}
 			} else if taskID == "" {
-				if !cleaned {
-					_, err = m.rpc(id, "thread/backgroundTerminals/clean", map[string]any{"threadId": thread})
-					cleaned = true
+				if !cleaned[owner] {
+					_, err = m.rpc(id, "thread/backgroundTerminals/clean", map[string]any{"threadId": owner})
+					cleaned[owner] = true
 				}
 			} else {
-				_, err = m.rpc(id, "thread/backgroundTerminals/terminate", map[string]any{"threadId": thread, "processId": strings.TrimPrefix(t.ID, "terminal:")})
+				_, err = m.rpc(id, "thread/backgroundTerminals/terminate", map[string]any{"threadId": owner, "processId": strings.TrimPrefix(t.ID, terminalTask(t.thread, ""))})
 			}
 		case "dsh":
 			if t.Kind == "agent" {
