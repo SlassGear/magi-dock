@@ -196,9 +196,6 @@ func TestSubagentTerminals(t *testing.T) {
 
 // A listing that failed is asked for again.
 func TestFailedTerminalListIsRetried(t *testing.T) {
-	before := terminalRetry
-	terminalRetry = 10 * time.Millisecond
-	t.Cleanup(func() { terminalRetry = before })
 	calls := make(chan int, 100)
 	n := 0
 	m, r := codexWith(t, &extraProcess{}, func(string) (any, any) {
@@ -209,6 +206,9 @@ func TestFailedTerminalListIsRetried(t *testing.T) {
 		calls <- n
 		return []any{}, nil
 	})
+	m.mu.Lock()
+	m.terminalRetry = 10 * time.Millisecond
+	m.mu.Unlock()
 	m.pollTerminals(r.session.ID)
 	for want := 1; want <= 2; want++ {
 		select {

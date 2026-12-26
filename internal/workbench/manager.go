@@ -225,6 +225,8 @@ type Manager struct {
 	agyClean func(ids []string) error
 	// rpcLimit, when set, replaces the control limit (tests).
 	rpcLimit time.Duration
+	// terminalRetry, when set, replaces the wait before a retry (tests).
+	terminalRetry time.Duration
 
 	// Incremental readers of native records other clients are writing.
 	usageMu sync.Mutex

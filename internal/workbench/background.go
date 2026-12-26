@@ -419,7 +419,11 @@ func (m *Manager) pollTerminals(id string) {
 	}
 	r.terminalsListed = !failed && !r.turn
 	if failed {
-		m.scheduleTerminalPoll(r, terminalRetry)
+		retry := terminalRetry
+		if m.terminalRetry > 0 {
+			retry = m.terminalRetry
+		}
+		m.scheduleTerminalPoll(r, retry)
 	} else if runningTasks(r) > 0 {
 		m.scheduleTerminalPoll(r, 5*time.Second)
 	}
@@ -427,7 +431,7 @@ func (m *Manager) pollTerminals(id string) {
 }
 
 // terminalRetry is when a listing that failed is asked for again.
-var terminalRetry = 30 * time.Second
+const terminalRetry = 30 * time.Second
 
 // terminalTask is the id of a Codex terminal among the tasks; thread is the
 // subagent's it belongs to, "" for the session's own.
