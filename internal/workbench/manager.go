@@ -823,6 +823,10 @@ func (m *Manager) beginTurn(r *runtime) {
 	r.reply = ""
 	r.turn = true
 	r.terminalsListed = false
+	for _, p := range r.previews {
+		// The turn may start its server again.
+		p.down = time.Time{}
+	}
 	r.selfTurn = false
 	r.interrupted = false
 	r.stopAsked = false
@@ -925,7 +929,9 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 		r.effective = mergeOptions(r.effective, chosen)
 	}
 	m.track(r, v)
-	r.last = time.Now()
+	if activity(r, v) {
+		r.last = time.Now()
+	}
 	switch d, class := classifyLive(v); class {
 	case liveDelta:
 		m.bufferDelta(r, agyDeltaItem(r, d))
@@ -953,6 +959,13 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 		if v["error"] != nil {
 			m.emit(r.session.ID, "error", v["error"])
 			r.turn = false
+			// As after a turn that failed: nothing sends the next one.
+			if strings.HasPrefix(str(v["id"]), "turn:") && len(r.queue) > 0 && !r.queuePaused {
+				r.queuePaused = true
+				m.emitQueue(r)
+			}
+			// No turn/completed comes to have the terminals listed.
+			m.scheduleTerminalPoll(r, 300*time.Millisecond)
 			m.status(r, "error")
 			return
 		}
@@ -1219,6 +1232,20 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 	}
 }
 
+// activity is whether a record is the session at work, so that the idle time
+// starts again. The log lines of the CLI and its MCP servers are not, nor is
+// what Codex says between turns about no thread (skills or limits that
+// changed): they go on whatever the session does.
+func activity(r *runtime, v map[string]any) bool {
+	if v["type"] == "stderr" {
+		return false
+	}
+	if r.session.Agent != "codex" || !r.ready || r.turn || v["id"] != nil {
+		return true
+	}
+	return str(obj(v["params"])["threadId"]) != ""
+}
+
 // codexChildOf is the subagent thread a Codex record comes from, or "" for
 // the session's own (and for replies, which carry no thread).
 func codexChildOf(r *runtime, v map[string]any) string {
@@ -1270,9 +1297,7 @@ func (m *Manager) childRecord(r *runtime, child string, v map[string]any) {
 		}
 		r.terminalThreads[child] = true
 		r.terminalsListed = false
-		if method == "turn/completed" {
-			m.scheduleTerminalPoll(r, 300*time.Millisecond)
-		}
+		m.scheduleTerminalPoll(r, 300*time.Millisecond)
 		if r.children == nil {
 			r.children = map[string]string{}
 		}
@@ -1654,11 +1679,12 @@ func (m *Manager) stop(id string, sleep, background bool) error {
 		m.mu.Unlock()
 		return errors.New("close the active side chat with confirmation first")
 	}
-	if sleep && (r.turn || len(r.pending) > 0 || hasServicePreviews(r)) {
+	// An engine that is not ready has run no work yet.
+	if sleep && (r.turn || len(r.pending) > 0 || r.ready && hasServicePreviews(r)) {
 		m.mu.Unlock()
 		return errors.New("session has active work or previews")
 	}
-	if sleep && !background && (engineBusy(r) || inProcessWork(r) || scheduledWork(r, time.Now())) {
+	if sleep && !background && r.ready && (engineBusy(r) || inProcessWork(r) || scheduledWork(r, time.Now())) {
 		m.mu.Unlock()
 		return errors.New("background work is running; stop it, or sleep stopping it")
 	}
@@ -1818,9 +1844,16 @@ func (m *Manager) releasePending(r *runtime) {
 }
 func (m *Manager) Sweep() {
 	m.refreshAllOthers()
+	m.probePreviews()
 	m.mu.Lock()
 	ids := []string{}
 	for id, r := range m.sessions {
+		// An engine that failed to start, or never said it was ready, has no
+		// work: the next message starts another.
+		if r.proc != nil && !r.ready && len(r.pending) == 0 && time.Since(r.last) >= max(m.idle, startGrace) {
+			ids = append(ids, id)
+			continue
+		}
 		// A Codex goal that is still active keeps its engine, as the TUI
 		// would: Codex starts the next turn itself.
 		// So does dsh's, once it runs: one read from the record waits for
@@ -2218,6 +2251,10 @@ func inProcessWork(r *runtime) bool {
 
 const inProcessQuiet = time.Hour
 
+// startGrace is how long an engine may take to start without a word, however
+// short the idle time is.
+const startGrace = time.Minute
+
 func processBusy(p Process) bool {
 	if v, ok := p.(interface{ Busy() bool }); ok {
 		return v.Busy()
@@ -2245,11 +2282,9 @@ func engineBusy(r *runtime) bool {
 	default:
 		return true
 	}
-	for _, t := range r.tasks {
-		// A subagent's commands are listed besides it.
-		if t.Status == "running" && t.Kind != "agent" {
-			return true
-		}
+	// A subagent at work may be running a command that is not listed.
+	if runningTasks(r) > 0 {
+		return true
 	}
 	left, known := outlived(r.proc)
 	return left || !known
@@ -2264,9 +2299,11 @@ func mcpSettled(r *runtime) bool {
 	return true
 }
 
+// hasServicePreviews is whether a preview shows a server that answers, or
+// did a short while ago.
 func hasServicePreviews(r *runtime) bool {
 	for _, p := range r.previews {
-		if p.target != nil {
+		if p.target != nil && (p.down.IsZero() || time.Since(p.down) < previewDown) {
 			return true
 		}
 	}

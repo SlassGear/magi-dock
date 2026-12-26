@@ -276,6 +276,8 @@ func clearTasks(r *runtime) {
 	r.tasks = nil
 	r.others = nil
 	r.terminalsListed, r.terminalThreads = false, nil
+	// The next engine may be a newer Codex.
+	r.noTerminals = false
 	if r.terminalPoll != nil {
 		r.terminalPoll.Stop()
 		r.terminalPoll = nil
@@ -400,7 +402,7 @@ func (m *Manager) pollTerminals(id string) {
 			if len(list) == 0 && !r.childBusy[thread] {
 				delete(r.terminalThreads, thread)
 			}
-		case strings.Contains(err.Error(), "method") || strings.Contains(err.Error(), "unknown"):
+		case thread == "" && (strings.Contains(err.Error(), "method") || strings.Contains(err.Error(), "unknown")):
 			// A Codex without background terminals.
 			r.noTerminals = true
 			m.mu.Unlock()
@@ -489,7 +491,7 @@ func outlived(p Process) (left, known bool) {
 	}
 	extra := lister.ExtraPIDs()
 	for _, pid := range extra {
-		if !descendsFrom(pid, root) {
+		if leftBehind(pid, root) {
 			return true, true
 		}
 	}
@@ -511,6 +513,13 @@ func engineHelper(root, pid int) bool {
 	}
 	own, exe := processExe(root), processExe(pid)
 	return own != "" && exe != "" && exe != own && filepath.Dir(exe) == filepath.Dir(own)
+}
+
+// leftBehind is whether pid outlived the command that started it. The crash
+// reporter of a browser an MCP server opened (Chrome's
+// chrome_crashpad_handler) detaches by design and is no work.
+func leftBehind(pid, root int) bool {
+	return !descendsFrom(pid, root) && !strings.Contains(filepath.Base(processExe(pid)), "crashpad_handler")
 }
 
 // descendsFrom is whether pid's ancestry reaches root.
@@ -555,7 +564,7 @@ func otherProcesses(p Process) []BackgroundTask {
 	}
 	pids := []int{}
 	for _, pid := range lister.ExtraPIDs() {
-		if !descendsFrom(pid, root) {
+		if leftBehind(pid, root) {
 			pids = append(pids, pid)
 		}
 	}

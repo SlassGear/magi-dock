@@ -43,6 +43,9 @@ type Preview struct {
 	stop   func() error
 	root   string
 	target *url.URL
+	// down: since when a service preview's server refuses connections, zero
+	// while it answers (Manager.probePreviews).
+	down   time.Time
 	secret string
 	// dataDir: the workbench's data folder (mayServe).
 	dataDir string
@@ -339,6 +342,44 @@ func (m *Manager) FindPreview(id string) *Preview {
 		return m.filePreviewOf(id, session, root, entry, secret, port)
 	}
 	return nil
+}
+
+// previewDown is how long a preview's server must refuse connections before
+// the preview no longer keeps its session's engine awake: long enough for a
+// restart.
+var previewDown = 5 * time.Minute
+
+// probePreviews looks whether the servers shown in previews still answer, of
+// the sessions only those could keep awake (m.mu not held).
+func (m *Manager) probePreviews() {
+	m.mu.Lock()
+	previews := []*Preview{}
+	for _, r := range m.sessions {
+		if r.proc == nil || !r.ready || r.turn || time.Since(r.last) < m.idle {
+			continue
+		}
+		for _, p := range r.previews {
+			if p.target != nil {
+				previews = append(previews, p)
+			}
+		}
+	}
+	m.mu.Unlock()
+	for _, p := range previews {
+		conn, err := net.DialTimeout("tcp", p.target.Host, 200*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+		}
+		var slow net.Error
+		m.mu.Lock()
+		if err == nil || errors.As(err, &slow) && slow.Timeout() {
+			// A server too busy to answer is still there.
+			p.down = time.Time{}
+		} else if p.down.IsZero() {
+			p.down = time.Now()
+		}
+		m.mu.Unlock()
+	}
 }
 
 func (m *Manager) RemovePreview(id string) error {

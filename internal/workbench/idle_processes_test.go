@@ -3,6 +3,7 @@ package workbench
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	goruntime "runtime"
 	"testing"
 	"time"
@@ -216,4 +217,93 @@ func TestFailedTerminalListIsRetried(t *testing.T) {
 			t.Fatal("not asked again")
 		}
 	}
+}
+
+// A turn Codex refuses ends without turn/completed: the terminals are listed
+// all the same, and the engine can sleep.
+func TestRefusedTurnListsTheTerminals(t *testing.T) {
+	m, r := codexWith(t, &extraProcess{pids: []int{childProcess(t)}, root: os.Getpid()}, noTerminals)
+	m.mu.Lock()
+	m.beginTurn(r)
+	m.mu.Unlock()
+	m.receive(r.session.ID, r.generation, map[string]any{"id": "turn:1", "error": map[string]any{"message": "refused"}})
+	for deadline := time.Now().Add(5 * time.Second); sweptAwake(m, r, 10*time.Minute); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the engine stayed awake")
+		}
+	}
+}
+
+// A subagent at work may run a command nobody lists, silent for hours.
+func TestSubagentsSilentCommandKeepsClaudeAwake(t *testing.T) {
+	m, _, r := claudeReady(t)
+	r.proc = &extraProcess{root: os.Getpid(), pids: []int{childProcess(t)}}
+	m.receive(r.session.ID, r.generation, map[string]any{"type": "system", "subtype": "task_started", "task_id": "a1", "task_type": "local_agent", "is_backgrounded": true, "description": "build"})
+	if !sweptAwake(m, r, 2*time.Hour) {
+		t.Fatal("slept while the subagent's command ran")
+	}
+}
+
+// An error about a subagent's thread does not mean this Codex lists no
+// terminals, and a new engine is asked again.
+func TestOneOddListingErrorIsNotAnOldCodex(t *testing.T) {
+	m, r := codexWith(t, &extraProcess{}, func(thread string) (any, any) {
+		if thread == "sub" {
+			return nil, map[string]any{"message": "unknown thread"}
+		}
+		return []any{}, nil
+	})
+	m.mu.Lock()
+	r.terminalThreads = map[string]bool{"sub": true}
+	m.mu.Unlock()
+	m.pollTerminals(r.session.ID)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r.noTerminals {
+		t.Fatal("taken for a Codex without background terminals")
+	}
+	r.noTerminals = true
+	clearTasks(r)
+	if r.noTerminals {
+		t.Fatal("remembered for the next engine")
+	}
+}
+
+// The crash reporter of a browser an MCP server opened detaches by design.
+func TestCrashReporterIsNotWork(t *testing.T) {
+	if goruntime.GOOS != "linux" {
+		t.Skip("a process's program comes from /proc")
+	}
+	dir := t.TempDir()
+	for name, work := range map[string]bool{"chrome_crashpad_handler": false, "server": true} {
+		c := exec.Command(copiedShell(t, dir, name), "-c", "read x")
+		in, err := c.StdinPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = in.Close(); _ = c.Wait() })
+		if got := leftBehind(c.Process.Pid, 1<<30); got != work {
+			t.Errorf("%s: work %v", name, got)
+		}
+	}
+}
+
+func copiedShell(t *testing.T, dir, as string) string {
+	t.Helper()
+	src, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("sh not found")
+	}
+	b, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := filepath.Join(dir, as)
+	if err := os.WriteFile(dst, b, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dst
 }
