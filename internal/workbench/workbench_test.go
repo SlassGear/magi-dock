@@ -26,6 +26,11 @@ func TestMain(m *testing.M) {
 	isolated := filepath.Join(os.TempDir(), fmt.Sprintf("aw-test-agy-nonexistent-%d", os.Getpid()))
 	defaultAgyHome = func() string { return isolated }
 	defaultDshHome = func() string { return filepath.Join(isolated, "dsh") }
+	// The same for Claude and Codex: listing the developer's own sessions made
+	// tests slow enough to miss their deadlines.
+	os.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(isolated, "claude"))
+	os.Setenv("CODEX_HOME", filepath.Join(isolated, "codex"))
+	os.Unsetenv("CODEX_SQLITE_HOME")
 	// Starting a manager copies the global rules into the home folder.
 	globalRulesHome = func() (string, error) { return filepath.Join(isolated, "home"), nil }
 	os.Exit(m.Run())
