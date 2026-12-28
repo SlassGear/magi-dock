@@ -983,6 +983,33 @@
 .sg-still .sgvi * {
   animation: none;
 }
+.sg-once .sg-l-power {
+  animation: sg-l-power 0.5s 0.68s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.sg-once .sg-l-led {
+  animation: sg-l-led 0.3s calc(0.9s + var(--i) * 0.25s) steps(1, end) both;
+}
+.sg-once .sg-l-halo {
+  animation: none;
+}
+.sg-once .sg-l-glint {
+  animation: none;
+}
+.sg-once .sg-l-tick {
+  animation: none;
+}
+.sg-once .l-blink {
+  animation: none;
+}
+.sg-once .l00-hop {
+  animation: none;
+}
+.sg-once .l00-lamp {
+  animation: none;
+}
+.sg-once .l00-wave {
+  animation: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .sgvi,
   .sgvi * {

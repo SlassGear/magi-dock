@@ -199,6 +199,90 @@ if ("IntersectionObserver" in globalThis)
       return [dot(q, f.u), dot(q, f.v)];
     }
   }
+  /* ---------- 去掉埋进别的零件里的那一截 ----------
+     两个实体互相插着时不存在分离面，谁先画都会错（穿帮）。同一个节点里的零件相对不动，建好后把插进去、
+     本来就看不见的部分沿对方的面切平，两者就只是贴着。切掉的部分必须整个在对方体内，否则不切，要改模型。 */
+  const slice = (A, n, d) => {
+    // 按平面 n·x = d 切开：[外侧含切口的点, 内侧含切口的点]
+    const h = A.verts.map((v) => dot(n, v) - d),
+      out = [],
+      inn = [],
+      edges = new Set();
+    A.verts.forEach((v, i) => {
+      if (h[i] > -1e-6) out.push(v);
+      if (h[i] < 1e-6) inn.push(v);
+    });
+    for (const f of A.faces)
+      f.idx.forEach((i, k) => {
+        const j = f.idx[(k + 1) % f.idx.length],
+          key = Math.min(i, j) + "," + Math.max(i, j);
+        if (
+          h[i] * h[j] >= 0 ||
+          Math.min(Math.abs(h[i]), Math.abs(h[j])) < 1e-6 ||
+          edges.has(key)
+        )
+          return;
+        edges.add(key);
+        const t = h[i] / (h[i] - h[j]),
+          q = A.verts[i].map((v, a) => v + (A.verts[j][a] - v) * t);
+        out.push(q);
+        inn.push(q);
+      });
+    return [out, inn];
+  };
+  const trim = (A, B) => {
+    // 能把 A 埋在 B 里的部分切掉就切，返回是否动了
+    for (const f of B.faces) {
+      const d = dot(f.n, B.verts[f.idx[0]]),
+        h = A.verts.map((v) => dot(f.n, v) - d);
+      if (Math.min(...h) > -0.05 || Math.max(...h) < 0.5) continue;
+      const [out, inn] = slice(A, f.n, d);
+      if (
+        !inn.every((p) =>
+          B.faces.every((g) => dot(g.n, p) - dot(g.n, B.verts[g.idx[0]]) < 0.3),
+        )
+      )
+        continue;
+      const faces = hullFaces(out);
+      for (const g of faces) {
+        const o = A.faces.find((x) => dot(x.n, g.n) > 0.99999);
+        if (o) {
+          g.decals = o.decals;
+          if (o.u) Object.assign(g, { u: o.u, v: o.v, o: o.o });
+        }
+      } // 贴花仍按原来的面心定位
+      A.verts = out;
+      A.faces = faces;
+      return true;
+    }
+    return false;
+  };
+  const settle = (node) => {
+    for (const k of node.kids) {
+      // 固定的子节点把零件并进来，才能和这边的一起算
+      settle(k);
+      if (!k.fixed) continue;
+      const m = euler(...k.rot),
+        put = (p) => mul(m, p).map((v, i) => v + k.at[i]);
+      for (const s of k.solids) {
+        s.node = node;
+        s.verts = s.verts.map(put);
+        for (const f of s.faces) {
+          f.n = mul(m, f.n);
+          if (f.u) {
+            f.u = mul(m, f.u);
+            f.v = mul(m, f.v);
+            f.o = put(f.o);
+          }
+        }
+      }
+      node.solids.push(...k.solids);
+      k.solids = [];
+    }
+    const L = node.solids.filter((s) => s.mat);
+    for (const A of L) for (const B of L) if (A !== B) trim(A, B);
+  };
+
   class Node {
     constructor(at = [0, 0, 0], rot = [0, 0, 0]) {
       this.at = at.slice();
@@ -241,8 +325,10 @@ if ("IntersectionObserver" in globalThis)
         ),
       );
     },
-    g(p, at, rot) {
+    /* fixed：相对父节点永远不动，零件建好后并进父节点 */
+    g(p, at, rot, fixed = false) {
       const n = new Node(at, rot);
+      n.fixed = fixed;
       p.kids.push(n);
       return n;
     },
@@ -309,8 +395,27 @@ if ("IntersectionObserver" in globalThis)
           pts.push([0, 1, 2].map((i) => c[i] + e[i] * s + g[i] * t));
       return S.hull(p, pts, mat);
     },
-    tube: (p, pts, r, mat, n = 6) =>
-      pts.slice(1).map((b, i) => S.seg(p, pts[i], b, r, n, mat)),
+    /* 弯管：拐角按角平分面斜接，相邻两节只贴着、不互相插 */
+    tube(p, pts, r, mat, n = 6) {
+      const D = pts.slice(1).map((b, i) => norm(sub(b, pts[i])));
+      return D.map((d, i) => {
+        const e = norm(cross(d, Math.abs(d[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])),
+          g = cross(d, e),
+          out = [];
+        for (const [c, q] of [
+          [pts[i], D[i - 1]],
+          [pts[i + 1], D[i + 1]],
+        ]) {
+          const m = q ? norm(d.map((v, a) => v + q[a])) : d;
+          for (const [s, t] of V.ngon(n, r, 180 / n)) {
+            const w = e.map((v, a) => v * s + g[a] * t),
+              k = -dot(w, m) / dot(d, m);
+            out.push(w.map((v, a) => c[a] + v + d[a] * k));
+          }
+        }
+        return S.hull(p, out, mat);
+      });
+    },
     ball(p, [x, y, z], r, mat) {
       const pts = [
         [x, y + r, z],
@@ -405,6 +510,7 @@ if ("IntersectionObserver" in globalThis)
         u,
         T,
       );
+      settle(this.root);
       this.list = [];
       const walk = (n) => {
         this.list.push(...n.solids);
@@ -915,11 +1021,12 @@ SGVI.MECHS["00"] = {
       r = S.root,
       am = u.c;
     // 底座与四角
-    const base = box(r, [0, -107, 4], [156, 16, 136]);
+    const base = box(r, [0, -107, 4], [136, 16, 136]);
+    for (const s of [-1, 1]) box(r, [s * 73, -107, 4], [10, 16, 106]);
     const bars = [-50, 0, 50].map((x) =>
       base.decal("front", { polys: [R(x, 0, 24, 4)], fill: am }),
     );
-    for (const x of [-76, 76])
+    for (const x of [-77, 77])
       for (const z of [-58, 66])
         box(r, [x, -104, z], [18, 22, 18], "steel", { top: 0.8 }).decal(
           z > 0 ? "front" : "back",
@@ -1007,7 +1114,7 @@ SGVI.MECHS["00"] = {
       up.decal("front", { polys: [R(x, 0, 2.4, 14)], fill: am });
     // 三联屏
     const scr = (x, y, w, h) => {
-      const b = box(r, [x, y, -5], [w, h, 9], "light");
+      const b = box(r, [x, y, -4.7], [w, h, 8.4], "light");
       b.decal("front", { polys: [R(0, 0, w - 5, h - 5)], fill: "#1b1509" });
       return b;
     };
@@ -1091,31 +1198,32 @@ SGVI.MECHS["00"] = {
       [0, 14],
       [1, 0],
     ]) {
+      const z = -4 - k * 11;
       S.tube(
         r,
         [
-          [44, -34 - k * 6, 2],
-          [66 + k * 5, -28 + y, -4],
-          [82 + k * 3, -50, -10],
-          [76, -84, -14],
-          [66, -98, -14],
+          [44, -34 - k * 8, -1.4 - k * 2.6],
+          [66 + k * 5, -28 + y, -2 - k * 7],
+          [82 + k * 3, -50, z],
+          [76, -84, z - 1],
+          [73, -100, z - 1],
         ],
-        4.6,
+        4.2,
         "dark",
       );
-      box(r, [82 + k * 3, -50, -10], [11, 4, 11], "brass");
+      box(r, [82 + k * 3, -50, z], [13.6, 4, 10.6], "brass");
     }
     // 左肩审批拨闸
-    box(r, [-62, 58, -30], [22, 24, 20]).decal("front", {
+    box(r, [-63, 58, -30], [22, 24, 20]).decal("front", {
       polys: S.hazard(16, 14, 3),
       fill: am,
     });
     const lever = S.g(r, [-62, 70, -30], [0, 0, 18]);
-    S.seg(lever, [0, 0, 0], [0, 12, 0], 2, 6, "light");
+    S.seg(lever, [0, 1, 0], [0, 12, 0], 2, 6, "light");
     S.seg(lever, [0, 12, 0], [0, 26, 0], 3.4, 6, "brass");
     // 信标
     S.cyl(r, [0, 102, -36], "y", 5, 12, 6);
-    box(r, [0, 104, -36], [26, 3, 4], "light");
+    for (const s of [-1, 1]) box(r, [s * 8.8, 104, -36], [8.4, 3, 4], "light");
     const lamp = S.cyl(r, [0, 115, -36], "y", 3.6, 14, 6, "glow");
     // 背面：散热窗与检修梯
     for (const [s, y] of [
@@ -1142,7 +1250,7 @@ SGVI.MECHS["00"] = {
       ["codex", "X", A.codex],
       ["agy", "A", A.agy],
     ].map(([k, ch, col], i) => {
-      const p = S.g(r, [(i - 1) * 48, -80, 38], [24, 0, 0]);
+      const p = S.g(r, [(i - 1) * 48, -80, 38], [24, 0, 0], true);
       box(p, [0, -5, 0], [40, 14, 62]).decal("front", {
         polys: [R(0, 0, 10, 4)],
         fill: am,
@@ -1218,6 +1326,7 @@ SGVI.MECHS["00"] = {
           rest = i ? 0 : 1;
         const lid = Math.max(s, rest);
         p.lid.rot[0] = -78 * lid;
+        p.card.on = lid > 0.06; // 盖着时模块在盖子里，看不见
         const up = on
           ? T.hold(
               a,
