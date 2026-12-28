@@ -1291,10 +1291,14 @@ export default function App() {
   const approvals = transcript.approvals;
   // Sends from the composer, or answers an agent's questions: into the
   // running turn (steer), as the next message, or queued for after the turn.
+  // sent: how many the timeline showed, each of which takes it to the end.
+  const [sent, setSent] = useState(0);
   const sendMessage = async (
     text: string,
     how: "send" | "steer" | "queue",
     attached: Attached = { images: [], files: [] },
+    // Leaves the timeline where the reader has it.
+    quiet = false,
   ) => {
     if (!current) return;
     const images = attached.images.map((i) => i.id);
@@ -1310,6 +1314,7 @@ export default function App() {
           { text, steer: true, images, files },
         );
         setSteerNote(res.queued ? (res.reason ?? "") : "");
+        if (!res.queued && !quiet) setSent((n) => n + 1);
       } catch (e) {
         catchError(e);
         throw e;
@@ -1317,6 +1322,7 @@ export default function App() {
       return;
     }
     const queue = how === "queue";
+    if (!queue && !quiet) setSent((n) => n + 1);
     // Queued messages show in the queue; others show at once.
     if (!queue) lastSent.current = { session: current.id, at: Date.now() };
     if (!queue)
@@ -2245,6 +2251,7 @@ export default function App() {
                     startedAt={turnSince}
                     updating={transcript.updating}
                     onRetry={transcript.retry}
+                    sent={sent}
                     hasMore={transcript.hasMore}
                     loadingEarlier={transcript.loadingEarlier}
                     empty={
@@ -2323,7 +2330,9 @@ export default function App() {
                   running={running}
                   readOnly={!!current.readOnly || !!current.archived}
                   onCommand={runCommand}
-                  onSend={sendMessage}
+                  onSend={(text, how) =>
+                    sendMessage(text, how, undefined, true)
+                  }
                   onInterrupt={() => void act("interrupt").catch(() => {})}
                 />
                 <BackgroundTray

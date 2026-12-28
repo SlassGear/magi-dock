@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import {
   AlarmClock,
   MessagesSquare,
@@ -50,6 +50,7 @@ import { AskCard } from "./AskCard";
 import { PlanPrompt } from "./PlanPrompt";
 import { pendingPlan } from "./plans";
 import { agyPendingPlan } from "./agy";
+import { Following } from "./following";
 import { forkPoints } from "./forks";
 import { attentionSource, rowOf } from "./locate";
 import {
@@ -926,6 +927,7 @@ export function Timeline({
   startedAt,
   updating,
   onRetry,
+  sent = 0,
   hasMore,
   loadingEarlier,
   empty,
@@ -947,6 +949,9 @@ export function Timeline({
   // read behind it, or could not be. Nothing in it can be answered.
   updating?: "reading" | "failed";
   onRetry?: () => void;
+  // Goes up with each message the user sends: back to the end, to see it
+  // and the answer.
+  sent?: number;
   hasMore: boolean;
   loadingEarlier: boolean;
   // Over the timeline while it has nothing to show yet.
@@ -1001,7 +1006,12 @@ export function Timeline({
       }),
     [],
   );
-  const stick = useRef(true);
+  const [follow] = useState(() => new Following());
+  // Every scroll of the page's own goes through here, or elementScroll below.
+  const scrollTo = (el: HTMLElement, top: number) => {
+    el.scrollTop = top;
+    follow.placed(el.scrollTop);
+  };
   // Folded work the user opened, by the blocks it had then: it stays open as
   // it grows at either end.
   const [openWork, setOpenWork] = useState<Set<string>>(() => new Set());
@@ -1024,7 +1034,7 @@ export function Timeline({
   );
   const toggleWork = useCallback((w: Work, on: boolean) => {
     // Opened to be read from its start; work still going on is followed.
-    if (on && !w.live) stick.current = false;
+    if (on && !w.live) follow.on = false;
     setOpenWork((s) => {
       const next = new Set(s);
       const marks = marksOf(w);
@@ -1039,6 +1049,11 @@ export function Timeline({
     estimateSize: (i) => ESTIMATE[rows[i]?.kind] ?? 60,
     overscan: 8,
     getItemKey: (i) => rows[i].key,
+    scrollToFn: (offset, options, instance) => {
+      elementScroll(offset, options, instance);
+      if (instance.scrollElement)
+        follow.placed(instance.scrollElement.scrollTop);
+    },
   });
   const [behind, setBehind] = useState(false);
   const [nearTop, setNearTop] = useState(true);
@@ -1084,7 +1099,7 @@ export function Timeline({
     const key = rows[index]?.key;
     if (!el || !key) return;
     clearTimers();
-    stick.current = false;
+    follow.on = false;
     const m = virtual.measurementsCache[index];
     virtual.scrollToIndex(index, {
       align: m && m.size > el.clientHeight * 0.8 ? "start" : "center",
@@ -1156,14 +1171,16 @@ export function Timeline({
     if (!el || !before || before === first) return;
     const index = itemOf(rows, before);
     if (index > 0)
-      el.scrollTop += virtual.getOffsetForIndex(index, "start")?.[0] ?? 0;
-    else if (index < 0 && !stick.current && reading.current) {
+      scrollTo(
+        el,
+        el.scrollTop + (virtual.getOffsetForIndex(index, "start")?.[0] ?? 0),
+      );
+    else if (index < 0 && !follow.on && reading.current) {
       // The page read took the place of the kept one and starts later.
       const { key, into } = reading.current;
       const at = rows.findIndex((r) => r.key === key);
       if (at >= 0)
-        el.scrollTop =
-          (virtual.getOffsetForIndex(at, "start")?.[0] ?? 0) + into;
+        scrollTo(el, (virtual.getOffsetForIndex(at, "start")?.[0] ?? 0) + into);
     }
   }, [first]);
 
@@ -1180,24 +1197,49 @@ export function Timeline({
   }, [details, total, first, hasMore, loadingEarlier]);
 
   // Follow new output only while the reader is at the bottom.
-  useLayoutEffect(() => {
+  const toEnd = () => {
     const el = ref.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (el) scrollTo(el, el.scrollHeight);
+  };
+  useLayoutEffect(() => {
+    if (follow.on) toEnd();
   }, [total, rows.length, last]);
   useLayoutEffect(() => {
-    if (!stick.current) setBehind(true);
+    if (!follow.on) setBehind(true);
   }, [last]);
+  // An approval card, a taller composer or a phone's keyboard takes room
+  // from the timeline: the end stays in sight.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const watch = new ResizeObserver(() => {
+      if (follow.on) toEnd();
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const back = () => {
+    follow.on = true;
+    setBehind(false);
+    toEnd();
+  };
+  const seenSent = useRef(sent);
+  useLayoutEffect(() => {
+    if (seenSent.current === sent) return;
+    seenSent.current = sent;
+    back();
+  }, [sent]);
 
   const onScroll = () => {
     const el = ref.current;
     if (!el) return;
-    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+    follow.scrolled(el);
     setNearTop(el.scrollTop < 400);
     const seen = virtual.getVirtualItems().find((v) => v.end > el.scrollTop);
     reading.current = seen
       ? { key: rows[seen.index].key, into: el.scrollTop - seen.start }
       : null;
-    if (stick.current) setBehind(false);
+    if (follow.on) setBehind(false);
     const e = earlier.current;
     if (el.scrollTop < 150 && e.hasMore && !e.loadingEarlier) e.onLoadEarlier();
   };
@@ -1303,16 +1345,7 @@ export function Timeline({
           </button>
         )}
         {behind && updating !== "failed" && (
-          <button
-            type="button"
-            className="new-output"
-            onClick={() => {
-              stick.current = true;
-              setBehind(false);
-              const el = ref.current;
-              if (el) el.scrollTop = el.scrollHeight;
-            }}
-          >
+          <button type="button" className="new-output" onClick={back}>
             <ArrowDown size={13} /> New output
           </button>
         )}

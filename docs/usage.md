@@ -170,6 +170,7 @@ With the repository of assistants set up, a tool request's card can also offer *
 - **Starting an engine.** Codex and Antigravity take a few seconds to start, and dsh about one, so their engine starts when you begin to write, not when you send; one you do not write to is put to sleep again. If you send sooner, the status line says what it waits for: `Starting MCP servers (3/8) · calendar, notes`, or Antigravity signing in. Codex waits for every MCP server you configured, also those that fail in the end: turn off the ones you do not use.
 - Opening an Antigravity conversation for the first time, or after it changed, also waits for Antigravity to sign in and replay it; the page says so meanwhile.
 - History loads newest first; scroll to the top for older messages. A pinned or active session you opened since the workbench started shows at once as you last saw it, and catches up ("Updating…" if that takes a moment).
+- The conversation follows its newest output while you are at the end, also when an approval card, a taller message box or a phone's keyboard takes room from it. Scroll up and it stays where you are; **New output**, or sending a message, takes you back to the end.
 
 ## Files and previews
 
