@@ -449,7 +449,7 @@ Below it, Settings → Agents chooses, for each agent (Antigravity's home folder
 
 ## Appearance
 
-The header's **⋯** menu sets the **Mode** (System, Light or Dark) and the **Theme**. Every theme has a light and a dark palette, so the mode works with any of them. Changes apply at once and are remembered by each browser.
+The header's **⋯** menu, or **Settings → General**, sets the **Mode** (System, Light or Dark) and the **Theme**. Every theme has a light and a dark palette, so the mode works with any of them. Changes apply at once and are remembered by each browser.
 
 | Theme | Light | Dark | Character |
 | --- | --- | --- | --- |

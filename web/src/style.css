@@ -2757,7 +2757,7 @@ textarea {
   justify-content: flex-start;
 }
 
-/* Appearance: mode and theme, at the top of the ⋯ menu. */
+/* Appearance: mode and theme, in the ⋯ menu and in Settings → General. */
 .appearance {
   display: flex;
   flex-direction: column;
@@ -2780,7 +2780,7 @@ textarea {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
-.conversation-menu-content .mode-toggle button {
+.appearance .mode-toggle button {
   justify-content: center;
   height: 24px;
   border: 0;
@@ -2830,7 +2830,7 @@ textarea {
   gap: 1px;
   padding-top: 2px;
 }
-.conversation-menu-content .theme-list button {
+.appearance .theme-list button {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2852,6 +2852,40 @@ textarea {
 .theme-list .theme-name {
   flex: 1;
   min-width: 0;
+}
+/* In Settings: rows like the ones under Conversation, the themes in columns. */
+.settings-section .appearance {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 0;
+}
+.settings-section .appearance .menu-label {
+  flex: 1 1 60px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--foreground);
+}
+.settings-section .mode-toggle {
+  margin: 0;
+}
+.settings-section .appearance .mode-toggle button {
+  padding: 0 12px;
+}
+.settings-section .theme-picker {
+  flex: 1 1 100%;
+}
+.settings-section .theme-picker > summary {
+  margin: 0 -8px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.settings-section .theme-list {
+  display: grid;
+  margin: 0 -6px;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
 }
 /* Drawn in its own theme: data-palette on the swatch selects the tokens. */
 .theme-swatch {
