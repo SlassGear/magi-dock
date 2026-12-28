@@ -160,11 +160,11 @@ export function splitLineRef(href: string): { path: string; at?: LineAt } {
 export function workspacePath(path: string, cwd: string): string | null {
   let p = path.trim();
   if (/^file:\/\//i.test(p)) {
-    try {
-      p = decodeURIComponent(new URL(p).pathname);
-    } catch {
-      return null;
-    }
+    // Taken as written, not by URL rules: an agent may put file:// before a
+    // path with # or ? in it. With a host it is another computer's file.
+    const local = /^file:\/\/(?:localhost)?(?=\/|[a-z]:[\\/])/i.exec(p);
+    if (!local) return null;
+    p = markdownPath(p.slice(local[0].length));
     // file:///C:/x on Windows
     if (/^\/[a-z]:\//i.test(p)) p = p.slice(1);
   }
@@ -533,24 +533,39 @@ export function MediaList({
   );
 }
 
-// Workspace media paths and URLs mentioned in plain output.
+// Workspace media paths and URLs mentioned in plain output. A file:// address
+// is taken whole: its escapes are not part of a path as written.
 const MENTION =
-  /(https?:\/\/[^\s'"<>)\]]+)|((?:\/|\.\/)?[\w.@~-]+(?:\/[\w.@~-]+)*\.(?:png|jpe?g|gif|webp|avif|bmp|svg|mp4|webm|mov|html?|pdf))\b/gi;
+  /(https?:\/\/[^\s'"<>)\]]+)|(file:\/\/[^\s\x00-\x1f'"`<>|｜\\)\],*，。、；：）」]+)|((?:\/|\.\/)?[\w.@~-]+(?:\/[\w.@~-]+)*\.(?:png|jpe?g|gif|webp|avif|bmp|svg|mp4|webm|mov|html?|pdf))\b/gi;
 // A Markdown link or image: its target names the file. A label that is a
 // file name ([a.png](file:///w/out/a.png)) would count as a second, relative
 // path that is not there, and use up the list.
-const MD_LINK = /!?\[[^\]\n]*\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g;
+const MD_LINK = /!?\[[^\]\n]*\]\((<[^>\n]+>|[^)\s]+)(?:\s+"[^"\n]*")?\)/g;
+const LINK_OR_MENTION = new RegExp(
+  `${MD_LINK.source}|${MENTION.source}`,
+  MENTION.flags,
+);
+// Up to the extension: a query or a section may follow it.
+const TO_EXTENSION =
+  /^.*\.(?:png|jpe?g|gif|webp|avif|bmp|svg|mp4|webm|mov|m4v|html?|pdf)(?![\w./-])/i;
 
 // A reply shows up to 100 of the images it names (as thumbnails); a tool's
 // output, where a listing can name hundreds, shows the first few.
 export function mentions(text: string, cwd: string, max = 100) {
   const urls = new Set<string>();
   const paths = new Set<string>();
-  for (const m of text.replace(MD_LINK, " $1 ").matchAll(MENTION)) {
-    if (m[1] && isLoopback(m[1])) urls.add(m[1].replace(/[.,;:]+$/, ""));
-    else if (m[2]) {
-      const rel = workspacePath(m[2], cwd);
+  for (const [, link, web, file, path] of text.matchAll(LINK_OR_MENTION)) {
+    const target = link?.replace(/^<(.*)>$/, "$1");
+    const url = web ?? target;
+    if (url && isLoopback(url)) urls.add(url.replace(/[.,;:]+$/, ""));
+    else if (path) {
+      const rel = workspacePath(path, cwd);
       if (rel) paths.add(rel);
+    } else if (target ?? file) {
+      const named = target ?? file.replace(/[.;:]+$/, "");
+      const rel = workspacePath(markdownPath(named), cwd);
+      const shown = rel && TO_EXTENSION.exec(rel);
+      if (shown) paths.add(shown[0]);
     }
     if (urls.size + paths.size >= max) break;
   }

@@ -12,6 +12,7 @@ import {
   splitLineRef,
   opensInPanel,
   markdownPath,
+  mentions,
   workspacePath,
   refusalHint,
   refusalOf,
@@ -290,5 +291,82 @@ describe("Markdown links to files with non-ASCII names", () => {
     expect(markdownPath("bad%E5.md")).toBe("bad%E5.md");
     expect(markdownPath("https://x.test/a%20b")).toBe("https://x.test/a%20b");
     expect(markdownPath("file:///tmp/a%20b")).toBe("file:///tmp/a%20b");
+  });
+});
+
+describe("file:// links in a reply", () => {
+  const media = (p: string, _b?: string, _s?: string, thumb?: boolean) =>
+    `/api/${thumb ? "thumb" : "media"}?path=${encodeURIComponent(p)}`;
+  const e = env({ media });
+  const dir = "file:///home/u/samples";
+  const clip = (n: number) => `${dir}/01-%E6%AE%BF%E9%98%B6-t${n}.mp4`;
+  const text = `In [samples/](${dir}):\n\n1. **01**: [t2](${clip(2)})｜[t1](${clip(1)})`;
+  it("open as the path they name", () => {
+    const html = render(<Markdown text={text} />, e);
+    expect(html).toContain('title="Show /home/u/samples in Files"');
+    expect(html).toContain('title="View /home/u/samples/01-殿阶-t2.mp4"');
+    expect(html).toContain('title="View /home/u/samples/01-殿阶-t1.mp4"');
+    // The browser is never sent to the address.
+    expect(html).not.toContain("file://");
+    expect(
+      render(<Markdown text="![s](file:///tmp/%E6%AE%BF.png)" />, e),
+    ).toContain(`src="/api/thumb?path=${encodeURIComponent("/tmp/殿.png")}"`);
+  });
+  it("keep a # or ? that is part of a name", () => {
+    expect(workspacePath("file:///home/u/C#/notes.md", "/w")).toBe(
+      "/home/u/C#/notes.md",
+    );
+    expect(workspacePath("file://localhost/a/100%.md", "/w")).toBe(
+      "/a/100%.md",
+    );
+    expect(workspacePath("file://server/a.md", "/w")).toBeNull();
+  });
+  it("leave other schemes and other computers' files without a link", () => {
+    for (const u of [
+      "javascript:alert(1)",
+      "vscode://file/w/a.go",
+      "file://server/share/a.md",
+    ])
+      expect(render(<Markdown text={`[x](${u})`} />, e), u).not.toMatch(
+        /<a [^>]*(title|href="[^"])/,
+      );
+  });
+  it("list the media they name once, by name", () => {
+    expect(mentions(text, "/w").paths).toEqual([
+      "/home/u/samples/01-殿阶-t2.mp4",
+      "/home/u/samples/01-殿阶-t1.mp4",
+    ]);
+    // Also written bare, as a tool prints it.
+    expect(mentions(`saved ${clip(1)}.`, "/w").paths).toEqual([
+      "/home/u/samples/01-殿阶-t1.mp4",
+    ]);
+    expect(mentions("[a](out/图.png) [b](x.html#s)", "/w").paths).toEqual([
+      "out/图.png",
+      "x.html",
+    ]);
+    // What follows it in the text is not part of it.
+    for (const s of [
+      "已保存 file:///w/a.png，已完成",
+      "file:///w/a.png。",
+      "**file:///w/a.png**",
+      "file:///w/a.png:3",
+      "\u001b[32mfile:///w/a.png\u001b[0m",
+      "![x](a.png?v=2)",
+      "[x](</w/a.png>)",
+    ])
+      expect(mentions(s, "/w").paths, s).toEqual(["a.png"]);
+    expect(mentions("file:///w/a.png,file:///w/b.png", "/w").paths).toEqual([
+      "a.png",
+      "b.png",
+    ]);
+    expect(mentions("[x](</w/my shot.png>)", "/w").paths).toEqual([
+      "my shot.png",
+    ]);
+    expect(mentions("[x](<http://localhost:1/a>)", "/w").urls).toEqual([
+      "http://localhost:1/a",
+    ]);
+    expect(
+      mentions("[w](https://x.test/a.png) [d](http://localhost:1/a)", "/w"),
+    ).toEqual({ urls: ["http://localhost:1/a"], paths: [] });
   });
 });

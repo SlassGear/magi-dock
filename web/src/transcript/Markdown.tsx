@@ -1,5 +1,9 @@
 import { memo, useMemo } from "react";
-import ReactMarkdown, { type Components, type Options } from "react-markdown";
+import ReactMarkdown, {
+  defaultUrlTransform,
+  type Components,
+  type Options,
+} from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { CopyButton } from "./CopyButton";
 import { MermaidBlock } from "./MermaidBlock";
@@ -25,6 +29,12 @@ import { rehypeBlockWhitespace } from "./whitespace";
 export { CopyButton };
 
 type Plugins = NonNullable<Options["rehypePlugins"]>;
+
+// The renderer drops addresses of schemes it does not know. A file:// one
+// names a path on the workbench computer, and opens as that path would
+// (UrlLink, MarkdownImage): never by the browser itself.
+const urlTransform = (url: string) =>
+  /^file:\/\//i.test(url) ? url : defaultUrlTransform(url);
 
 const nodeText = (children: React.ReactNode): string =>
   Array.isArray(children)
@@ -164,6 +174,7 @@ export const Markdown = memo(function Markdown({
           remarkPlugins={[remarkGfm]}
           rehypePlugins={rehypePlugins}
           components={components}
+          urlTransform={urlTransform}
           skipHtml
         >
           {text}
