@@ -738,3 +738,118 @@ describe("Later", () => {
     expect(ids(m.active)).toEqual(["codex:l"]);
   });
 });
+
+describe("sessions where something happens", () => {
+  const ids = (l: { session: Session }[]) => l.map((n) => n.session.id);
+  const list = (over: Partial<Session> = {}) => [
+    s("codex:new", "/w", "2026-01-09", over),
+    s("codex:kid", "/w", "2026-01-01", {
+      ...over,
+      parentId: "codex:parent",
+      status: "running",
+    }),
+    s("codex:parent", "/w", "2026-01-02", over),
+    s("codex:loaded", "/w", "2026-01-08", { ...over, status: "idle" }),
+    s("codex:asks", "/w", "2026-01-01", { ...over, attention: "question" }),
+    s("codex:bg", "/w", "2026-01-03", {
+      ...over,
+      status: "idle",
+      background: 1,
+    }),
+  ];
+  const first = ["codex:asks", "codex:bg", "codex:parent"];
+  const byTime = [...first, "codex:new", "codex:loaded"];
+
+  it("lead in a project, in Other and at an assistant", () => {
+    // In a project a parent is as recent as its newest subsession.
+    expect(ids(buildSidebar(list(), emptyPrefs()).projects[0].nodes)).toEqual(
+      byTime,
+    );
+    const m = buildSidebar(list({ origin: "chat" }), emptyPrefs());
+    expect(ids(m.other.chats)).toEqual(byTime);
+    const a = buildSidebar(list(), emptyPrefs(), { assistantRoot: "/w" });
+    expect(ids(a.assistants)).toEqual(byTime);
+  });
+
+  it("lead in Pinned and Later, which keep the user's order otherwise", () => {
+    const put = (op: "pinSession" | "saveLater") =>
+      ["loaded", "new", "parent", "asks"].reduce(
+        (p, id) => applyOp(p, op, "codex:" + id),
+        emptyPrefs(),
+      );
+    expect(ids(buildSidebar(list(), put("pinSession")).pinned)).toEqual([
+      "codex:asks",
+      "codex:parent",
+      "codex:loaded",
+      "codex:new",
+    ]);
+    expect(ids(buildSidebar(list(), put("saveLater")).other.later)).toEqual([
+      "codex:asks",
+      "codex:parent",
+      "codex:new",
+      "codex:loaded",
+    ]);
+  });
+
+  it("lead in Active, and among the subsessions in every list", () => {
+    const m = buildSidebar(list(), emptyPrefs());
+    expect(ids(m.active)).toEqual([
+      "codex:asks",
+      "codex:bg",
+      "codex:parent",
+      "codex:loaded",
+    ]);
+    const family = [
+      s("codex:p", "/w", "2026-01-01"),
+      s("codex:done", "/w", "2026-01-09", { parentId: "codex:p" }),
+      s("codex:busy", "/w", "2026-01-02", {
+        parentId: "codex:p",
+        status: "running",
+      }),
+    ];
+    const kids = (op: "pinSession" | "saveLater") =>
+      buildSidebar(family, applyOp(emptyPrefs(), op, "codex:p"));
+    const want = ["codex:busy", "codex:done"];
+    expect(ids(kids("pinSession").pinned[0].children)).toEqual(want);
+    expect(ids(kids("saveLater").other.later[0].children)).toEqual(want);
+    expect(ids(kids("saveLater").projects[0].nodes[0].children)).toEqual(want);
+  });
+
+  it("lead among a project's related sessions, listed without children", () => {
+    const at = (id: string, updated: string, over: Partial<Session> = {}) =>
+      s(id, "/w", updated, { related: ["api"], ...over });
+    const m = buildSidebar(
+      [
+        at("codex:new", "2026-01-09"),
+        at("codex:old", "2026-01-01"),
+        s("codex:k", "/w", "2026-01-01", {
+          parentId: "codex:old",
+          attention: "approval",
+        }),
+        s("codex:own", "/w/api", "2026-01-01"),
+      ],
+      emptyPrefs(),
+    );
+    const api = m.projects[0].children[0];
+    expect(ids(api.related)).toEqual(["codex:old", "codex:new"]);
+    expect(api.related[0].children).toEqual([]);
+  });
+
+  it("go by the newest of a session and its subsessions in Other", () => {
+    const m = buildSidebar(
+      [
+        s("codex:p", "/h", "2026-01-01", { origin: "chat" }),
+        s("codex:k", "/h", "2026-01-03", { parentId: "codex:p" }),
+        s("codex:q", "/h", "2026-01-02", { origin: "chat" }),
+      ],
+      emptyPrefs(),
+    );
+    expect(ids(m.other.chats)).toEqual(["codex:p", "codex:q"]);
+  });
+
+  it("pins assistants apart from sessions and projects", () => {
+    const p = applyOp(emptyPrefs(), "pinAssistant", "mail");
+    expect(p).toEqual({ ...emptyPrefs(), pinnedAssistants: ["mail"] });
+    expect(applyOp(p, "unpinAssistant", "mail")).toEqual(emptyPrefs());
+  });
+});

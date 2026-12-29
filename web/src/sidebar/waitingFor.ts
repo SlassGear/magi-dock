@@ -1,6 +1,7 @@
 import { needsYou } from "../attention";
 import type { RunningRun } from "../routines/waiting";
-import type { Node } from "./tree";
+import { LIST_SHOWN, limited } from "./limit";
+import { activityOf, urgency, type Node } from "./tree";
 
 // What waits for the user at an assistant (its sidebar row): its sessions
 // (and their subsessions) that need the user, its routine runs waiting
@@ -32,10 +33,19 @@ export function waitingFor(
 
 // The assistants' rows as the sidebar lists them, and what the Assistants
 // heading counts: exactly what their bells add up to, so its "needs you"
-// always points at a row. A turned-off assistant with something waiting is
-// listed even while the others that are off are folded away.
+// always points at a row. Moss is first, then the pinned ones, then the
+// rest; among each, those that need the user and those at work lead, then
+// pin order or the newest activity. The list folds as every list does
+// (limit.tsx); assistants turned off are last and wait behind Show more.
 export function assistantRows<
-  A extends { dir: string; path: string; enabled?: boolean },
+  A extends {
+    dir: string;
+    path: string;
+    name?: string;
+    enabled?: boolean;
+    ready?: boolean;
+    error?: string;
+  },
 >(
   assistants: A[],
   nodes: Node[],
@@ -43,29 +53,72 @@ export function assistantRows<
     string,
     { count: number; reports?: unknown[]; running?: RunningRun[] } | undefined
   >,
-  showOff: boolean,
+  opts: {
+    pinned?: string[];
+    limit?: number;
+    // Listed past the limit: the assistant open now, and those in use in
+    // the sidebar (unfolded, if it has sessions, or with an open menu).
+    keep?: (dir: string, sessions: number) => boolean;
+    // The search: nodes holds its matches.
+    query?: string;
+  } = {},
 ) {
+  const { pinned = [], limit = LIST_SHOWN, keep, query = "" } = opts;
   const rows = assistants.map((assistant) => {
     const own = nodes.filter((n) => n.session.cwd === assistant.path);
     const count = runs[assistant.dir]?.count ?? 0;
     const reports = runs[assistant.dir]?.reports?.length ?? 0;
+    const wait = waitingFor(own, count, reports);
+    // Its routine runs under way: the row shows them as running.
+    const running = runs[assistant.dir]?.running ?? [];
+    const pin = pinned.indexOf(assistant.dir);
+    const off = assistant.enabled === false && !wait.count;
     return {
       assistant,
       nodes: own,
       runs: count,
       reports,
-      wait: waitingFor(own, count, reports),
-      // Its routine runs under way: the row shows them as running.
-      running: runs[assistant.dir]?.running ?? [],
+      wait,
+      running,
+      off,
+      pin,
+      place: assistant.dir === "main" ? 0 : off ? 3 : pin >= 0 ? 1 : 2,
+      urgency: wait.count
+        ? 0
+        : running.length || own.some((n) => urgency(n) < 2)
+          ? 1
+          : 2,
+      latest: own.reduce((v, n) => (activityOf(n) > v ? activityOf(n) : v), ""),
     };
   });
-  const listed = rows.filter(
-    (r) => r.assistant.enabled !== false || showOff || r.wait.count > 0,
+  rows.sort(
+    (a, b) =>
+      a.place - b.place ||
+      a.urgency - b.urgency ||
+      (a.place === 1 ? a.pin - b.pin : b.latest.localeCompare(a.latest)),
   );
+  const on = rows.filter((r) => !r.off);
+  // How many the folded list starts with: never one that is turned off.
+  const first = Math.min(on.length, LIST_SHOWN);
+  const keeps = (r: (typeof rows)[number]) =>
+    // Its sessions are not under Active: its work shows here alone.
+    (!r.off && r.urgency < 2) ||
+    !!r.assistant.error ||
+    // New: its row says that it wants setting up.
+    (!r.off && r.assistant.ready === false && !r.nodes.length) ||
+    !!keep?.(r.assistant.dir, r.nodes.length);
+  const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const named = ({ name = "", dir }: A) =>
+    tokens.every((t) => `${name} ${dir}`.toLowerCase().includes(t));
+  const listed = tokens.length
+    ? rows.filter(
+        (r) => !r.off || r.nodes.length > 0 || named(r.assistant) || keeps(r),
+      )
+    : limited(rows, limit > LIST_SHOWN ? limit : first, keeps);
   return {
     listed,
     waiting: listed.reduce((n, r) => n + r.wait.count, 0),
-    // Turned off and folded away.
-    folded: rows.length - listed.length,
+    total: rows.length,
+    first,
   };
 }

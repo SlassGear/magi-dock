@@ -14,6 +14,7 @@ func TestSidebarPrefsOperations(t *testing.T) {
 	m, _ := fixture(t)
 	steps := []struct{ op, id string }{
 		{"pinSession", "codex:a"}, {"pinSession", "claude:b"}, {"pinSession", "codex:a"},
+		{"pinAssistant", "mail"}, {"pinAssistant", "news"}, {"unpinAssistant", "mail"},
 		{"pinWorkspace", "/w/one"}, {"hide", "claude:b"}, {"hide", "codex:z"}, {"unhide", "codex:z"},
 	}
 	var p SidebarPrefs
@@ -24,7 +25,7 @@ func TestSidebarPrefsOperations(t *testing.T) {
 		}
 	}
 	// Idempotent pins, hiding unpins, unhide restores.
-	if strings.Join(p.PinnedSessions, ",") != "codex:a" || strings.Join(p.Hidden, ",") != "claude:b" || strings.Join(p.PinnedWorkspaces, ",") != "/w/one" {
+	if strings.Join(p.PinnedSessions, ",") != "codex:a" || strings.Join(p.Hidden, ",") != "claude:b" || strings.Join(p.PinnedWorkspaces, ",") != "/w/one" || strings.Join(p.PinnedAssistants, ",") != "news" {
 		t.Fatalf("prefs %+v", p)
 	}
 	if got := m.Prefs(); strings.Join(got.PinnedSessions, ",") != "codex:a" {

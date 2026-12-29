@@ -10,8 +10,6 @@ import {
   AlarmClock,
   Archive,
   BookOpen,
-  ArrowDown,
-  ArrowUp,
   MessageSquarePlus,
   Power,
   PowerOff,
@@ -50,11 +48,9 @@ import type { FooterConnection } from "../lib/connection";
 import {
   assistantsChanged,
   MAIN_NAME,
-  moved,
   newRoutine,
   openAssistantSettings,
   reloadAssistants,
-  saveOrder,
   setUpAssistant,
   mossIn,
   setUpAssistants,
@@ -68,11 +64,13 @@ import { readStored, writeStored } from "../lib/stored";
 import { LIST_SHOWN, ShowMoreLess, limited } from "./limit";
 import { assistantRows, waitingFor } from "./waitingFor";
 import {
+  activityOf,
   buildSidebar,
   deletable,
   relativeTime,
   resumeCommand,
   shortPath,
+  urgency,
   type Node,
   type Prefs,
   type PrefsOp,
@@ -269,7 +267,7 @@ const SessionRow = memo(function SessionRow({
   const kids = limited(
     node.children,
     limit,
-    (c) => keepsNode(c, actions.activeId),
+    (c) => keepsRow(c, scope, actions),
     !!actions.query,
   );
   const ref = useRef<HTMLDivElement>(null);
@@ -495,7 +493,7 @@ function ProjectNode({
   const related = limited(
     project.related,
     relatedLimit,
-    (n) => keepsNode(n, actions.activeId),
+    (n) => keepsRow(n, "related:" + project.path, actions),
     forceOpen,
   );
   const [relatedOpen, setRelatedOpen] = useState(false);
@@ -518,7 +516,7 @@ function ProjectNode({
     (e) =>
       e.kind === "project"
         ? holds(e.project, actions.activeId) || waitsIn(e.project)
-        : keepsNode(e.node, actions.activeId),
+        : keepsRow(e.node, "tree", actions),
     forceOpen,
   );
   const pinOp: PrefsOp = project.pinned ? "unpinWorkspace" : "pinWorkspace";
@@ -751,7 +749,7 @@ function OtherGroup({
   const shown = limited(
     nodes,
     limit,
-    (n) => keepsNode(n, actions.activeId),
+    (n) => keepsRow(n, id, actions),
     forceOpen,
   );
   return (
@@ -802,109 +800,15 @@ function OtherGroup({
 
 // How many of a section's sessions wait for the user, as its header says.
 // One assistant (lib/assistants.ts): opening it shows its ongoing topic or
-// a new message for it; it unfolds to its sessions, newest first.
-// Dragging an assistant onto another moves it there (lib/assistants.ts),
-// with pointer events: native drag and drop does not start from the row's
-// buttons in every browser, and touch needs a long press so scrolling still
-// works.
-type AssistantDrag = {
-  dragging: string;
-  over: string;
-  handlers: (dir: string) => React.HTMLAttributes<HTMLDivElement>;
-};
-
-function useAssistantDrag(onDrop: (dir: string, to: string) => void) {
-  const [state, setState] = useState({ dragging: "", over: "" });
-  const ref = useRef<{
-    dir: string;
-    id: number;
-    x: number;
-    y: number;
-    active: boolean;
-    timer?: number;
-    moved: boolean;
-  } | null>(null);
-  const end = () => {
-    const r = ref.current;
-    if (r?.timer) clearTimeout(r.timer);
-    ref.current = null;
-    setState({ dragging: "", over: "" });
-  };
-  const under = (x: number, y: number) =>
-    (
-      document
-        .elementFromPoint(x, y)
-        ?.closest("[data-assistant]") as HTMLElement | null
-    )?.dataset.assistant ?? "";
-  const handlers = (dir: string): React.HTMLAttributes<HTMLDivElement> => ({
-    onPointerDown: (e) => {
-      if (e.button !== 0 || (e.target as HTMLElement).closest(".side-actions"))
-        return;
-      const r = {
-        dir,
-        id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
-        active: false,
-        moved: false,
-        timer: undefined as number | undefined,
-      };
-      ref.current = r;
-      if (e.pointerType === "touch") {
-        // A long press starts the drag; moving first scrolls.
-        r.timer = window.setTimeout(() => {
-          if (ref.current !== r || r.moved) return;
-          r.active = true;
-          setState({ dragging: dir, over: dir });
-        }, 350);
-      }
-    },
-    onPointerMove: (e) => {
-      const r = ref.current;
-      if (!r || r.id !== e.pointerId) return;
-      const far = Math.abs(e.clientY - r.y) + Math.abs(e.clientX - r.x) > 6;
-      if (!r.active) {
-        if (!far) return;
-        if (e.pointerType === "touch") {
-          r.moved = true;
-          return end();
-        }
-        r.active = true;
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-      }
-      e.preventDefault();
-      const over = under(e.clientX, e.clientY);
-      setState({ dragging: r.dir, over: over || r.dir });
-    },
-    onPointerUp: (e) => {
-      const r = ref.current;
-      if (!r || r.id !== e.pointerId) return;
-      if (r.active) {
-        const to = under(e.clientX, e.clientY);
-        if (to && to !== r.dir) onDrop(r.dir, to);
-        // The click that ends a drag opens nothing.
-        const stop = (c: MouseEvent) => {
-          c.stopPropagation();
-          c.preventDefault();
-        };
-        window.addEventListener("click", stop, { capture: true, once: true });
-        setTimeout(() => window.removeEventListener("click", stop, true), 0);
-      }
-      end();
-    },
-    onPointerCancel: end,
-  });
-  return { ...state, handlers };
-}
-
+// a new message for it; it unfolds to its sessions.
 function AssistantRow({
   assistant: a,
   nodes,
   actions,
   onOpen,
-  order,
-  drag,
   open: isOpen,
+  unfolded,
+  onUnfold,
   installed,
   runs = 0,
   reports = 0,
@@ -914,11 +818,11 @@ function AssistantRow({
   nodes: Node[];
   actions: Actions;
   onOpen: (dir: string) => void;
-  // Every assistant's folder, in order: for moving.
-  order: string[];
-  drag: AssistantDrag;
   // It is the assistant open now: highlighted.
   open: boolean;
+  // Its sessions are listed under it.
+  unfolded: boolean;
+  onUnfold: (dir: string, open: boolean) => void;
   installed?: Partial<Record<AgentId, boolean>>;
   // Its routine runs waiting for approval: shown first, like a session
   // that needs the user.
@@ -929,25 +833,27 @@ function AssistantRow({
   // bell, or alone.
   running?: RunningRun[];
 }) {
-  const [open, setOpen] = useState(false);
   const [limit, setLimit] = useState(LIST_SHOWN);
   // Searching: its matching sessions are listed, all of them, as a
   // project's are.
   const searching = !!actions.query && nodes.length > 0;
-  const listed = open || searching;
+  const listed = unfolded || searching;
   const items = limited(
     nodes,
     limit,
-    (n) => keepsNode(n, actions.activeId),
+    (n) => keepsRow(n, "assistants", actions),
     searching,
   );
   const [anchor, setAnchor] = useState<Element | null>(null);
   const menuKey = "assistant:" + a.dir;
-  const latest = nodes[0]?.session;
+  const latest = nodes.reduce<Node | undefined>(
+    (v, n) => (v && activityOf(v) >= activityOf(n) ? v : n),
+    undefined,
+  );
   // Its sessions and routine runs waiting for the user: one bell; else
   // its latest session's state.
   const wait = waitingFor(nodes, runs, reports);
-  const shown = latest;
+  const shown = latest?.session;
   const runTitle = running
     .map(
       (r) =>
@@ -967,7 +873,7 @@ function AssistantRow({
   );
   const selected = isOpen;
   const movable = a.dir !== "main";
-  const at = order.indexOf(a.dir);
+  const pinned = movable && actions.prefs.pinnedAssistants.includes(a.dir);
   const close = () => actions.setMenu(null);
   const item = (icon: React.ReactNode, label: string, run: () => void) => (
     <button
@@ -982,7 +888,6 @@ function AssistantRow({
       <span>{label}</span>
     </button>
   );
-  const move = (to: string) => void saveOrder(moved(order, a.dir, to));
   const toggle = (enabled: boolean) =>
     void api(`assistants/${a.dir}`, "PATCH", { enabled }).then(
       assistantsChanged,
@@ -993,15 +898,10 @@ function AssistantRow({
         className={
           "session-row assistant-row" +
           (selected ? " selected" : "") +
-          (a.enabled === false ? " assistant-off" : "") +
-          (drag.over === a.dir && drag.dragging && drag.dragging !== a.dir
-            ? " drop-target"
-            : "")
+          (a.enabled === false ? " assistant-off" : "")
         }
         style={{ paddingLeft: 6 }}
         data-assistant={a.dir}
-        data-movable={movable || undefined}
-        {...(movable ? drag.handlers(a.dir) : {})}
       >
         {nodes.length > 0 ? (
           <button
@@ -1011,7 +911,7 @@ function AssistantRow({
               listed ? "Hide its sessions" : `Show its ${nodes.length} sessions`
             }
             aria-expanded={listed}
-            onClick={() => setOpen(!listed)}
+            onClick={() => onUnfold(a.dir, !listed)}
           >
             <ChevronRight size={12} className={listed ? "chev open" : "chev"} />
           </button>
@@ -1043,6 +943,13 @@ function AssistantRow({
           <span className="session-name">
             <Highlight text={a.name} query={actions.query} />
           </span>
+          {pinned && (
+            <Pin
+              size={11}
+              className="project-pin"
+              aria-label="Pinned assistant"
+            />
+          )}
           {wait.count > 0 ? (
             <>
               {running.length > 0 && pulse}
@@ -1071,12 +978,29 @@ function AssistantRow({
               {a.error
                 ? "error"
                 : latest
-                  ? relativeTime(latest.updated, actions.now)
+                  ? relativeTime(activityOf(latest), actions.now)
                   : ""}
             </span>
           )}
         </button>
         <div className="side-actions">
+          {movable && (
+            <button
+              type="button"
+              className="row-pin"
+              aria-label={pinned ? `Unpin ${a.name}` : `Pin ${a.name}`}
+              title={pinned ? "Unpin" : "Pin"}
+              aria-pressed={pinned}
+              onClick={() =>
+                actions.onPrefs(
+                  pinned ? "unpinAssistant" : "pinAssistant",
+                  a.dir,
+                )
+              }
+            >
+              {pinned ? <PinOff size={13} /> : <Pin size={13} />}
+            </button>
+          )}
           <button
             type="button"
             className="row-more"
@@ -1172,16 +1096,6 @@ function AssistantRow({
               {movable && (
                 <>
                   <div className="row-menu-sep" />
-                  {at > 1 &&
-                    item(<ArrowUp size={14} />, "Move up", () =>
-                      move(order[at - 1]),
-                    )}
-                  {at >= 0 &&
-                    at < order.length - 1 &&
-                    item(<ArrowDown size={14} />, "Move down", () =>
-                      move(order[at + 1]),
-                    )}
-                  <div className="row-menu-sep" />
                   {a.enabled === false
                     ? item(<Power size={14} />, "Turn on", () => toggle(true))
                     : item(<PowerOff size={14} />, "Turn off", () =>
@@ -1217,15 +1131,34 @@ function AssistantRow({
   );
 }
 
-// Whether the session is n's, or one of its subsessions.
+// Whether the session is n's, or one of its subsessions, at any depth.
 export function holdsNode(n: Node, id?: string | null): boolean {
-  return n.session.id === id || n.children.some((c) => c.session.id === id);
+  return n.session.id === id || n.children.some((c) => holdsNode(c, id));
 }
 
 // What a folded list keeps past its limit: the open session, and every one
 // that needs the user (sidebar/limit.tsx), so a badge always has a row.
 export const keepsNode = (n: Node, id?: string | null): boolean =>
   holdsNode(n, id) || needsYou(n);
+
+// Whether the row, or one under it, is being renamed or has its menu open in
+// this list (a row's key is its list and its session): it must not go while
+// the user is at it.
+export const inHand = (
+  n: Node,
+  scope: string,
+  at: { menu: string | null; editing: string | null },
+): boolean => {
+  const key = scope + ":" + n.session.id;
+  return (
+    at.menu === key ||
+    at.editing === key ||
+    n.children.some((c) => inHand(c, scope, at))
+  );
+};
+
+const keepsRow = (n: Node, scope: string, actions: Actions): boolean =>
+  keepsNode(n, actions.activeId) || inHand(n, scope, actions);
 
 function needsYouBadge(nodes: Node[]) {
   return countBadge(nodes.filter(needsYou).length);
@@ -1337,12 +1270,9 @@ export function Sidebar({
   const [showHidden, setShowHidden] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
-  // Assistants: those turned off are under Show more; dragging reorders.
-  const [showOff, setShowOff] = useState(false);
-  const assistantOrder = assistants.map((a) => a.dir);
-  const assistantDrag: AssistantDrag = useAssistantDrag(
-    (dir, to) => void saveOrder(moved(assistantOrder, dir, to)),
-  );
+  const [assistantLimit, setAssistantLimit] = useState(LIST_SHOWN);
+  const [unfolded, setUnfolded] = useState<string[]>([]);
+  const [pinnedLimit, setPinnedLimit] = useState(LIST_SHOWN);
   const offCount = assistants.filter((a) => a.enabled === false).length;
   const hasMoss = mossIn(assistants);
   const [editing, setEditing] = useState<string | null>(null);
@@ -1389,12 +1319,15 @@ export function Sidebar({
   );
   // The assistants' rows and what their heading counts
   // (sidebar/waitingFor.ts).
-  const rows = assistantRows(
-    assistants,
-    model.assistants,
-    waitingRuns,
-    showOff,
-  );
+  const rows = assistantRows(assistants, model.assistants, waitingRuns, {
+    pinned: prefs.pinnedAssistants,
+    limit: assistantLimit,
+    keep: (dir, sessions) =>
+      dir === openAssistantDir ||
+      (sessions > 0 && unfolded.includes(dir)) ||
+      menu === "assistant:" + dir,
+    query,
+  });
   const names = useMemo(
     () => new Map(model.projects.map((p) => [p.path, p.name])),
     [model.projects],
@@ -1434,6 +1367,13 @@ export function Sidebar({
       onNew,
       query,
     ],
+  );
+  const pinnedShown = limited(
+    model.pinned,
+    pinnedLimit,
+    // Those at work are not under Active, so none may be out of sight here.
+    (n) => urgency(n) < 2 || keepsRow(n, "pinned", actions),
+    model.searching,
   );
   const projectOf = (n: Node) =>
     names.get(n.session.workspace || n.session.cwd);
@@ -1569,24 +1509,27 @@ export function Sidebar({
                 nodes={r.nodes}
                 actions={actions}
                 onOpen={onOpenAssistant}
-                order={assistantOrder}
-                drag={assistantDrag}
                 open={r.assistant.dir === openAssistantDir}
+                unfolded={unfolded.includes(r.assistant.dir)}
+                onUnfold={(dir, open) =>
+                  setUnfolded((v) =>
+                    open ? [...v, dir] : v.filter((d) => d !== dir),
+                  )
+                }
                 installed={installedAgents}
                 runs={r.runs}
                 reports={r.reports}
                 running={r.running}
               />
             ))}
-            {(showOff ? offCount > 0 : rows.folded > 0) && (
-              <button
-                type="button"
-                className="show-more"
-                onClick={() => setShowOff(!showOff)}
-              >
-                {showOff ? "Show less" : `Show ${rows.folded} more (off)`}
-              </button>
-            )}
+            <ShowMoreLess
+              total={rows.total}
+              shown={rows.listed.length}
+              limit={assistantLimit}
+              setLimit={setAssistantLimit}
+              first={rows.first}
+              all={model.searching}
+            />
           </Section>
         )}
         {model.pinned.length > 0 && (
@@ -1597,7 +1540,7 @@ export function Sidebar({
             badge={needsYouBadge(model.pinned)}
             forceOpen={model.searching}
           >
-            {model.pinned.map((n) => (
+            {pinnedShown.map((n) => (
               <SessionRow
                 key={n.session.id}
                 node={n}
@@ -1607,6 +1550,13 @@ export function Sidebar({
                 actions={actions}
               />
             ))}
+            <ShowMoreLess
+              total={model.pinned.length}
+              shown={pinnedShown.length}
+              limit={pinnedLimit}
+              setLimit={setPinnedLimit}
+              all={model.searching}
+            />
           </Section>
         )}
         {model.active.length > 0 && (
