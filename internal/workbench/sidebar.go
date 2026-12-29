@@ -90,6 +90,10 @@ func (m *Manager) UpdatePrefs(op, id string) (SidebarPrefs, error) {
 	}
 	m.prefsMu.Lock()
 	defer m.prefsMu.Unlock()
+	switch op {
+	case "pinSession", "unpinSession", "saveLater", "unsaveLater", "hide", "unhide":
+		id = m.namedID(id)
+	}
 	p := m.Prefs()
 	switch op {
 	case "pinSession":
@@ -118,6 +122,20 @@ func (m *Manager) UpdatePrefs(op, id string) (SidebarPrefs, error) {
 		return p, errors.New("unknown sidebar operation")
 	}
 	return p, m.savePrefs(p)
+}
+
+// namedID is a session's native id when the page still has its first one
+// (its list is read every few seconds).
+func (m *Manager) namedID(id string) string {
+	if strings.Contains(id, ":") {
+		return id
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r := m.find(id); r != nil {
+		return r.session.ID
+	}
+	return id
 }
 
 // prefsMoved keeps a session where the user put it when its agent names it:

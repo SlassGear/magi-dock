@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestSidebarPrefsOperations(t *testing.T) {
@@ -98,6 +99,12 @@ func TestPrefsFollowASessionToItsNativeID(t *testing.T) {
 	for _, id := range []string{"fork", "pin", "hid", "unknown"} {
 		m.prefsMoved(id, "claude:"+id)
 	}
+	// Moved by a page that still lists its first id.
+	m.sessions["late"] = &runtime{session: Session{ID: "claude:late", NativeID: "late"}}
+	if got, _ := m.UpdatePrefs("saveLater", "late"); got.Later[len(got.Later)-1] != "claude:late" {
+		t.Fatalf("by its first id: %v", got.Later)
+	}
+	m.UpdatePrefs("unsaveLater", "late")
 	// After /clear the first conversation keeps its place.
 	m.prefsMoved("claude:other", "claude:cleared")
 	p = m.Prefs()
@@ -108,20 +115,38 @@ func TestPrefsFollowASessionToItsNativeID(t *testing.T) {
 
 func TestAFailedSessionStaysFailedOnThePage(t *testing.T) {
 	m, p := fixture(t)
-	for id, r := range map[string]*runtime{
-		"codex:failed": {session: Session{Status: "error"}},
-		"codex:asleep": {session: Session{Status: "sleeping"}},
-		"codex:held":   {session: Session{Status: "error"}},
-		"codex:loaded": {session: Session{Status: "error"}, proc: p},
-	} {
-		r.session.ID = id
-		m.sessions[id] = r
+	const cleared = "claude:11111111-1111-4111-8111-111111111111"
+	at := time.Now().Add(-time.Minute)
+	stamp := func(d time.Duration) string { return at.Add(d).UTC().Format(time.RFC3339) }
+	cases := []struct {
+		id, runs, kept string
+		proc           Process
+		listed         Session
+		want, after    string
+	}{
+		{"codex:failed", "", "error", nil, Session{Status: "sleeping", Updated: stamp(time.Second)}, "error", "error"},
+		{"codex:asleep", "", "sleeping", nil, Session{Status: "sleeping"}, "sleeping", "sleeping"},
+		{"codex:loaded", "", "error", p, Session{Status: "error"}, "error", "error"},
+		// Continued in another client, now or since.
+		{"codex:held", "", "error", nil, Session{Status: "external"}, "external", "sleeping"},
+		{"codex:went-on", "", "error", nil, Session{Status: "sleeping", Updated: stamp(30 * time.Second)}, "sleeping", "sleeping"},
+		// After /clear the engine that failed ran another conversation.
+		{cleared, "claude:22222222-2222-4222-8222-222222222222", "error", nil, Session{Status: "sleeping"}, "sleeping", "error"},
 	}
-	list := []Session{{ID: "codex:failed", Status: "sleeping"}, {ID: "codex:asleep", Status: "sleeping"}, {ID: "codex:held", Status: "external"}, {ID: "codex:loaded", Status: "sleeping"}, {ID: "codex:unknown", Status: "sleeping"}}
+	list := []Session{}
+	for _, c := range cases {
+		r := &runtime{session: Session{ID: c.id, NativeID: "n", Status: c.kept}, proc: c.proc, last: at}
+		if c.runs != "" {
+			r.session.ID = c.runs
+		}
+		m.sessions[c.id] = r
+		c.listed.ID = c.id
+		list = append(list, c.listed)
+	}
 	m.markFailed(list)
-	for i, want := range []string{"error", "sleeping", "external", "sleeping", "sleeping"} {
-		if list[i].Status != want {
-			t.Errorf("%s: %s, want %s", list[i].ID, list[i].Status, want)
+	for i, c := range cases {
+		if list[i].Status != c.want || m.sessions[c.id].session.Status != c.after {
+			t.Errorf("%s: listed %s, kept %s", c.id, list[i].Status, m.sessions[c.id].session.Status)
 		}
 	}
 }

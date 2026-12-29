@@ -662,6 +662,15 @@ describe("Later", () => {
     expect(ids(list())).toEqual(["codex:a"]);
     expect(ids(list()[0].children)).toEqual(["codex:a1"]);
     expect(ids(list(later("codex:a1")))).toEqual(["codex:a1"]);
+    // Records that name each other as parents do not hang the page.
+    const loop = [
+      s("codex:x", "/w", "", { parentId: "codex:y" }),
+      s("codex:y", "/w", "", { parentId: "codex:z" }),
+      s("codex:z", "/w", "", { parentId: "codex:y" }),
+    ];
+    expect(ids(buildSidebar(loop, later("codex:x")).other.later)).toEqual([
+      "codex:x",
+    ]);
   });
 
   it("takes sessions out of the other groups of Other", () => {

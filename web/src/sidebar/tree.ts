@@ -505,6 +505,7 @@ export function buildSidebar(
     const parent = n.session.parentId && nodes.get(n.session.parentId);
     return (
       !!parent &&
+      depth < 8 &&
       (inLater.has(parent.session.id) || underLater(parent, depth + 1))
     );
   };
