@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -235,9 +236,6 @@ type assistantsSetting struct {
 	Root string `json:"root"`
 	// The language assistants write to the user in (language.go).
 	Language string `json:"language,omitempty"`
-	// The order the user dragged the assistants into (folders); the
-	// personal assistant is first whatever it says.
-	Order []string `json:"order,omitempty"`
 }
 
 const (
@@ -508,56 +506,18 @@ func assistantFiles(root string) []string {
 
 // Assistants reads the assistants (again only when a file changed) and
 // brings their routines in line with their files.
-// sortAssistants puts the personal assistant first, then the order the user
-// dragged them into, then the rest by folder.
-func (m *Manager) sortAssistants(list []Assistant) {
-	var v assistantsSetting
-	m.store.readSetting("assistants", &v)
-	rank := map[string]int{}
-	for i, d := range v.Order {
-		rank[d] = i + 1
-	}
-	key := func(a Assistant) (int, int, string) {
-		if a.Dir == "main" {
-			return 0, 0, ""
+// sortAssistants puts the personal assistant first, then the rest by folder.
+// The sidebar sorts its rows itself, by pins and activity.
+func sortAssistants(list []Assistant) {
+	slices.SortStableFunc(list, func(a, b Assistant) int {
+		if (a.Dir == "main") != (b.Dir == "main") {
+			if a.Dir == "main" {
+				return -1
+			}
+			return 1
 		}
-		r, ok := rank[a.Dir]
-		if !ok {
-			r = len(v.Order) + 1
-		}
-		return 1, r, a.Dir
-	}
-	sort.SliceStable(list, func(i, j int) bool {
-		a1, b1, c1 := key(list[i])
-		a2, b2, c2 := key(list[j])
-		if a1 != a2 {
-			return a1 < a2
-		}
-		if b1 != b2 {
-			return b1 < b2
-		}
-		return c1 < c2
+		return strings.Compare(a.Dir, b.Dir)
 	})
-}
-
-// SetAssistantOrder keeps the order the user dragged the assistants into.
-func (m *Manager) SetAssistantOrder(order []string) error {
-	if len(order) > 500 {
-		return errors.New("too many assistants")
-	}
-	for _, d := range order {
-		if !folderName.MatchString(d) {
-			return fmt.Errorf("order: %q is not an assistant's folder", d)
-		}
-	}
-	var v assistantsSetting
-	m.store.readSetting("assistants", &v)
-	v.Order = order
-	if err := m.store.setting("assistants", v); err != nil {
-		return err
-	}
-	m.assistantsChanged()
-	return nil
 }
 
 func (m *Manager) Assistants() []Assistant {
@@ -598,7 +558,7 @@ func (m *Manager) Assistants() []Assistant {
 		}
 		list = append(list, a)
 	}
-	m.sortAssistants(list)
+	sortAssistants(list)
 	if root != "" {
 		withCatalogs(root, list)
 		m.as.mu.Lock()
@@ -1817,7 +1777,6 @@ func (s *Server) assistantsAPI(w http.ResponseWriter, r *http.Request, rest stri
 	case rest == "settings" && r.Method == "PATCH":
 		var v struct {
 			Language string
-			Order    *[]string
 		}
 		if err := decode(w, r, &v); err != nil {
 			bad(w, err)
@@ -1825,12 +1784,6 @@ func (s *Server) assistantsAPI(w http.ResponseWriter, r *http.Request, rest stri
 		}
 		if v.Language != "" {
 			if err := m.SetLanguage(v.Language); err != nil {
-				bad(w, err)
-				return
-			}
-		}
-		if v.Order != nil {
-			if err := m.SetAssistantOrder(*v.Order); err != nil {
 				bad(w, err)
 				return
 			}

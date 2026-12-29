@@ -225,27 +225,6 @@ export const takeBrowseRequest = () => {
   return v;
 };
 
-// The folders in their new order after moving one to where another is
-// (before it, or after when moving down); the personal assistant stays first.
-export function moved(dirs: string[], dir: string, to: string): string[] {
-  if (dir === to || dir === "main" || !dirs.includes(dir)) return dirs;
-  const from = dirs.indexOf(dir);
-  const rest = dirs.filter((d) => d !== dir);
-  let at = rest.indexOf(to);
-  if (at < 0) return dirs;
-  if (from < dirs.indexOf(to)) at += 1;
-  rest.splice(at, 0, dir);
-  return ["main", ...rest.filter((d) => d !== "main")].filter(
-    (d) => d !== "main" || dirs.includes("main"),
-  );
-}
-
-// Keeps the order the user chose (PATCH settings).
-export const saveOrder = (dirs: string[]) =>
-  api("assistants/settings", "PATCH", {
-    order: dirs.filter((d) => d !== "main"),
-  }).then(assistantsChanged);
-
 // What opening an assistant shows: its ongoing topic, or a new message
 // (fresh), with the session it continues from.
 export type Opened = {

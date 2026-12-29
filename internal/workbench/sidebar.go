@@ -12,6 +12,8 @@ import (
 type SidebarPrefs struct {
 	PinnedSessions   []string `json:"pinnedSessions"`
 	PinnedWorkspaces []string `json:"pinnedWorkspaces"`
+	// Assistants (folders) kept under Moss in the sidebar.
+	PinnedAssistants []string `json:"pinnedAssistants"`
 	// Sessions put aside for later, the last one put there at the end.
 	Later   []string          `json:"later"`
 	Hidden  []string          `json:"hidden"`
@@ -37,6 +39,9 @@ func (m *Manager) Prefs() SidebarPrefs {
 	}
 	if p.PinnedWorkspaces == nil {
 		p.PinnedWorkspaces = []string{}
+	}
+	if p.PinnedAssistants == nil {
+		p.PinnedAssistants = []string{}
 	}
 	if p.Later == nil {
 		p.Later = []string{}
@@ -117,6 +122,10 @@ func (m *Manager) UpdatePrefs(op, id string) (SidebarPrefs, error) {
 		p.PinnedWorkspaces = addUnique(p.PinnedWorkspaces, id)
 	case "unpinWorkspace":
 		p.PinnedWorkspaces = without(p.PinnedWorkspaces, id)
+	case "pinAssistant":
+		p.PinnedAssistants = addUnique(p.PinnedAssistants, id)
+	case "unpinAssistant":
+		p.PinnedAssistants = without(p.PinnedAssistants, id)
 	case "hide":
 		p.Hidden = addUniqueMax(p.Hidden, id, hiddenLimit)
 		p.PinnedSessions = without(p.PinnedSessions, id)

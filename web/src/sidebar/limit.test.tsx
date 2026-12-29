@@ -120,6 +120,19 @@ describe("a folded session list in the sidebar", () => {
     expect(buttons(12, 20)).not.toContain(" more<");
     expect(buttons(12, 20)).toContain("Show less");
     expect(buttons(5, 5)).toBe("");
+    // Two at first, of four: the others are turned off.
+    const few = (limit: number, shown: number) =>
+      renderToStaticMarkup(
+        <ShowMoreLess
+          total={4}
+          first={2}
+          limit={limit}
+          shown={shown}
+          setLimit={() => {}}
+        />,
+      );
+    expect(few(5, 2)).toContain("Show 2 more");
+    expect(few(20, 4)).toContain("Show less");
     expect(buttons(40, 5, true)).toBe("");
   });
 

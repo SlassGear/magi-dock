@@ -1,10 +1,10 @@
 // How the sidebar folds a long list of sessions: a project's, an
 // assistant's, a session's subsessions, a project's related sessions and the
-// Other groups all show their newest LIST_SHOWN first, Show more adds
+// Other groups, Pinned and the assistants themselves all show their first LIST_SHOWN, Show more adds
 // LIST_STEP at a time and Show less folds them back. The open session and
 // every session that needs the user stay listed past the limit, and a search
-// shows every match. Pinned and Active are not folded: what is there was
-// pinned, or runs or waits for the user.
+// shows every match. Active is not folded: what is there runs or waits
+// for the user.
 export const LIST_SHOWN = 5;
 export const LIST_STEP = 15;
 
@@ -30,6 +30,7 @@ export function ShowMoreLess({
   setLimit,
   shown = Math.min(total, limit),
   depth = 1,
+  first = LIST_SHOWN,
   all = false,
 }: {
   total: number;
@@ -39,6 +40,9 @@ export function ShowMoreLess({
   // the limit are already there); the first limit when left out.
   shown?: number;
   depth?: number;
+  // How many the folded list starts with, if fewer than LIST_SHOWN though
+  // there are more (assistants turned off).
+  first?: number;
   // Searching: every item is shown, nothing to fold.
   all?: boolean;
 }) {
@@ -56,7 +60,7 @@ export function ShowMoreLess({
           Show {Math.min(LIST_STEP, total - shown)} more
         </button>
       )}
-      {limit > LIST_SHOWN && total > LIST_SHOWN && (
+      {limit > LIST_SHOWN && total > first && (
         <button
           type="button"
           className="show-more"

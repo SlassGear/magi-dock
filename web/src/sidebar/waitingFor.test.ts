@@ -58,38 +58,96 @@ describe("the Assistants heading and its rows", () => {
     at("/a", "root", "question"),
   ];
   it("counts what the listed rows' bells add up to", () => {
-    const v = assistantRows(assistants, nodes, { mail: { count: 1 } }, false);
+    const v = assistantRows(assistants, nodes, { mail: { count: 1 } });
     expect(v.listed.map((r) => [r.assistant.dir, r.wait.count])).toEqual([
       ["mail", 2],
       ["old", 1],
     ]);
     expect(v.waiting).toBe(3);
-    expect(v.folded).toBe(1);
+    // The third is turned off: behind Show more.
+    expect([v.total, v.first]).toEqual([3, 2]);
   });
   it("hands each row its runs under way, which wait for no one", () => {
     const run = { routine: "r", name: "Check mail", run: {} } as RunningRun;
-    const v = assistantRows(
-      assistants,
-      nodes,
-      { idle: { count: 0, running: [run] } },
-      false,
-    );
+    const v = assistantRows(assistants, nodes, {
+      idle: { count: 0, running: [run] },
+    });
     const idle = v.listed.find((r) => r.assistant.dir === "idle");
     // Turned off and nothing waits: folded away, running or not.
     expect(idle).toBeUndefined();
-    const on = assistantRows(
-      [{ dir: "news", path: "/a/news" }],
-      [],
-      { news: { count: 0, running: [run] } },
-      false,
-    );
+    const on = assistantRows([{ dir: "news", path: "/a/news" }], [], {
+      news: { count: 0, running: [run] },
+    });
     expect(on.listed[0].running).toEqual([run]);
     expect(on.listed[0].wait.count).toBe(0);
     expect(on.waiting).toBe(0);
   });
-  it("lists every assistant once shown", () => {
-    const v = assistantRows(assistants, nodes, {}, true);
-    expect(v.listed).toHaveLength(3);
-    expect(v.folded).toBe(0);
+  it("lists every assistant once shown, those turned off last", () => {
+    const v = assistantRows(assistants, [], {}, { limit: 20 });
+    expect(v.listed.map((r) => r.assistant.dir)).toEqual([
+      "mail",
+      "old",
+      "idle",
+    ]);
+  });
+
+  const many = ["main", "a", "b", "c", "d", "e", "f"].map((dir) => ({
+    dir,
+    path: "/a/" + dir,
+  }));
+  const used = (dir: string, updated: string, over = {}) =>
+    ({
+      session: { id: dir + updated, cwd: "/a/" + dir, updated, ...over },
+      children: [],
+    }) as unknown as Node;
+  const dirs = (v: { listed: { assistant: { dir: string } }[] }) =>
+    v.listed.map((r) => r.assistant.dir).join("");
+  const history = [
+    used("a", "2026-01-01"),
+    used("b", "2026-01-02"),
+    // The newest of its sessions counts, wherever it stands.
+    used("c", "2026-01-01", { status: "error" }),
+    used("d", "2026-01-01"),
+    used("d", "2026-01-05"),
+    used("f", "2026-01-04"),
+  ];
+
+  it("puts Moss first, then pins, then activity, five at first", () => {
+    const v = assistantRows(many, history, {});
+    expect(dirs(v)).toBe("maincdfb");
+    expect([v.total, v.first]).toEqual([7, 5]);
+    expect(dirs(assistantRows(many, history, {}, { limit: 20 }))).toBe(
+      "maincdfbae",
+    );
+    // Pins keep their order; one never used comes too.
+    const pinned = ["e", "a"];
+    expect(dirs(assistantRows(many, history, {}, { pinned }))).toBe("maineacd");
+    // Those that need the user, then those at work, lead among the pins and
+    // among the rest.
+    const runs = {
+      a: { count: 1 },
+      f: { count: 0, running: [{} as RunningRun] },
+      b: { count: 1 },
+    };
+    expect(
+      dirs(assistantRows(many, history, runs, { pinned, limit: 20 })),
+    ).toBe("mainaebfcd");
+  });
+
+  it("keeps the open one and those that need the user past the limit", () => {
+    expect(dirs(assistantRows(many, history, {}, { open: "e" }))).toBe(
+      "maincdfbe",
+    );
+    const pinned = ["b", "c", "d", "e", "f"];
+    const v = assistantRows(many, [], { a: { count: 1 } }, { pinned });
+    expect(dirs(v)).toBe("mainbcdea");
+    expect(v.waiting).toBe(1);
+  });
+
+  it("folds none away while searching, but those off without a match", () => {
+    const all = [...many, { dir: "x", path: "/a/x", enabled: false }];
+    const opts = { searching: true };
+    expect(assistantRows(all, [], {}, opts).listed).toHaveLength(7);
+    expect(dirs(assistantRows(all, [used("x", "")], {}, opts))).toMatch(/x$/);
   });
 });

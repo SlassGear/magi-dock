@@ -393,17 +393,6 @@ func TestAssistantsOrderAndTurningOff(t *testing.T) {
 	if got := dirs(); got != "main,calendar,code-reviewer,zeta" {
 		t.Fatalf("order: %s", got)
 	}
-	// The dragged order; Moss stays first whatever it says.
-	if err := m.SetAssistantOrder([]string{"zeta", "main", "calendar"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := dirs(); got != "main,zeta,calendar,code-reviewer" {
-		t.Fatalf("dragged: %s", got)
-	}
-	if err := m.SetAssistantOrder([]string{"../x"}); err == nil {
-		t.Fatal("a bad folder was accepted")
-	}
-
 	// Turning off writes enabled = false after the agent line, pauses its
 	// routines and refuses messages; Moss cannot be turned off.
 	off, on := false, true

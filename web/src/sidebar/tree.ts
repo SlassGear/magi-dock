@@ -32,6 +32,8 @@ export type Session = {
 export type Prefs = {
   pinnedSessions: string[];
   pinnedWorkspaces: string[];
+  // Assistants (folders) kept under Moss.
+  pinnedAssistants: string[];
   // Sessions put aside for later, the last one put there at the end.
   later: string[];
   hidden: string[];
@@ -41,6 +43,7 @@ export type Prefs = {
 export const emptyPrefs = (): Prefs => ({
   pinnedSessions: [],
   pinnedWorkspaces: [],
+  pinnedAssistants: [],
   later: [],
   hidden: [],
   aliases: {},
@@ -53,6 +56,8 @@ export type PrefsOp =
   | "unsaveLater"
   | "pinWorkspace"
   | "unpinWorkspace"
+  | "pinAssistant"
+  | "unpinAssistant"
   | "hide"
   | "unhide";
 
@@ -83,6 +88,10 @@ export function applyOp(p: Prefs, op: PrefsOp, id: string): Prefs {
       return { ...p, pinnedWorkspaces: add(p.pinnedWorkspaces) };
     case "unpinWorkspace":
       return { ...p, pinnedWorkspaces: drop(p.pinnedWorkspaces) };
+    case "pinAssistant":
+      return { ...p, pinnedAssistants: add(p.pinnedAssistants) };
+    case "unpinAssistant":
+      return { ...p, pinnedAssistants: drop(p.pinnedAssistants) };
     case "hide":
       return {
         ...p,
@@ -205,7 +214,7 @@ export type Project = {
   nodes: Node[];
   children: Project[];
   // Child folders and own sessions in display order: pinned folders, other
-  // folders, then sessions, each newest activity first.
+  // folders, then sessions (urgency), each newest activity first.
   entries: Entry[];
   // Sessions launched elsewhere whose tool calls touched this project.
   related: Node[];
@@ -244,6 +253,24 @@ const atWork = (s: Session) =>
 export const needsYou = (n: Node): boolean =>
   !!n.session.attention || n.children.some(needsYou);
 
+// Something happens in it: at work, in the background too, or its engine
+// failed.
+const happening = (s: Session) =>
+  atWork(s) || !!s.background || s.status === "error";
+
+// Every list of sessions puts those that need the user first (0), then those
+// where something happens (1), in them or in a subsession, then the rest (2).
+export const urgency = (n: Node): number =>
+  needsYou(n)
+    ? 0
+    : happening(n.session) || n.children.some((c) => urgency(c) < 2)
+      ? 1
+      : 2;
+const urgentFirst =
+  (then: (a: Node, b: Node) => number) =>
+  (a: Node, b: Node): number =>
+    urgency(a) - urgency(b) || then(a, b);
+
 // Sessions waiting for the user come first, then those at work.
 const activeRank = (s: Session) =>
   s.attention
@@ -276,8 +303,9 @@ export function buildSidebar(
   const visible = (s: Session) =>
     (opts.showHidden || !hidden.has(s.id)) &&
     (opts.showArchived || !s.archived);
-  const byUpdated = (a: Node, b: Node) =>
-    b.session.updated.localeCompare(a.session.updated);
+  const byUpdated = urgentFirst((a, b) =>
+    b.session.updated.localeCompare(a.session.updated),
+  );
 
   // Session tree: children attach to an existing parent, orphans become roots.
   const nodes = new Map<string, Node>();
@@ -426,6 +454,10 @@ export function buildSidebar(
     if (pa !== pb) return pa < pb ? -1 : 1;
     // Folders before sessions, so a project's subfolders stay in one place.
     if (a.kind !== b.kind) return a.kind === "project" ? -1 : 1;
+    if (a.kind === "session" && b.kind === "session") {
+      const by = urgency(a.node) - urgency(b.node);
+      if (by) return by;
+    }
     if (!a.latest !== !b.latest) return a.latest ? -1 : 1;
     return b.latest.localeCompare(a.latest) || label(a).localeCompare(label(b));
   };
@@ -434,8 +466,8 @@ export function buildSidebar(
       .filter((p) => parentOf.get(p) === path)
       .map(build)
       .filter((x): x is Project => !!x);
-    const list = (own.get(path) ?? []).sort((a, b) =>
-      activity(b).localeCompare(activity(a)),
+    const list = (own.get(path) ?? []).sort(
+      urgentFirst((a, b) => activity(b).localeCompare(activity(a))),
     );
     const rel = (related.get(path) ?? []).sort(byUpdated);
     const pinned = pinnedWs.includes(path);
@@ -514,7 +546,8 @@ export function buildSidebar(
       .reverse()
       .map((id) => nodes.get(id))
       .map((n) => (n && !underLater(n) ? filter(n) : null))
-      .filter((n): n is Node => !!n),
+      .filter((n): n is Node => !!n)
+      .sort(urgentFirst(() => 0)),
     chats: [],
     automated: [],
     temporary: [],
@@ -540,7 +573,8 @@ export function buildSidebar(
   // Pinned sessions keep their subsessions under them, as in projects.
   const pinned = prefs.pinnedSessions
     .map((id) => flat.find((n) => n.session.id === id))
-    .filter((n): n is Node => !!n);
+    .filter((n): n is Node => !!n)
+    .sort(urgentFirst(() => 0));
   // Subsessions (subagents) stay under their parent here too: a session is
   // listed when it is active or one of its subsessions is at work or needs
   // you, with those subsessions under it, ranked by the most urgent of them.
@@ -557,9 +591,7 @@ export function buildSidebar(
     const listed = sub
       ? atWork(n.session)
       : inLater.has(n.session.id)
-        ? atWork(n.session) ||
-          !!n.session.background ||
-          n.session.status === "error"
+        ? happening(n.session)
         : isActive(n.session);
     if (!kids.length && !(listed && matches(n.session))) return null;
     return { ...n, children: kids };
