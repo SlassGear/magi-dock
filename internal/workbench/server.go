@@ -918,6 +918,7 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			bad(w, err)
 			return
 		}
+		m.markFailed(v)
 		if q := r.URL.Query(); q.Has("since") {
 			// What changed since the list the page has (sessionlist.go).
 			d, err := s.lists.delta(v, q.Get("since"))

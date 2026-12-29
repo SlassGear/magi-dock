@@ -117,6 +117,7 @@ func (m *Manager) forgetDeleted(id string) error {
 	m.prefsMu.Lock()
 	p := m.Prefs()
 	p.PinnedSessions = without(p.PinnedSessions, id)
+	p.Later = without(p.Later, id)
 	p.Hidden = without(p.Hidden, id)
 	delete(p.Aliases, id)
 	err := m.savePrefs(p)
@@ -444,6 +445,7 @@ func (m *Manager) FolderSessions(folder, op string, dryRun bool) (FolderResult, 
 		for _, id := range hide {
 			p.Hidden = addUniqueMax(p.Hidden, id, hiddenLimit)
 			p.PinnedSessions = without(p.PinnedSessions, id)
+			p.Later = without(p.Later, id)
 		}
 		err := m.savePrefs(p)
 		m.prefsMu.Unlock()

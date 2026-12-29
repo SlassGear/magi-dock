@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -9,10 +10,12 @@ import (
 // SidebarPrefs is workbench-only organisation of native sessions. It never
 // changes native records; aliases only affect how titles are displayed.
 type SidebarPrefs struct {
-	PinnedSessions   []string          `json:"pinnedSessions"`
-	PinnedWorkspaces []string          `json:"pinnedWorkspaces"`
-	Hidden           []string          `json:"hidden"`
-	Aliases          map[string]string `json:"aliases"`
+	PinnedSessions   []string `json:"pinnedSessions"`
+	PinnedWorkspaces []string `json:"pinnedWorkspaces"`
+	// Sessions put aside for later, the last one put there at the end.
+	Later   []string          `json:"later"`
+	Hidden  []string          `json:"hidden"`
+	Aliases map[string]string `json:"aliases"`
 }
 
 const prefsLimit = 200
@@ -22,6 +25,10 @@ const prefsLimit = 200
 // would come back to the sidebar.
 const hiddenLimit = 20000
 
+// laterLimit is as generous: a session dropped from Later is one the user
+// meant to find again.
+const laterLimit = hiddenLimit
+
 func (m *Manager) Prefs() SidebarPrefs {
 	var p SidebarPrefs
 	m.store.readSetting("sidebar", &p)
@@ -30,6 +37,9 @@ func (m *Manager) Prefs() SidebarPrefs {
 	}
 	if p.PinnedWorkspaces == nil {
 		p.PinnedWorkspaces = []string{}
+	}
+	if p.Later == nil {
+		p.Later = []string{}
 	}
 	if p.Hidden == nil {
 		p.Hidden = []string{}
@@ -73,7 +83,7 @@ func (m *Manager) savePrefs(p SidebarPrefs) error {
 	return nil
 }
 
-// UpdatePrefs applies one pin / hide operation atomically.
+// UpdatePrefs applies one pin / later / hide operation atomically.
 func (m *Manager) UpdatePrefs(op, id string) (SidebarPrefs, error) {
 	id = strings.TrimSpace(id)
 	if id == "" || len(id) > 4096 {
@@ -83,11 +93,26 @@ func (m *Manager) UpdatePrefs(op, id string) (SidebarPrefs, error) {
 	defer m.prefsMu.Unlock()
 	p := m.Prefs()
 	switch op {
+	case "pinSession", "unpinSession", "saveLater", "unsaveLater", "hide", "unhide":
+		// What is kept under the first id may not have moved yet.
+		if named := m.namedID(id); named != id {
+			p.move(id, named)
+			id = named
+		}
+	}
+	switch op {
 	case "pinSession":
 		p.PinnedSessions = addUnique(p.PinnedSessions, id)
+		p.Later = without(p.Later, id)
 		p.Hidden = without(p.Hidden, id)
 	case "unpinSession":
 		p.PinnedSessions = without(p.PinnedSessions, id)
+	case "saveLater":
+		p.Later = addUniqueMax(p.Later, id, laterLimit)
+		p.PinnedSessions = without(p.PinnedSessions, id)
+		p.Hidden = without(p.Hidden, id)
+	case "unsaveLater":
+		p.Later = without(p.Later, id)
 	case "pinWorkspace":
 		p.PinnedWorkspaces = addUnique(p.PinnedWorkspaces, id)
 	case "unpinWorkspace":
@@ -95,12 +120,70 @@ func (m *Manager) UpdatePrefs(op, id string) (SidebarPrefs, error) {
 	case "hide":
 		p.Hidden = addUniqueMax(p.Hidden, id, hiddenLimit)
 		p.PinnedSessions = without(p.PinnedSessions, id)
+		p.Later = without(p.Later, id)
 	case "unhide":
 		p.Hidden = without(p.Hidden, id)
 	default:
 		return p, errors.New("unknown sidebar operation")
 	}
 	return p, m.savePrefs(p)
+}
+
+// namedID is a session's native id when the page still has its first one
+// (its list is read every few seconds).
+func (m *Manager) namedID(id string) string {
+	if strings.Contains(id, ":") {
+		return id
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r := m.find(id); r != nil {
+		return r.session.ID
+	}
+	return id
+}
+
+// prefsMoved keeps a session where the user put it when its agent names it:
+// pinned, hidden, renamed or in Later under its first id (a fork before its
+// first message). From one native id to another (/clear) there are two
+// sessions, and the preferences stay with the first.
+func (m *Manager) prefsMoved(oldID, newID string) {
+	if strings.Contains(oldID, ":") {
+		return
+	}
+	m.prefsMu.Lock()
+	defer m.prefsMu.Unlock()
+	if p := m.Prefs(); p.move(oldID, newID) {
+		_ = m.savePrefs(p)
+	}
+}
+
+// move puts a session's new id where its old one is, and reports whether it
+// was anywhere. Where the user put it under the new id already, that holds.
+func (p *SidebarPrefs) move(oldID, newID string) bool {
+	changed := false
+	lists := []*[]string{&p.PinnedSessions, &p.Later, &p.Hidden}
+	placed := slices.ContainsFunc(lists, func(l *[]string) bool { return slices.Contains(*l, newID) })
+	for _, list := range lists {
+		at := slices.Index(*list, oldID)
+		if at < 0 {
+			continue
+		}
+		changed = true
+		if placed {
+			*list = without(*list, oldID)
+		} else {
+			(*list)[at] = newID
+		}
+	}
+	if title, ok := p.Aliases[oldID]; ok {
+		delete(p.Aliases, oldID)
+		if _, renamed := p.Aliases[newID]; !renamed {
+			p.Aliases[newID] = title
+		}
+		changed = true
+	}
+	return changed
 }
 
 // Rename changes the native Codex thread name when possible; otherwise (and
@@ -148,6 +231,10 @@ func (m *Manager) Rename(id, title string) (bool, error) {
 	m.prefsMu.Lock()
 	defer m.prefsMu.Unlock()
 	p := m.Prefs()
+	if !strings.Contains(id, ":") && id != s.ID {
+		// Else its first name would come back with prefsMoved.
+		p.move(id, s.ID)
+	}
 	if native || title == "" {
 		delete(p.Aliases, s.ID)
 	} else {
