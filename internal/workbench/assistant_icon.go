@@ -19,7 +19,12 @@ import (
 
 // builtinIcons are the drawings the page has (web/src/components/
 // assistantIcons.ts and the camera, the default).
-var builtinIcons = []string{"camera", "mail", "review", "video", "calendar", "bell", "globe", "chart", "book", "chat", "doc", "toolbox"}
+var builtinIcons = []string{
+	"camera", "mail", "review", "video", "calendar", "bell", "globe", "chart", "book", "chat", "doc", "toolbox",
+	"tasks", "idea", "study", "news", "search", "translate", "terminal", "bug",
+	"rocket", "server", "database", "shield", "flask", "palette", "picture", "music",
+	"gamepad", "money", "shop", "travel", "home", "health", "food", "people",
+}
 
 const (
 	iconFile     = "icon.png"

@@ -7619,6 +7619,12 @@ span.heartbeat.compact {
   gap: 8px;
   min-width: 0;
 }
+/* On a phone the choices take the row's width, under the icon. */
+@media (max-width: 560px) {
+  .icon-picker {
+    flex-direction: column;
+  }
+}
 .icon-grid {
   display: flex;
   flex-wrap: wrap;

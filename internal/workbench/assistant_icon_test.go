@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -22,12 +24,12 @@ func squarePNG(t *testing.T, w, h int) []byte {
 }
 
 func TestAssistantIconIsChecked(t *testing.T) {
-	for _, ok := range []string{"", "camera", "mail", "toolbox", "icon.png", "my-icon_2.png"} {
+	for _, ok := range []string{"", "camera", "mail", "rocket", "icon.png", "my-icon_2.png"} {
 		if err := checkIcon(ok); err != nil {
 			t.Errorf("%q: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"../x.png", "a/b.png", `a\b.png`, ".png", ".hidden.png", "icon.svg", "icon.PNG.exe", "rocket"} {
+	for _, bad := range []string{"../x.png", "a/b.png", `a\b.png`, ".png", ".hidden.png", "icon.svg", "icon.PNG.exe", "unicorn"} {
 		if err := checkIcon(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
@@ -37,6 +39,33 @@ func TestAssistantIconIsChecked(t *testing.T) {
 	writeToml(t, p, "name = \"x\"\nagent = \"codex\"\nicon = \"../secret.png\"")
 	if _, err := readAssistant(p); err == nil || !strings.Contains(err.Error(), "icon") {
 		t.Fatalf("a path outside its folder: %v", err)
+	}
+}
+
+// The names an assistant.toml may give are the drawings the page has, and
+// what new assistants and the create-assistant skill are told of.
+func TestBuiltinIconsAreThePagesDrawings(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "components", "assistantIcons.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	drawn := []string{"camera"}
+	for _, m := range regexp.MustCompile(`(?m)^  (\w+): \{\r?$`).FindAllStringSubmatch(string(src), -1) {
+		drawn = append(drawn, m[1])
+	}
+	if !slices.Equal(drawn, builtinIcons) {
+		t.Fatalf("drawn %v, accepted %v", drawn, builtinIcons)
+	}
+	for _, file := range []string{"each/assistant.toml", "root/skills/create-assistant/SKILL.md"} {
+		text, err := os.ReadFile(filepath.Join("assistant", filepath.FromSlash(file)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range builtinIcons {
+			if !regexp.MustCompile(`\b` + name + `\b`).Match(text) {
+				t.Errorf("%s does not name %s", file, name)
+			}
+		}
 	}
 }
 
@@ -79,8 +108,8 @@ func TestAssistantIconIsChosenUploadedAndRemoved(t *testing.T) {
 	if c := lastCommit(t, dir); !strings.Contains(c, "mail: icon mail") {
 		t.Fatalf("commit %q", c)
 	}
-	rocket := "rocket"
-	if _, err := m.PatchAssistant("mail", AssistantPatch{Icon: &rocket}); err == nil {
+	unicorn := "unicorn"
+	if _, err := m.PatchAssistant("mail", AssistantPatch{Icon: &unicorn}); err == nil {
 		t.Fatal("an unknown drawing was accepted")
 	}
 	// Uploaded: a 128-pixel PNG becomes its icon, file and line committed
