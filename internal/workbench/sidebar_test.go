@@ -133,6 +133,17 @@ func TestSidebarChangeWhileASessionIsNamed(t *testing.T) {
 	m.UpdatePrefs("saveLater", "claude:x")
 	m.prefsMoved("tok", "claude:x")
 	is("by the new id", "", "claude:x")
+	// So does the newer name, and a name taken away.
+	for _, name := range []string{"Final", ""} {
+		m.savePrefs(SidebarPrefs{Aliases: map[string]string{"tok": "Draft"}})
+		if _, err := m.Rename("tok", name); err != nil {
+			t.Fatal(err)
+		}
+		m.prefsMoved("tok", "claude:x")
+		if p := m.Prefs(); p.Aliases["claude:x"] != name || p.Aliases["tok"] != "" {
+			t.Fatalf("renamed %q: %v", name, p.Aliases)
+		}
+	}
 }
 
 func TestAFailedSessionStaysFailedOnThePage(t *testing.T) {

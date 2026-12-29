@@ -178,7 +178,9 @@ func (p *SidebarPrefs) move(oldID, newID string) bool {
 	}
 	if title, ok := p.Aliases[oldID]; ok {
 		delete(p.Aliases, oldID)
-		p.Aliases[newID] = title
+		if _, renamed := p.Aliases[newID]; !renamed {
+			p.Aliases[newID] = title
+		}
 		changed = true
 	}
 	return changed
@@ -229,6 +231,10 @@ func (m *Manager) Rename(id, title string) (bool, error) {
 	m.prefsMu.Lock()
 	defer m.prefsMu.Unlock()
 	p := m.Prefs()
+	if !strings.Contains(id, ":") && id != s.ID {
+		// Else its first name would come back with prefsMoved.
+		p.move(id, s.ID)
+	}
 	if native || title == "" {
 		delete(p.Aliases, s.ID)
 	} else {
