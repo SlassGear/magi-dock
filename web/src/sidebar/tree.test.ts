@@ -815,6 +815,26 @@ describe("sessions where something happens", () => {
     expect(ids(kids("saveLater").projects[0].nodes[0].children)).toEqual(want);
   });
 
+  it("lead among a project's related sessions, listed without children", () => {
+    const at = (id: string, updated: string, over: Partial<Session> = {}) =>
+      s(id, "/w", updated, { related: ["api"], ...over });
+    const m = buildSidebar(
+      [
+        at("codex:new", "2026-01-09"),
+        at("codex:old", "2026-01-01"),
+        s("codex:k", "/w", "2026-01-01", {
+          parentId: "codex:old",
+          attention: "approval",
+        }),
+        s("codex:own", "/w/api", "2026-01-01"),
+      ],
+      emptyPrefs(),
+    );
+    const api = m.projects[0].children[0];
+    expect(ids(api.related)).toEqual(["codex:old", "codex:new"]);
+    expect(api.related[0].children).toEqual([]);
+  });
+
   it("go by the newest of a session and its subsessions in Other", () => {
     const m = buildSidebar(
       [

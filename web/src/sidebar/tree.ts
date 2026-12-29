@@ -437,7 +437,7 @@ export function buildSidebar(
     own.get(ns)?.push(kept);
     for (const name of r.session.related ?? []) {
       const p = ns.replace(/\/$/, "") + "/" + name;
-      related.get(p)?.push({ ...kept, children: [] });
+      related.get(p)?.push(kept);
     }
   }
   const pinnedWs = prefs.pinnedWorkspaces;
@@ -466,7 +466,10 @@ export function buildSidebar(
       .map(build)
       .filter((x): x is Project => !!x);
     const list = (own.get(path) ?? []).sort(byActivity);
-    const rel = (related.get(path) ?? []).sort(byActivity);
+    // Sorted with their subsessions, listed without.
+    const rel = (related.get(path) ?? [])
+      .sort(byActivity)
+      .map((n) => ({ ...n, children: [] }));
     const pinned = pinnedWs.includes(path);
     // A folder with nothing but related sessions adds no information: those
     // sessions already appear in the project they were launched from.

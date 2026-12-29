@@ -161,6 +161,13 @@ describe("the Assistants heading and its rows", () => {
     expect(at("lyon", [], () => true)).toMatch(/x$/);
   });
 
+  it("keeps an assistant whose file has an error in sight", () => {
+    const broken = many.map((a) =>
+      a.dir === "a" ? { ...a, ready: false, error: "unknown key" } : a,
+    );
+    expect(dirs(assistantRows(broken, history, {}))).toBe("maincdfba");
+  });
+
   it("keeps a new assistant in sight until it is used", () => {
     const fresh = { dir: "x", path: "/a/x", ready: false };
     const all = [...many, fresh];

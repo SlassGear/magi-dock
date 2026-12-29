@@ -42,6 +42,9 @@ describe("a folded session list in the sidebar", () => {
     // A subsession's parent stands for it.
     expect(ids(limited(nodes, 5, holding("child"))).at(-1)).toBe("s9");
     expect(limited(nodes, 5, holding("s2"))).toHaveLength(5);
+    // At any depth: a subagent can start its own.
+    const deep = { ...node("p"), children: [node("c", ["grandchild"])] };
+    expect(holdsNode(deep, "grandchild")).toBe(true);
   });
 
   it("keeps every session that needs the user listed past the limit", () => {

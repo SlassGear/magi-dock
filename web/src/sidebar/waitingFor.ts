@@ -44,6 +44,7 @@ export function assistantRows<
     name?: string;
     enabled?: boolean;
     ready?: boolean;
+    error?: string;
   },
 >(
   assistants: A[],
@@ -101,6 +102,7 @@ export function assistantRows<
   const first = Math.min(on.length, LIST_SHOWN);
   const keeps = (r: (typeof rows)[number]) =>
     r.wait.count > 0 ||
+    !!r.assistant.error ||
     // New: its row says that it wants setting up.
     (!r.off && r.assistant.ready === false && !r.nodes.length) ||
     !!keep?.(r.assistant.dir, r.nodes.length);

@@ -70,6 +70,7 @@ import {
   relativeTime,
   resumeCommand,
   shortPath,
+  urgency,
   type Node,
   type Prefs,
   type PrefsOp,
@@ -1130,9 +1131,9 @@ function AssistantRow({
   );
 }
 
-// Whether the session is n's, or one of its subsessions.
+// Whether the session is n's, or one of its subsessions, at any depth.
 export function holdsNode(n: Node, id?: string | null): boolean {
-  return n.session.id === id || n.children.some((c) => c.session.id === id);
+  return n.session.id === id || n.children.some((c) => holdsNode(c, id));
 }
 
 // What a folded list keeps past its limit: the open session, and every one
@@ -1370,7 +1371,8 @@ export function Sidebar({
   const pinnedShown = limited(
     model.pinned,
     pinnedLimit,
-    (n) => keepsRow(n, "pinned", actions),
+    // Those at work are not under Active, so none may be out of sight here.
+    (n) => urgency(n) < 2 || keepsRow(n, "pinned", actions),
     model.searching,
   );
   const projectOf = (n: Node) =>
