@@ -1143,6 +1143,22 @@ func (m *Manager) NativeList() ([]Session, error) {
 	return list, nil
 }
 
+// markFailed lists a session whose engine failed as failed, as its live
+// event said, until it is used again or its state here is dropped
+// (evictIdle). For the page only: to the rest of the workbench it is asleep.
+func (m *Manager) markFailed(list []Session) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, s := range list {
+		if s.Status != "sleeping" {
+			continue
+		}
+		if r := m.find(s.ID); r != nil && r.proc == nil && r.session.Status == "error" {
+			list[i].Status = "error"
+		}
+	}
+}
+
 func (c *NativeCatalog) Workspaces() ([]string, error) {
 	list, err := c.List()
 	if err != nil {

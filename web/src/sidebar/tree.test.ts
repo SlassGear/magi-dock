@@ -656,6 +656,12 @@ describe("Later", () => {
     expect(ids(m.other.later)).toEqual(["codex:a", "codex:d"]);
     expect(ids(m.other.later[0].children)).toEqual(["codex:a1"]);
     expect(ids(m.projects[0].nodes)).toContain("codex:a");
+    // A subsession is listed alone, but under its parent if that is there.
+    const both = later("codex:a", "codex:a1");
+    const list = (p = both) => buildSidebar(sessions, p).other.later;
+    expect(ids(list())).toEqual(["codex:a"]);
+    expect(ids(list()[0].children)).toEqual(["codex:a1"]);
+    expect(ids(list(later("codex:a1")))).toEqual(["codex:a1"]);
   });
 
   it("takes sessions out of the other groups of Other", () => {

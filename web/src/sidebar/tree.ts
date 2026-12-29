@@ -500,11 +500,16 @@ export function buildSidebar(
     .flatMap((e) => (e.kind === "project" ? [e.project] : []));
 
   const inLater = new Set(prefs.later);
+  // Under a parent that is in Later too, a session is not listed again.
+  const underLater = (n: Node): boolean => {
+    const parent = n.session.parentId && nodes.get(n.session.parentId);
+    return !!parent && (inLater.has(parent.session.id) || underLater(parent));
+  };
   const other: OtherGroups = {
     later: [...prefs.later]
       .reverse()
       .map((id) => nodes.get(id))
-      .map((n) => n && filter(n))
+      .map((n) => (n && !underLater(n) ? filter(n) : null))
       .filter((n): n is Node => !!n),
     chats: [],
     automated: [],

@@ -106,6 +106,26 @@ func TestPrefsFollowASessionToItsNativeID(t *testing.T) {
 	}
 }
 
+func TestAFailedSessionStaysFailedOnThePage(t *testing.T) {
+	m, p := fixture(t)
+	for id, r := range map[string]*runtime{
+		"codex:failed": {session: Session{Status: "error"}},
+		"codex:asleep": {session: Session{Status: "sleeping"}},
+		"codex:held":   {session: Session{Status: "error"}},
+		"codex:loaded": {session: Session{Status: "error"}, proc: p},
+	} {
+		r.session.ID = id
+		m.sessions[id] = r
+	}
+	list := []Session{{ID: "codex:failed", Status: "sleeping"}, {ID: "codex:asleep", Status: "sleeping"}, {ID: "codex:held", Status: "external"}, {ID: "codex:loaded", Status: "sleeping"}, {ID: "codex:unknown", Status: "sleeping"}}
+	m.markFailed(list)
+	for i, want := range []string{"error", "sleeping", "external", "sleeping", "sleeping"} {
+		if list[i].Status != want {
+			t.Errorf("%s: %s, want %s", list[i].ID, list[i].Status, want)
+		}
+	}
+}
+
 func TestSidebarPrefsConcurrentUpdates(t *testing.T) {
 	m, _ := fixture(t)
 	var wg sync.WaitGroup
