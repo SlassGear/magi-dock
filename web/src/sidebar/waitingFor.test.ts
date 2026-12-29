@@ -107,8 +107,11 @@ describe("the Assistants heading and its rows", () => {
     used("b", "2026-01-02"),
     // The newest of its sessions counts, wherever it stands.
     used("c", "2026-01-01", { status: "error" }),
-    used("d", "2026-01-01"),
-    used("d", "2026-01-05"),
+    // So does a subsession's.
+    {
+      ...used("d", "2026-01-01"),
+      children: [used("d", "2026-01-05")],
+    } as unknown as Node,
     used("f", "2026-01-04"),
   ];
 
@@ -135,9 +138,9 @@ describe("the Assistants heading and its rows", () => {
   });
 
   it("keeps the open one and those that need the user past the limit", () => {
-    expect(dirs(assistantRows(many, history, {}, { open: "e" }))).toBe(
-      "maincdfbe",
-    );
+    expect(
+      dirs(assistantRows(many, history, {}, { keep: (d) => d === "e" })),
+    ).toBe("maincdfbe");
     const pinned = ["b", "c", "d", "e", "f"];
     const v = assistantRows(many, [], { a: { count: 1 } }, { pinned });
     expect(dirs(v)).toBe("mainbcdea");

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { LIST_SHOWN, LIST_STEP, ShowMoreLess, limited } from "./limit";
-import { holdsNode, keepsNode } from "./Sidebar";
+import { holdsNode, inHand, keepsNode } from "./Sidebar";
 import type { Node } from "./tree";
 
 const node = (id: string, children: string[] = []) =>
@@ -79,6 +79,15 @@ describe("a folded session list in the sidebar", () => {
       "s4",
       "s9",
     ]);
+  });
+
+  it("keeps a row being renamed or with an open menu, in its list only", () => {
+    const at = (over = {}) => ({ menu: null, editing: null, ...over });
+    const kept = (scope: string, a: ReturnType<typeof at>) =>
+      ids(limited(nodes, 5, (n) => inHand(n, scope, a))).slice(5);
+    expect(kept("pinned", at({ editing: "pinned:s7" }))).toEqual(["s7"]);
+    expect(kept("pinned", at({ menu: "pinned:child" }))).toEqual(["s9"]);
+    expect(kept("tree", at({ menu: "pinned:s7" }))).toEqual([]);
   });
 
   it("shows every item while searching", () => {

@@ -64,6 +64,7 @@ import { readStored, writeStored } from "../lib/stored";
 import { LIST_SHOWN, ShowMoreLess, limited } from "./limit";
 import { assistantRows, waitingFor } from "./waitingFor";
 import {
+  activityOf,
   buildSidebar,
   deletable,
   relativeTime,
@@ -265,7 +266,7 @@ const SessionRow = memo(function SessionRow({
   const kids = limited(
     node.children,
     limit,
-    (c) => keepsNode(c, actions.activeId),
+    (c) => keepsRow(c, scope, actions),
     !!actions.query,
   );
   const ref = useRef<HTMLDivElement>(null);
@@ -491,7 +492,7 @@ function ProjectNode({
   const related = limited(
     project.related,
     relatedLimit,
-    (n) => keepsNode(n, actions.activeId),
+    (n) => keepsRow(n, "related:" + project.path, actions),
     forceOpen,
   );
   const [relatedOpen, setRelatedOpen] = useState(false);
@@ -514,7 +515,7 @@ function ProjectNode({
     (e) =>
       e.kind === "project"
         ? holds(e.project, actions.activeId) || waitsIn(e.project)
-        : keepsNode(e.node, actions.activeId),
+        : keepsRow(e.node, "tree", actions),
     forceOpen,
   );
   const pinOp: PrefsOp = project.pinned ? "unpinWorkspace" : "pinWorkspace";
@@ -747,7 +748,7 @@ function OtherGroup({
   const shown = limited(
     nodes,
     limit,
-    (n) => keepsNode(n, actions.activeId),
+    (n) => keepsRow(n, id, actions),
     forceOpen,
   );
   return (
@@ -805,6 +806,8 @@ function AssistantRow({
   actions,
   onOpen,
   open: isOpen,
+  unfolded,
+  onUnfold,
   installed,
   runs = 0,
   reports = 0,
@@ -816,6 +819,9 @@ function AssistantRow({
   onOpen: (dir: string) => void;
   // It is the assistant open now: highlighted.
   open: boolean;
+  // Its sessions are listed under it.
+  unfolded: boolean;
+  onUnfold: (dir: string, open: boolean) => void;
   installed?: Partial<Record<AgentId, boolean>>;
   // Its routine runs waiting for approval: shown first, like a session
   // that needs the user.
@@ -826,25 +832,27 @@ function AssistantRow({
   // bell, or alone.
   running?: RunningRun[];
 }) {
-  const [open, setOpen] = useState(false);
   const [limit, setLimit] = useState(LIST_SHOWN);
   // Searching: its matching sessions are listed, all of them, as a
   // project's are.
   const searching = !!actions.query && nodes.length > 0;
-  const listed = open || searching;
+  const listed = unfolded || searching;
   const items = limited(
     nodes,
     limit,
-    (n) => keepsNode(n, actions.activeId),
+    (n) => keepsRow(n, "assistants", actions),
     searching,
   );
   const [anchor, setAnchor] = useState<Element | null>(null);
   const menuKey = "assistant:" + a.dir;
-  const latest = nodes[0]?.session;
+  const latest = nodes.reduce<Node | undefined>(
+    (v, n) => (v && activityOf(v) >= activityOf(n) ? v : n),
+    undefined,
+  );
   // Its sessions and routine runs waiting for the user: one bell; else
   // its latest session's state.
   const wait = waitingFor(nodes, runs, reports);
-  const shown = latest;
+  const shown = latest?.session;
   const runTitle = running
     .map(
       (r) =>
@@ -902,7 +910,7 @@ function AssistantRow({
               listed ? "Hide its sessions" : `Show its ${nodes.length} sessions`
             }
             aria-expanded={listed}
-            onClick={() => setOpen(!listed)}
+            onClick={() => onUnfold(a.dir, !listed)}
           >
             <ChevronRight size={12} className={listed ? "chev open" : "chev"} />
           </button>
@@ -969,7 +977,7 @@ function AssistantRow({
               {a.error
                 ? "error"
                 : latest
-                  ? relativeTime(latest.updated, actions.now)
+                  ? relativeTime(activityOf(latest), actions.now)
                   : ""}
             </span>
           )}
@@ -1132,6 +1140,25 @@ export function holdsNode(n: Node, id?: string | null): boolean {
 export const keepsNode = (n: Node, id?: string | null): boolean =>
   holdsNode(n, id) || needsYou(n);
 
+// Whether the row, or one under it, is being renamed or has its menu open in
+// this list (a row's key is its list and its session): it must not go while
+// the user is at it.
+export const inHand = (
+  n: Node,
+  scope: string,
+  at: { menu: string | null; editing: string | null },
+): boolean => {
+  const key = scope + ":" + n.session.id;
+  return (
+    at.menu === key ||
+    at.editing === key ||
+    n.children.some((c) => inHand(c, scope, at))
+  );
+};
+
+const keepsRow = (n: Node, scope: string, actions: Actions): boolean =>
+  keepsNode(n, actions.activeId) || inHand(n, scope, actions);
+
 function needsYouBadge(nodes: Node[]) {
   return countBadge(nodes.filter(needsYou).length);
 }
@@ -1243,6 +1270,7 @@ export function Sidebar({
   const [showArchived, setShowArchived] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
   const [assistantLimit, setAssistantLimit] = useState(LIST_SHOWN);
+  const [unfolded, setUnfolded] = useState<string[]>([]);
   const [pinnedLimit, setPinnedLimit] = useState(LIST_SHOWN);
   const offCount = assistants.filter((a) => a.enabled === false).length;
   const hasMoss = mossIn(assistants);
@@ -1293,15 +1321,12 @@ export function Sidebar({
   const rows = assistantRows(assistants, model.assistants, waitingRuns, {
     pinned: prefs.pinnedAssistants,
     limit: assistantLimit,
-    open: openAssistantDir,
+    keep: (dir) =>
+      dir === openAssistantDir ||
+      unfolded.includes(dir) ||
+      menu === "assistant:" + dir,
     searching: model.searching,
   });
-  const pinnedShown = limited(
-    model.pinned,
-    pinnedLimit,
-    (n) => keepsNode(n, activeId),
-    model.searching,
-  );
   const names = useMemo(
     () => new Map(model.projects.map((p) => [p.path, p.name])),
     [model.projects],
@@ -1341,6 +1366,12 @@ export function Sidebar({
       onNew,
       query,
     ],
+  );
+  const pinnedShown = limited(
+    model.pinned,
+    pinnedLimit,
+    (n) => keepsRow(n, "pinned", actions),
+    model.searching,
   );
   const projectOf = (n: Node) =>
     names.get(n.session.workspace || n.session.cwd);
@@ -1477,6 +1508,12 @@ export function Sidebar({
                 actions={actions}
                 onOpen={onOpenAssistant}
                 open={r.assistant.dir === openAssistantDir}
+                unfolded={unfolded.includes(r.assistant.dir)}
+                onUnfold={(dir, open) =>
+                  setUnfolded((v) =>
+                    open ? [...v, dir] : v.filter((d) => d !== dir),
+                  )
+                }
                 installed={installedAgents}
                 runs={r.runs}
                 reports={r.reports}

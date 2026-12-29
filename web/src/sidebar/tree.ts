@@ -266,20 +266,20 @@ export const urgency = (n: Node): number =>
     : happening(n.session) || n.children.some((c) => urgency(c) < 2)
       ? 1
       : 2;
+// A session is as recent as its newest subsession.
+export const activityOf = (n: Node): string =>
+  n.children
+    .map(activityOf)
+    .reduce((a, b) => (b > a ? b : a), n.session.updated);
 const urgentFirst =
   (then: (a: Node, b: Node) => number) =>
   (a: Node, b: Node): number =>
     urgency(a) - urgency(b) || then(a, b);
 
-// Sessions waiting for the user come first, then those at work.
+// The same in Active, which has those only loaded before those open in
+// another client.
 const activeRank = (s: Session) =>
-  s.attention
-    ? -1
-    : BUSY.includes(s.status) || s.status === "external_running"
-      ? 0
-      : s.status === "external"
-        ? 2
-        : 1;
+  s.attention ? -1 : happening(s) ? 0 : s.status === "external" ? 2 : 1;
 const originOf = (s: Session) => s.origin || "project";
 const within = (path: string, root: string) =>
   path.startsWith(root.replace(/\/$/, "") + "/");
@@ -303,9 +303,14 @@ export function buildSidebar(
   const visible = (s: Session) =>
     (opts.showHidden || !hidden.has(s.id)) &&
     (opts.showArchived || !s.archived);
-  const byUpdated = urgentFirst((a, b) =>
-    b.session.updated.localeCompare(a.session.updated),
+  const byActivity = urgentFirst((a, b) =>
+    activityOf(b).localeCompare(activityOf(a)),
   );
+  // With its subsessions in order, at any depth.
+  const arranged = (n: Node): Node => ({
+    ...n,
+    children: n.children.map(arranged).sort(byActivity),
+  });
 
   // Session tree: children attach to an existing parent, orphans become roots.
   const nodes = new Map<string, Node>();
@@ -417,7 +422,7 @@ export function buildSidebar(
     const kids = n.children
       .map(filter)
       .filter((x): x is Node => !!x)
-      .sort(byUpdated);
+      .sort(byActivity);
     if (!tokens.length || matches(n.session) || kids.length)
       return { ...n, children: kids };
     return null;
@@ -436,12 +441,6 @@ export function buildSidebar(
     }
   }
   const pinnedWs = prefs.pinnedWorkspaces;
-  // A session is as recent as its newest subsession.
-  const activity = (n: Node) =>
-    n.children.reduce(
-      (v, c) => (c.session.updated > v ? c.session.updated : v),
-      n.session.updated,
-    );
   const pinRank = (e: Entry) =>
     e.kind === "project" && e.project.pinned
       ? pinnedWs.indexOf(e.project.path)
@@ -466,10 +465,8 @@ export function buildSidebar(
       .filter((p) => parentOf.get(p) === path)
       .map(build)
       .filter((x): x is Project => !!x);
-    const list = (own.get(path) ?? []).sort(
-      urgentFirst((a, b) => activity(b).localeCompare(activity(a))),
-    );
-    const rel = (related.get(path) ?? []).sort(byUpdated);
+    const list = (own.get(path) ?? []).sort(byActivity);
+    const rel = (related.get(path) ?? []).sort(byActivity);
     const pinned = pinnedWs.includes(path);
     // A folder with nothing but related sessions adds no information: those
     // sessions already appear in the project they were launched from.
@@ -483,7 +480,7 @@ export function buildSidebar(
       ...list.map((node): Entry => ({
         kind: "session",
         node,
-        latest: activity(node),
+        latest: activityOf(node),
       })),
     ].sort(compare);
     const latest = entries.reduce((v, e) => (e.latest > v ? e.latest : v), "");
@@ -565,15 +562,16 @@ export function buildSidebar(
         : other.chats
     ).push(kept);
   }
-  other.chats.sort(byUpdated);
-  other.automated.sort(byUpdated);
-  other.temporary.sort(byUpdated);
+  other.chats.sort(byActivity);
+  other.automated.sort(byActivity);
+  other.temporary.sort(byActivity);
 
   const flat = [...nodes.values()].filter((n) => matches(n.session));
   // Pinned sessions keep their subsessions under them, as in projects.
   const pinned = prefs.pinnedSessions
     .map((id) => flat.find((n) => n.session.id === id))
     .filter((n): n is Node => !!n)
+    .map(arranged)
     .sort(urgentFirst(() => 0));
   // Subsessions (subagents) stay under their parent here too: a session is
   // listed when it is active or one of its subsessions is at work or needs
@@ -587,7 +585,8 @@ export function buildSidebar(
     if (inPinned.has(n.session.id)) return null;
     const kids = n.children
       .map((c) => family(c, true))
-      .filter((x): x is Node => !!x);
+      .filter((x): x is Node => !!x)
+      .sort(byActivity);
     const listed = sub
       ? atWork(n.session)
       : inLater.has(n.session.id)
@@ -601,10 +600,6 @@ export function buildSidebar(
       isActive(n.session) ? activeRank(n.session) : 9,
       ...n.children.map(rankOf),
     );
-  const latestOf = (n: Node): string =>
-    n.children
-      .map(latestOf)
-      .reduce((a, b) => (b > a ? b : a), n.session.updated);
   // Assistants' sessions are listed under their assistant only, never with
   // the other sessions here; the Assistants section shows their state.
   const active = roots
@@ -612,13 +607,14 @@ export function buildSidebar(
     .map((n) => family(n))
     .filter((n): n is Node => !!n)
     .sort(
-      (a, b) => rankOf(a) - rankOf(b) || latestOf(b).localeCompare(latestOf(a)),
+      (a, b) =>
+        rankOf(a) - rankOf(b) || activityOf(b).localeCompare(activityOf(a)),
     );
   const assistants = roots
     .filter(assistantOf)
     .map((n) => filter(n))
     .filter((n): n is Node => !!n)
-    .sort(byUpdated);
+    .sort(byActivity);
   return {
     pinned,
     active,

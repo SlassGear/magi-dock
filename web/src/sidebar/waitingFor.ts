@@ -1,7 +1,7 @@
 import { needsYou } from "../attention";
 import type { RunningRun } from "../routines/waiting";
 import { LIST_SHOWN, limited } from "./limit";
-import { urgency, type Node } from "./tree";
+import { activityOf, urgency, type Node } from "./tree";
 
 // What waits for the user at an assistant (its sidebar row): its sessions
 // (and their subsessions) that need the user, its routine runs waiting
@@ -49,12 +49,13 @@ export function assistantRows<
   opts: {
     pinned?: string[];
     limit?: number;
-    // The assistant open now: listed past the limit.
-    open?: string;
+    // Listed past the limit: the assistant open now, and those in use in
+    // the sidebar (unfolded, or with an open menu).
+    keep?: (dir: string) => boolean;
     searching?: boolean;
   } = {},
 ) {
-  const { pinned = [], limit = LIST_SHOWN, open, searching = false } = opts;
+  const { pinned = [], limit = LIST_SHOWN, keep, searching = false } = opts;
   const rows = assistants.map((assistant) => {
     const own = nodes.filter((n) => n.session.cwd === assistant.path);
     const count = runs[assistant.dir]?.count ?? 0;
@@ -79,10 +80,7 @@ export function assistantRows<
         : running.length || own.some((n) => urgency(n) < 2)
           ? 1
           : 2,
-      latest: own.reduce(
-        (v, n) => (n.session.updated > v ? n.session.updated : v),
-        "",
-      ),
+      latest: own.reduce((v, n) => (activityOf(n) > v ? activityOf(n) : v), ""),
     };
   });
   rows.sort(
@@ -95,7 +93,7 @@ export function assistantRows<
   // How many the folded list starts with: never one that is turned off.
   const first = Math.min(on.length, LIST_SHOWN);
   const keeps = (r: (typeof rows)[number]) =>
-    r.wait.count > 0 || r.assistant.dir === open;
+    r.wait.count > 0 || !!keep?.(r.assistant.dir);
   const listed = searching
     ? rows.filter((r) => !r.off || r.nodes.length > 0)
     : limited(rows, limit > LIST_SHOWN ? limit : first, keeps);

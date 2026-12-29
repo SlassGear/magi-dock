@@ -791,6 +791,42 @@ describe("sessions where something happens", () => {
     ]);
   });
 
+  it("lead in Active, and among the subsessions in every list", () => {
+    const m = buildSidebar(list(), emptyPrefs());
+    expect(ids(m.active)).toEqual([
+      "codex:asks",
+      "codex:bg",
+      "codex:parent",
+      "codex:loaded",
+    ]);
+    const family = [
+      s("codex:p", "/w", "2026-01-01"),
+      s("codex:done", "/w", "2026-01-09", { parentId: "codex:p" }),
+      s("codex:busy", "/w", "2026-01-02", {
+        parentId: "codex:p",
+        status: "running",
+      }),
+    ];
+    const kids = (op: "pinSession" | "saveLater") =>
+      buildSidebar(family, applyOp(emptyPrefs(), op, "codex:p"));
+    const want = ["codex:busy", "codex:done"];
+    expect(ids(kids("pinSession").pinned[0].children)).toEqual(want);
+    expect(ids(kids("saveLater").other.later[0].children)).toEqual(want);
+    expect(ids(kids("saveLater").projects[0].nodes[0].children)).toEqual(want);
+  });
+
+  it("go by the newest of a session and its subsessions in Other", () => {
+    const m = buildSidebar(
+      [
+        s("codex:p", "/h", "2026-01-01", { origin: "chat" }),
+        s("codex:k", "/h", "2026-01-03", { parentId: "codex:p" }),
+        s("codex:q", "/h", "2026-01-02", { origin: "chat" }),
+      ],
+      emptyPrefs(),
+    );
+    expect(ids(m.other.chats)).toEqual(["codex:p", "codex:q"]);
+  });
+
   it("pins assistants apart from sessions and projects", () => {
     const p = applyOp(emptyPrefs(), "pinAssistant", "mail");
     expect(p).toEqual({ ...emptyPrefs(), pinnedAssistants: ["mail"] });
