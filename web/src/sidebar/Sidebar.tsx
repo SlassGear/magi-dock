@@ -22,6 +22,7 @@ import {
   TriangleAlert,
   ArchiveRestore,
   ChevronRight,
+  Clock,
   Copy,
   EyeOff,
   Eye,
@@ -150,6 +151,7 @@ function RowMenu({
   onClose: () => void;
 }) {
   const hidden = actions.prefs.hidden.includes(session.id);
+  const later = actions.prefs.later.includes(session.id);
   // Only Codex archives threads; the others' sessions are hidden instead.
   const canArchive = session.agent === "codex";
   const canDelete = deletable(session);
@@ -189,6 +191,17 @@ function RowMenu({
                 onClose();
               })}
             <div className="row-menu-sep" />
+            {item(
+              <Clock size={14} />,
+              later ? "Remove from Later" : "Move to Later",
+              () => {
+                actions.onPrefs(
+                  later ? "unsaveLater" : "saveLater",
+                  session.id,
+                );
+                onClose();
+              },
+            )}
             {canArchive &&
               item(
                 session.archived ? (
@@ -713,16 +726,22 @@ function OtherGroup({
   nodes,
   actions,
   forceOpen,
+  defaultOpen = false,
+  contextOf = (n) => shortPath(n.session.workspace || n.session.cwd),
 }: {
   id: string;
   label: string;
   nodes: Node[];
   actions: Actions;
   forceOpen: boolean;
+  defaultOpen?: boolean;
+  // The second line of a row.
+  contextOf?: (n: Node) => string | undefined;
 }) {
   const holdsActive = nodes.some((n) => holdsNode(n, actions.activeId));
   const [open, setOpen] = useState(
-    () => readStored("workbench-workspaces")[id] ?? holdsActive,
+    () =>
+      readStored("workbench-workspaces")[id] ?? (defaultOpen || holdsActive),
   );
   const [limit, setLimit] = useState(LIST_SHOWN);
   useEffect(() => {
@@ -764,7 +783,7 @@ function OtherGroup({
               node={n}
               depth={1}
               scope={id}
-              context={shortPath(n.session.workspace || n.session.cwd)}
+              context={contextOf(n)}
               actions={actions}
             />
           ))}
@@ -1419,6 +1438,7 @@ export function Sidebar({
   const projectOf = (n: Node) =>
     names.get(n.session.workspace || n.session.cwd);
   const otherCount =
+    model.other.later.length +
     model.other.chats.length +
     model.other.automated.length +
     model.other.temporary.length;
@@ -1632,6 +1652,20 @@ export function Sidebar({
             forceOpen={model.searching}
             defaultOpen={false}
           >
+            {model.other.later.length > 0 && (
+              <OtherGroup
+                id="other:later"
+                label="Later"
+                nodes={model.other.later}
+                actions={actions}
+                forceOpen={model.searching}
+                defaultOpen
+                contextOf={(n) =>
+                  projectOf(n) ??
+                  shortPath(n.session.workspace || n.session.cwd)
+                }
+              />
+            )}
             {(
               [
                 ["other:chats", "Chats", model.other.chats],

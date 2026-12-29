@@ -67,7 +67,8 @@ func TestArchiveUnarchiveAndDeleteUseCodexThreadRequests(t *testing.T) {
 		t.Fatalf("unarchive: %v", err)
 	}
 
-	m.UpdatePrefs("pinSession", s.ID)
+	// Never both by the operations; here so that each is seen to go.
+	m.store.setting("sidebar", SidebarPrefs{PinnedSessions: []string{s.ID}, Later: []string{s.ID}})
 	m.Rename(s.ID, "")
 	m.store.setting("options:"+s.ID, Options{Model: "x"})
 	m.store.Append(s.ID, "notice", map[string]any{"text": "x"})
@@ -80,10 +81,8 @@ func TestArchiveUnarchiveAndDeleteUseCodexThreadRequests(t *testing.T) {
 	if _, ok := m.sessions[s.ID]; ok {
 		t.Fatal("runtime kept")
 	}
-	for _, pinned := range m.Prefs().PinnedSessions {
-		if pinned == s.ID {
-			t.Fatal("pin kept")
-		}
+	if p := m.Prefs(); len(p.PinnedSessions)+len(p.Later) != 0 {
+		t.Fatalf("pin or Later kept: %+v", p)
 	}
 	var o Options
 	m.store.readSetting("options:"+s.ID, &o)
@@ -228,7 +227,7 @@ INSERT INTO threads VALUES('one',?1,'one','',10,'cli','',0),('two',?2,'two','',1
 
 func TestFolderArchiveTakesTheFolderAndItsSubfolders(t *testing.T) {
 	m, app, calls := folderFixture(t)
-	m.UpdatePrefs("pinSession", "claude:"+folderClaude)
+	m.store.setting("sidebar", SidebarPrefs{PinnedSessions: []string{"claude:" + folderClaude}, Later: []string{"claude:" + folderClaude}})
 	plan, err := m.FolderSessions(app+"/", "archive", true)
 	if err != nil {
 		t.Fatal(err)
@@ -245,7 +244,7 @@ func TestFolderArchiveTakesTheFolderAndItsSubfolders(t *testing.T) {
 		t.Fatalf("archive: %+v %v", done, *calls)
 	}
 	p := m.Prefs()
-	if len(p.Hidden) != 1 || p.Hidden[0] != "claude:"+folderClaude || len(p.PinnedSessions) != 0 {
+	if len(p.Hidden) != 1 || p.Hidden[0] != "claude:"+folderClaude || len(p.PinnedSessions)+len(p.Later) != 0 {
 		t.Fatalf("prefs: %+v", p)
 	}
 	if _, err := m.FolderSessions(app, "rename", true); err == nil {

@@ -632,3 +632,93 @@ it("offers Delete for every agent, but not for a Claude subagent alone", () => {
     expect(deletable({ agent })).toBe(true);
   expect(deletable({ agent: "claude", parentId: "claude:a" })).toBe(false);
 });
+
+describe("Later", () => {
+  const later = (...ids: string[]) =>
+    ids.reduce((p, id) => applyOp(p, "saveLater", id), emptyPrefs());
+  const ids = (l: { session: Session }[]) => l.map((n) => n.session.id);
+
+  it("excludes Pinned and Hidden, as on the server", () => {
+    let p = applyOp(emptyPrefs(), "pinSession", "codex:a");
+    p = applyOp(applyOp(p, "saveLater", "codex:a"), "saveLater", "codex:a");
+    expect(p).toMatchObject({ pinnedSessions: [], later: ["codex:a"] });
+    p = applyOp(p, "pinSession", "codex:a");
+    expect(p).toMatchObject({ pinnedSessions: ["codex:a"], later: [] });
+    p = applyOp(applyOp(p, "saveLater", "codex:a"), "hide", "codex:a");
+    expect(p).toMatchObject({ later: [], hidden: ["codex:a"] });
+    p = applyOp(p, "saveLater", "codex:a");
+    expect(p).toMatchObject({ later: ["codex:a"], hidden: [] });
+    expect(applyOp(p, "unsaveLater", "codex:a")).toEqual(emptyPrefs());
+  });
+
+  it("lists the last one put there first; they stay in their project", () => {
+    const m = buildSidebar(sessions, later("codex:d", "codex:gone", "codex:a"));
+    expect(ids(m.other.later)).toEqual(["codex:a", "codex:d"]);
+    expect(ids(m.other.later[0].children)).toEqual(["codex:a1"]);
+    expect(ids(m.projects[0].nodes)).toContain("codex:a");
+  });
+
+  it("takes sessions out of the other groups of Other", () => {
+    const list = [
+      s("codex:chat", "/h", "2026-11-03T10:00:00Z", { origin: "chat" }),
+      s("codex:run", "/h", "2026-11-02T10:00:00Z", { origin: "automation" }),
+      s("codex:tmp", "/tmp/x", "2026-11-01T10:00:00Z", { origin: "temporary" }),
+    ];
+    const { other } = buildSidebar(list, later(...list.map((x) => x.id)));
+    expect(ids(other.later)).toEqual(["codex:tmp", "codex:run", "codex:chat"]);
+    expect([other.chats, other.automated, other.temporary]).toEqual([
+      [],
+      [],
+      [],
+    ]);
+  });
+
+  it("is searched, and leaves out archived sessions unless shown", () => {
+    const p = later("codex:d", "codex:a");
+    const search = (query: string) =>
+      ids(buildSidebar(sessions, p, { query }).other.later);
+    expect(search("billing")).toEqual(["codex:d"]);
+    // A match among the subsessions keeps their parent.
+    expect(search("explore")).toEqual(["codex:a"]);
+    const list = sessions.map((x) =>
+      x.id === "codex:d" ? { ...x, archived: true } : x,
+    );
+    expect(ids(buildSidebar(list, p).other.later)).toEqual(["codex:a"]);
+    expect(
+      ids(buildSidebar(list, p, { showArchived: true }).other.later),
+    ).toEqual(["codex:a", "codex:d"]);
+  });
+
+  it("is in Active too only while something happens in it", () => {
+    const active = (extra: Partial<Session>) =>
+      ids(
+        buildSidebar(
+          [s("codex:l", "/w/app", "2026-11-10T10:00:00Z", extra)],
+          later("codex:l"),
+        ).active,
+      );
+    for (const status of [
+      "running",
+      "waiting",
+      "starting",
+      "external_running",
+      "error",
+    ])
+      expect(active({ status }), status).toEqual(["codex:l"]);
+    expect(active({ attention: "question" })).toEqual(["codex:l"]);
+    for (const status of ["idle", "external", "sleeping", "stopped"])
+      expect(active({ status }), status).toEqual([]);
+    // A subagent at work brings its resting parent.
+    const m = buildSidebar(
+      [
+        s("codex:l", "/w/app", "2026-11-10T10:00:00Z", { status: "idle" }),
+        s("codex:k", "/w/app", "2026-11-10T10:00:00Z", {
+          status: "running",
+          parentId: "codex:l",
+        }),
+      ],
+      later("codex:l"),
+    );
+    expect(ids(m.active)).toEqual(["codex:l"]);
+  });
+});

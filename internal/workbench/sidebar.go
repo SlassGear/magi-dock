@@ -9,10 +9,12 @@ import (
 // SidebarPrefs is workbench-only organisation of native sessions. It never
 // changes native records; aliases only affect how titles are displayed.
 type SidebarPrefs struct {
-	PinnedSessions   []string          `json:"pinnedSessions"`
-	PinnedWorkspaces []string          `json:"pinnedWorkspaces"`
-	Hidden           []string          `json:"hidden"`
-	Aliases          map[string]string `json:"aliases"`
+	PinnedSessions   []string `json:"pinnedSessions"`
+	PinnedWorkspaces []string `json:"pinnedWorkspaces"`
+	// Sessions put aside for later, the last one put there at the end.
+	Later   []string          `json:"later"`
+	Hidden  []string          `json:"hidden"`
+	Aliases map[string]string `json:"aliases"`
 }
 
 const prefsLimit = 200
@@ -22,6 +24,10 @@ const prefsLimit = 200
 // would come back to the sidebar.
 const hiddenLimit = 20000
 
+// laterLimit is as generous: a session dropped from Later is one the user
+// meant to find again.
+const laterLimit = hiddenLimit
+
 func (m *Manager) Prefs() SidebarPrefs {
 	var p SidebarPrefs
 	m.store.readSetting("sidebar", &p)
@@ -30,6 +36,9 @@ func (m *Manager) Prefs() SidebarPrefs {
 	}
 	if p.PinnedWorkspaces == nil {
 		p.PinnedWorkspaces = []string{}
+	}
+	if p.Later == nil {
+		p.Later = []string{}
 	}
 	if p.Hidden == nil {
 		p.Hidden = []string{}
@@ -73,7 +82,7 @@ func (m *Manager) savePrefs(p SidebarPrefs) error {
 	return nil
 }
 
-// UpdatePrefs applies one pin / hide operation atomically.
+// UpdatePrefs applies one pin / later / hide operation atomically.
 func (m *Manager) UpdatePrefs(op, id string) (SidebarPrefs, error) {
 	id = strings.TrimSpace(id)
 	if id == "" || len(id) > 4096 {
@@ -85,9 +94,16 @@ func (m *Manager) UpdatePrefs(op, id string) (SidebarPrefs, error) {
 	switch op {
 	case "pinSession":
 		p.PinnedSessions = addUnique(p.PinnedSessions, id)
+		p.Later = without(p.Later, id)
 		p.Hidden = without(p.Hidden, id)
 	case "unpinSession":
 		p.PinnedSessions = without(p.PinnedSessions, id)
+	case "saveLater":
+		p.Later = addUniqueMax(p.Later, id, laterLimit)
+		p.PinnedSessions = without(p.PinnedSessions, id)
+		p.Hidden = without(p.Hidden, id)
+	case "unsaveLater":
+		p.Later = without(p.Later, id)
 	case "pinWorkspace":
 		p.PinnedWorkspaces = addUnique(p.PinnedWorkspaces, id)
 	case "unpinWorkspace":
@@ -95,6 +111,7 @@ func (m *Manager) UpdatePrefs(op, id string) (SidebarPrefs, error) {
 	case "hide":
 		p.Hidden = addUniqueMax(p.Hidden, id, hiddenLimit)
 		p.PinnedSessions = without(p.PinnedSessions, id)
+		p.Later = without(p.Later, id)
 	case "unhide":
 		p.Hidden = without(p.Hidden, id)
 	default:

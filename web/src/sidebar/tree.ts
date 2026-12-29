@@ -1,6 +1,6 @@
 import { ATTENTION_LABEL } from "../attention";
 import type { AgentId } from "../lib/agents";
-// Sidebar view model: pinned, active and a project → session → subsession
+// Sidebar view model: pinned, active, later and a project → session → subsession
 // tree, derived from native sessions plus workbench-only preferences.
 
 export type Session = {
@@ -32,6 +32,8 @@ export type Session = {
 export type Prefs = {
   pinnedSessions: string[];
   pinnedWorkspaces: string[];
+  // Sessions put aside for later, the last one put there at the end.
+  later: string[];
   hidden: string[];
   aliases: Record<string, string>;
 };
@@ -39,6 +41,7 @@ export type Prefs = {
 export const emptyPrefs = (): Prefs => ({
   pinnedSessions: [],
   pinnedWorkspaces: [],
+  later: [],
   hidden: [],
   aliases: {},
 });
@@ -46,6 +49,8 @@ export const emptyPrefs = (): Prefs => ({
 export type PrefsOp =
   | "pinSession"
   | "unpinSession"
+  | "saveLater"
+  | "unsaveLater"
   | "pinWorkspace"
   | "unpinWorkspace"
   | "hide"
@@ -60,10 +65,20 @@ export function applyOp(p: Prefs, op: PrefsOp, id: string): Prefs {
       return {
         ...p,
         pinnedSessions: add(p.pinnedSessions),
+        later: drop(p.later),
         hidden: drop(p.hidden),
       };
     case "unpinSession":
       return { ...p, pinnedSessions: drop(p.pinnedSessions) };
+    case "saveLater":
+      return {
+        ...p,
+        later: add(p.later),
+        pinnedSessions: drop(p.pinnedSessions),
+        hidden: drop(p.hidden),
+      };
+    case "unsaveLater":
+      return { ...p, later: drop(p.later) };
     case "pinWorkspace":
       return { ...p, pinnedWorkspaces: add(p.pinnedWorkspaces) };
     case "unpinWorkspace":
@@ -73,6 +88,7 @@ export function applyOp(p: Prefs, op: PrefsOp, id: string): Prefs {
         ...p,
         hidden: add(p.hidden),
         pinnedSessions: drop(p.pinnedSessions),
+        later: drop(p.later),
       };
     case "unhide":
       return { ...p, hidden: drop(p.hidden) };
@@ -198,6 +214,9 @@ export type Project = {
 };
 
 export type OtherGroups = {
+  // Put there by the user, from any list, the last one first; the groups
+  // below are by launch directory and leave these out.
+  later: Node[];
   chats: Node[];
   automated: Node[];
   temporary: Node[];
@@ -480,10 +499,21 @@ export function buildSidebar(
     .sort(compare)
     .flatMap((e) => (e.kind === "project" ? [e.project] : []));
 
-  const other: OtherGroups = { chats: [], automated: [], temporary: [] };
+  const inLater = new Set(prefs.later);
+  const other: OtherGroups = {
+    later: [...prefs.later]
+      .reverse()
+      .map((id) => nodes.get(id))
+      .map((n) => n && filter(n))
+      .filter((n): n is Node => !!n),
+    chats: [],
+    automated: [],
+    temporary: [],
+  };
   for (const r of roots) {
     const o = originOf(r.session);
-    if (o === "project" || assistantOf(r)) continue;
+    if (o === "project" || assistantOf(r) || inLater.has(r.session.id))
+      continue;
     const kept = filter(r);
     if (!kept) continue;
     (o === "automation"
@@ -506,14 +536,20 @@ export function buildSidebar(
   // listed when it is active or one of its subsessions is at work or needs
   // you, with those subsessions under it, ranked by the most urgent of them.
   // Subagents done and idle stay in the project tree only. A pinned session
-  // is shown in Pinned alone (with its subsessions), not again here.
+  // is shown in Pinned alone (with its subsessions), not again here. One put
+  // aside for later is not listed for being loaded, only when something
+  // happens in it: Later is folded away, so it would be missed there.
   const inPinned = new Set(pinned.map((n) => n.session.id));
   const family = (n: Node, sub = false): Node | null => {
     if (inPinned.has(n.session.id)) return null;
     const kids = n.children
       .map((c) => family(c, true))
       .filter((x): x is Node => !!x);
-    const listed = sub ? atWork(n.session) : isActive(n.session);
+    const listed = sub
+      ? atWork(n.session)
+      : inLater.has(n.session.id)
+        ? atWork(n.session) || n.session.status === "error"
+        : isActive(n.session);
     if (!kids.length && !(listed && matches(n.session))) return null;
     return { ...n, children: kids };
   };

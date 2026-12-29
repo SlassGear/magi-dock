@@ -53,6 +53,39 @@ func TestSidebarPrefsOperations(t *testing.T) {
 	}
 }
 
+func TestLaterAndPinnedExcludeEachOther(t *testing.T) {
+	m, _ := fixture(t)
+	// Saved before Later existed: read as empty, never null.
+	m.store.setting("sidebar", map[string]any{"pinnedSessions": []string{"codex:a", "claude:b"}, "hidden": []string{"codex:h"}})
+	if p := m.Prefs(); p.Later == nil || len(p.Later) != 0 || len(p.PinnedSessions) != 2 {
+		t.Fatalf("old prefs %+v", p)
+	}
+	for _, s := range []struct{ op, id, pinned, later, hidden string }{
+		{"saveLater", "codex:a", "claude:b", "codex:a", "codex:h"},
+		{"saveLater", "codex:a", "claude:b", "codex:a", "codex:h"},
+		{"saveLater", "codex:h", "claude:b", "codex:a,codex:h", ""},
+		{"pinSession", "codex:a", "claude:b,codex:a", "codex:h", ""},
+		{"hide", "codex:h", "claude:b,codex:a", "", "codex:h"},
+		{"saveLater", "claude:b", "codex:a", "claude:b", "codex:h"},
+		{"unsaveLater", "claude:b", "codex:a", "", "codex:h"},
+	} {
+		if _, err := m.UpdatePrefs(s.op, s.id); err != nil {
+			t.Fatal(err)
+		}
+		p := m.Prefs()
+		if strings.Join(p.PinnedSessions, ",") != s.pinned || strings.Join(p.Later, ",") != s.later || strings.Join(p.Hidden, ",") != s.hidden {
+			t.Fatalf("%s %s: %+v", s.op, s.id, p)
+		}
+	}
+	// Past the pins' limit nothing is dropped.
+	for i := 0; i < prefsLimit+5; i++ {
+		m.UpdatePrefs("saveLater", fmt.Sprint("codex:", i))
+	}
+	if got := m.Prefs().Later; len(got) != prefsLimit+5 || got[0] != "codex:0" {
+		t.Fatalf("later: %d", len(got))
+	}
+}
+
 func TestSidebarPrefsConcurrentUpdates(t *testing.T) {
 	m, _ := fixture(t)
 	var wg sync.WaitGroup
