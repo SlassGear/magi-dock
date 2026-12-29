@@ -38,7 +38,13 @@ export function waitingFor(
 // pin order or the newest activity. The list folds as every list does
 // (limit.tsx); assistants turned off are last and wait behind Show more.
 export function assistantRows<
-  A extends { dir: string; path: string; enabled?: boolean },
+  A extends {
+    dir: string;
+    path: string;
+    name?: string;
+    enabled?: boolean;
+    ready?: boolean;
+  },
 >(
   assistants: A[],
   nodes: Node[],
@@ -50,12 +56,13 @@ export function assistantRows<
     pinned?: string[];
     limit?: number;
     // Listed past the limit: the assistant open now, and those in use in
-    // the sidebar (unfolded, or with an open menu).
-    keep?: (dir: string) => boolean;
-    searching?: boolean;
+    // the sidebar (unfolded, if it has sessions, or with an open menu).
+    keep?: (dir: string, sessions: number) => boolean;
+    // The search: nodes holds its matches.
+    query?: string;
   } = {},
 ) {
-  const { pinned = [], limit = LIST_SHOWN, keep, searching = false } = opts;
+  const { pinned = [], limit = LIST_SHOWN, keep, query = "" } = opts;
   const rows = assistants.map((assistant) => {
     const own = nodes.filter((n) => n.session.cwd === assistant.path);
     const count = runs[assistant.dir]?.count ?? 0;
@@ -93,9 +100,17 @@ export function assistantRows<
   // How many the folded list starts with: never one that is turned off.
   const first = Math.min(on.length, LIST_SHOWN);
   const keeps = (r: (typeof rows)[number]) =>
-    r.wait.count > 0 || !!keep?.(r.assistant.dir);
-  const listed = searching
-    ? rows.filter((r) => !r.off || r.nodes.length > 0)
+    r.wait.count > 0 ||
+    // New: its row says that it wants setting up.
+    (!r.off && r.assistant.ready === false && !r.nodes.length) ||
+    !!keep?.(r.assistant.dir, r.nodes.length);
+  const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const named = ({ name = "", dir }: A) =>
+    tokens.every((t) => `${name} ${dir}`.toLowerCase().includes(t));
+  const listed = tokens.length
+    ? rows.filter(
+        (r) => !r.off || r.nodes.length > 0 || named(r.assistant) || keeps(r),
+      )
     : limited(rows, limit > LIST_SHOWN ? limit : first, keeps);
   return {
     listed,

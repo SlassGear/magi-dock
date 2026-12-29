@@ -1321,11 +1321,11 @@ export function Sidebar({
   const rows = assistantRows(assistants, model.assistants, waitingRuns, {
     pinned: prefs.pinnedAssistants,
     limit: assistantLimit,
-    keep: (dir) =>
+    keep: (dir, sessions) =>
       dir === openAssistantDir ||
-      unfolded.includes(dir) ||
+      (sessions > 0 && unfolded.includes(dir)) ||
       menu === "assistant:" + dir,
-    searching: model.searching,
+    query,
   });
   const names = useMemo(
     () => new Map(model.projects.map((p) => [p.path, p.name])),

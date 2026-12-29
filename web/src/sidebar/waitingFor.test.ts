@@ -148,9 +148,26 @@ describe("the Assistants heading and its rows", () => {
   });
 
   it("folds none away while searching, but those off without a match", () => {
-    const all = [...many, { dir: "x", path: "/a/x", enabled: false }];
-    const opts = { searching: true };
-    expect(assistantRows(all, [], {}, opts).listed).toHaveLength(7);
-    expect(dirs(assistantRows(all, [used("x", "")], {}, opts))).toMatch(/x$/);
+    const all = [
+      ...many,
+      { dir: "x", path: "/a/x", name: "Weekly report", enabled: false },
+    ];
+    const at = (query: string, nodes: Node[] = [], keep?: () => boolean) =>
+      dirs(assistantRows(all, nodes, {}, { query, keep }));
+    expect(at("lyon")).toBe("mainabcdef");
+    expect(at("lyon", [used("x", "")])).toMatch(/x$/);
+    // Found by its name, to turn it on; or open now.
+    expect(at("week rep")).toMatch(/x$/);
+    expect(at("lyon", [], () => true)).toMatch(/x$/);
+  });
+
+  it("keeps a new assistant in sight until it is used", () => {
+    const fresh = { dir: "x", path: "/a/x", ready: false };
+    const all = [...many, fresh];
+    expect(dirs(assistantRows(all, history, {}))).toBe("maincdfbx");
+    const once = [...history, used("x", "2025-01-01")];
+    expect(dirs(assistantRows(all, once, {}))).toBe("maincdfb");
+    const off = [...many, { ...fresh, enabled: false }];
+    expect(dirs(assistantRows(off, history, {}))).toBe("maincdfb");
   });
 });
