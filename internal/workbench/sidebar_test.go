@@ -99,18 +99,40 @@ func TestPrefsFollowASessionToItsNativeID(t *testing.T) {
 	for _, id := range []string{"fork", "pin", "hid", "unknown"} {
 		m.prefsMoved(id, "claude:"+id)
 	}
-	// Moved by a page that still lists its first id.
-	m.sessions["late"] = &runtime{session: Session{ID: "claude:late", NativeID: "late"}}
-	if got, _ := m.UpdatePrefs("saveLater", "late"); got.Later[len(got.Later)-1] != "claude:late" {
-		t.Fatalf("by its first id: %v", got.Later)
-	}
-	m.UpdatePrefs("unsaveLater", "late")
 	// After /clear the first conversation keeps its place.
 	m.prefsMoved("claude:other", "claude:cleared")
 	p = m.Prefs()
 	if strings.Join(p.Later, ",") != "claude:fork,claude:other" || strings.Join(p.PinnedSessions, ",") != "claude:pin" || strings.Join(p.Hidden, ",") != "claude:hid" || len(p.Aliases) != 1 || p.Aliases["claude:fork"] != "Mine" {
 		t.Fatalf("prefs: %+v", p)
 	}
+}
+
+func TestSidebarChangeWhileASessionIsNamed(t *testing.T) {
+	m, _ := fixture(t)
+	m.sessions["tok"] = &runtime{session: Session{ID: "claude:x", NativeID: "x"}}
+	is := func(when, pinned, later string) {
+		t.Helper()
+		if p := m.Prefs(); strings.Join(p.PinnedSessions, ",") != pinned || strings.Join(p.Later, ",") != later {
+			t.Fatalf("%s: %+v", when, p)
+		}
+	}
+	pinnedByFirstID := func() {
+		if err := m.savePrefs(SidebarPrefs{PinnedSessions: []string{"tok"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The page still has the first id, and so has the pin.
+	pinnedByFirstID()
+	m.UpdatePrefs("saveLater", "tok")
+	is("by the first id", "", "claude:x")
+	pinnedByFirstID()
+	m.UpdatePrefs("unpinSession", "tok")
+	is("unpinned by the first id", "", "")
+	// The page has the new id before the pin does: the newer choice holds.
+	pinnedByFirstID()
+	m.UpdatePrefs("saveLater", "claude:x")
+	m.prefsMoved("tok", "claude:x")
+	is("by the new id", "", "claude:x")
 }
 
 func TestAFailedSessionStaysFailedOnThePage(t *testing.T) {
@@ -127,6 +149,10 @@ func TestAFailedSessionStaysFailedOnThePage(t *testing.T) {
 		{"codex:failed", "", "error", nil, Session{Status: "sleeping", Updated: stamp(time.Second)}, "error", "error"},
 		{"codex:asleep", "", "sleeping", nil, Session{Status: "sleeping"}, "sleeping", "sleeping"},
 		{"codex:loaded", "", "error", p, Session{Status: "error"}, "error", "error"},
+		// A fork before its first message, listed as it is here; one that
+		// failed while the list was read.
+		{"claude:fork", "", "error", nil, Session{Status: "error"}, "error", "error"},
+		{"codex:meanwhile", "", "error", nil, Session{Status: "running"}, "error", "error"},
 		// Continued in another client, now or since.
 		{"codex:held", "", "error", nil, Session{Status: "external"}, "external", "sleeping"},
 		{"codex:went-on", "", "error", nil, Session{Status: "sleeping", Updated: stamp(30 * time.Second)}, "sleeping", "sleeping"},

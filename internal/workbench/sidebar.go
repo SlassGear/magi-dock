@@ -2,6 +2,7 @@ package workbench
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -90,11 +91,15 @@ func (m *Manager) UpdatePrefs(op, id string) (SidebarPrefs, error) {
 	}
 	m.prefsMu.Lock()
 	defer m.prefsMu.Unlock()
+	p := m.Prefs()
 	switch op {
 	case "pinSession", "unpinSession", "saveLater", "unsaveLater", "hide", "unhide":
-		id = m.namedID(id)
+		// What is kept under the first id may not have moved yet.
+		if named := m.namedID(id); named != id {
+			p.move(id, named)
+			id = named
+		}
 	}
-	p := m.Prefs()
 	switch op {
 	case "pinSession":
 		p.PinnedSessions = addUnique(p.PinnedSessions, id)
@@ -148,13 +153,27 @@ func (m *Manager) prefsMoved(oldID, newID string) {
 	}
 	m.prefsMu.Lock()
 	defer m.prefsMu.Unlock()
-	p := m.Prefs()
+	if p := m.Prefs(); p.move(oldID, newID) {
+		_ = m.savePrefs(p)
+	}
+}
+
+// move puts a session's new id where its old one is, and reports whether it
+// was anywhere. Where the user put it under the new id already, that holds.
+func (p *SidebarPrefs) move(oldID, newID string) bool {
 	changed := false
-	for _, list := range [][]string{p.PinnedSessions, p.Later, p.Hidden} {
-		for i, id := range list {
-			if id == oldID {
-				list[i], changed = newID, true
-			}
+	lists := []*[]string{&p.PinnedSessions, &p.Later, &p.Hidden}
+	placed := slices.ContainsFunc(lists, func(l *[]string) bool { return slices.Contains(*l, newID) })
+	for _, list := range lists {
+		at := slices.Index(*list, oldID)
+		if at < 0 {
+			continue
+		}
+		changed = true
+		if placed {
+			*list = without(*list, oldID)
+		} else {
+			(*list)[at] = newID
 		}
 	}
 	if title, ok := p.Aliases[oldID]; ok {
@@ -162,9 +181,7 @@ func (m *Manager) prefsMoved(oldID, newID string) {
 		p.Aliases[newID] = title
 		changed = true
 	}
-	if changed {
-		_ = m.savePrefs(p)
-	}
+	return changed
 }
 
 // Rename changes the native Codex thread name when possible; otherwise (and

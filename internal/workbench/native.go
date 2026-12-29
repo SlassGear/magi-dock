@@ -1157,7 +1157,8 @@ func (m *Manager) markFailed(list []Session) {
 		}
 		// The failed engine's own last records may land just after it.
 		at, err := time.Parse(time.RFC3339, s.Updated)
-		if s.Status != "sleeping" || err == nil && at.After(r.last.Add(5*time.Second)) {
+		elsewhere := s.Status == "external" || s.Status == "external_running"
+		if elsewhere || err == nil && at.After(r.last.Add(5*time.Second)) {
 			r.session.Status = "sleeping"
 			continue
 		}
