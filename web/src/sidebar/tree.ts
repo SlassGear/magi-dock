@@ -548,7 +548,9 @@ export function buildSidebar(
     const listed = sub
       ? atWork(n.session)
       : inLater.has(n.session.id)
-        ? atWork(n.session) || n.session.status === "error"
+        ? atWork(n.session) ||
+          !!n.session.background ||
+          n.session.status === "error"
         : isActive(n.session);
     if (!kids.length && !(listed && matches(n.session))) return null;
     return { ...n, children: kids };

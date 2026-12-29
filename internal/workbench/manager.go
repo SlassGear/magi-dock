@@ -1896,6 +1896,7 @@ func (m *Manager) moveSessionRows(oldID, newID string) {
 	m.kept.drop(oldID)
 	// An assistant's topic names the session by its first id.
 	go m.topicMoved(oldID, newID)
+	go m.prefsMoved(oldID, newID)
 }
 
 // Shutdown stops the engines and previews when the workbench exits. Under

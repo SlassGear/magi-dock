@@ -86,6 +86,26 @@ func TestLaterAndPinnedExcludeEachOther(t *testing.T) {
 	}
 }
 
+func TestPrefsFollowASessionToItsNativeID(t *testing.T) {
+	m, _ := fixture(t)
+	for op, id := range map[string]string{"saveLater": "fork", "pinSession": "pin", "hide": "hid"} {
+		m.UpdatePrefs(op, id)
+	}
+	m.UpdatePrefs("saveLater", "claude:other")
+	p := m.Prefs()
+	p.Aliases["fork"] = "Mine"
+	m.savePrefs(p)
+	for _, id := range []string{"fork", "pin", "hid", "unknown"} {
+		m.prefsMoved(id, "claude:"+id)
+	}
+	// After /clear the first conversation keeps its place.
+	m.prefsMoved("claude:other", "claude:cleared")
+	p = m.Prefs()
+	if strings.Join(p.Later, ",") != "claude:fork,claude:other" || strings.Join(p.PinnedSessions, ",") != "claude:pin" || strings.Join(p.Hidden, ",") != "claude:hid" || len(p.Aliases) != 1 || p.Aliases["claude:fork"] != "Mine" {
+		t.Fatalf("prefs: %+v", p)
+	}
+}
+
 func TestSidebarPrefsConcurrentUpdates(t *testing.T) {
 	m, _ := fixture(t)
 	var wg sync.WaitGroup

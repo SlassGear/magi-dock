@@ -120,6 +120,35 @@ func (m *Manager) UpdatePrefs(op, id string) (SidebarPrefs, error) {
 	return p, m.savePrefs(p)
 }
 
+// prefsMoved keeps a session where the user put it when its agent names it:
+// pinned, hidden, renamed or in Later under its first id (a fork before its
+// first message). From one native id to another (/clear) there are two
+// sessions, and the preferences stay with the first.
+func (m *Manager) prefsMoved(oldID, newID string) {
+	if strings.Contains(oldID, ":") {
+		return
+	}
+	m.prefsMu.Lock()
+	defer m.prefsMu.Unlock()
+	p := m.Prefs()
+	changed := false
+	for _, list := range [][]string{p.PinnedSessions, p.Later, p.Hidden} {
+		for i, id := range list {
+			if id == oldID {
+				list[i], changed = newID, true
+			}
+		}
+	}
+	if title, ok := p.Aliases[oldID]; ok {
+		delete(p.Aliases, oldID)
+		p.Aliases[newID] = title
+		changed = true
+	}
+	if changed {
+		_ = m.savePrefs(p)
+	}
+}
+
 // Rename changes the native Codex thread name when possible; otherwise (and
 // always for Claude, whose transcript the workbench never writes) it stores a
 // workbench display alias. An empty title clears the alias.

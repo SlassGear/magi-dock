@@ -706,6 +706,7 @@ describe("Later", () => {
     ])
       expect(active({ status }), status).toEqual(["codex:l"]);
     expect(active({ attention: "question" })).toEqual(["codex:l"]);
+    expect(active({ status: "idle", background: 1 })).toEqual(["codex:l"]);
     for (const status of ["idle", "external", "sleeping", "stopped"])
       expect(active({ status }), status).toEqual([]);
     // A subagent at work brings its resting parent.
