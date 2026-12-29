@@ -161,6 +161,14 @@ describe("the Assistants heading and its rows", () => {
     expect(at("lyon", [], () => true)).toMatch(/x$/);
   });
 
+  it("keeps an assistant at work in sight below the pinned ones", () => {
+    const pinned = ["a", "b", "c", "d"];
+    const run = { f: { count: 0, running: [{} as RunningRun] } };
+    expect(dirs(assistantRows(many, [], run, { pinned }))).toBe("mainabcdf");
+    const busy = [used("e", "2026-01-01", { status: "running" })];
+    expect(dirs(assistantRows(many, busy, {}, { pinned }))).toBe("mainabcde");
+  });
+
   it("keeps an assistant whose file has an error in sight", () => {
     const broken = many.map((a) =>
       a.dir === "a" ? { ...a, ready: false, error: "unknown key" } : a,

@@ -101,7 +101,8 @@ export function assistantRows<
   // How many the folded list starts with: never one that is turned off.
   const first = Math.min(on.length, LIST_SHOWN);
   const keeps = (r: (typeof rows)[number]) =>
-    r.wait.count > 0 ||
+    // Its sessions are not under Active: its work shows here alone.
+    (!r.off && r.urgency < 2) ||
     !!r.assistant.error ||
     // New: its row says that it wants setting up.
     (!r.off && r.assistant.ready === false && !r.nodes.length) ||
