@@ -19,7 +19,12 @@ import (
 
 // builtinIcons are the drawings the page has (web/src/components/
 // assistantIcons.ts and the camera, the default).
-var builtinIcons = []string{"camera", "mail", "review", "video", "calendar", "bell", "globe", "chart", "book", "chat", "doc", "toolbox"}
+var builtinIcons = []string{
+	"camera", "mail", "review", "video", "calendar", "bell", "globe", "chart", "book", "chat", "doc", "toolbox",
+	"tasks", "idea", "study", "news", "search", "translate", "terminal", "bug",
+	"rocket", "server", "database", "shield", "flask", "palette", "picture", "music",
+	"gamepad", "money", "shop", "travel", "home", "health", "food", "people",
+}
 
 const (
 	iconFile     = "icon.png"
@@ -36,6 +41,18 @@ func builtinIcon(name string) bool {
 		}
 	}
 	return false
+}
+
+var iconNameRE = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// knownIcon reads a drawing this version does not have as the default: the
+// files are shared between computers, and another may run a newer one. The
+// file keeps the name.
+func knownIcon(v string) string {
+	if iconNameRE.MatchString(v) && !builtinIcon(v) {
+		return ""
+	}
+	return v
 }
 
 // checkIcon: "", a drawing's name, or a .png file name in the folder.

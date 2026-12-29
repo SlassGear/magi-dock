@@ -429,6 +429,7 @@ func readAssistantIn(path, lang string) (AssistantFile, error) {
 	if f.Memory != "state" && f.Memory != "wiki" {
 		return f, errors.New(`memory: "state" or "wiki"`)
 	}
+	f.Icon = knownIcon(f.Icon)
 	if err := checkIcon(f.Icon); err != nil {
 		return f, err
 	}

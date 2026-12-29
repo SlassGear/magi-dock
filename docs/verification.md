@@ -1757,3 +1757,8 @@ These are maintainer notes on how each feature of Magi Dock (Agent Workbench bef
 
 - Vitest (`waitingFor.test.ts`, `tree.test.ts`, `limit.test.tsx`): Moss, pins, then activity; what needs the user and what is at work first in projects, Other, Later, Pinned and at an assistant; five rows at first, with the open one and those that need the user kept; assistants turned off last; everything listed while searching. Go (`sidebar_test.go`, `assistant_test.go`): assistants pinned and unpinned; without pins the server lists them by folder.
 - Playwright on an isolated instance with made-up assistants and sessions: pin and unpin an assistant, kept after a reload; Show more and Show less for the assistants and for Pinned; a drag moves nothing; a session at work moves up in its project. Light and dark at 1440 px, and by touch at 390 px. No page errors.
+
+## 36 assistant icons (after v0.15.4)
+
+- Vitest (`AssistantIcon.test.tsx`): the 24 new drawings at both sizes, in the palette and inside the 14×14 middle at 16. Go (`assistant_icon_test.go`): the names the server accepts are the page's drawings, and the template and the create-assistant skill name them all.
+- By eye: every drawing at 16 and 32 pixels, enlarged and at its own size, on light and dark. Playwright on an isolated instance: the choice in an assistant's settings at 1440 px, light and dark, and at 390 px; one chosen, saved and shown in the sidebar after a reload. No page errors.

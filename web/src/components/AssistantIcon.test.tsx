@@ -5,7 +5,7 @@ import { ICON_COLORS, ICON_DRAWINGS } from "./assistantIcons";
 import { centreSquare } from "../assistants/iconUpload";
 
 describe("assistant icons", () => {
-  it("has twelve drawings at 16 and 32, in their palette", () => {
+  it("has 36 drawings at 16 and 32, in their palette", () => {
     expect(ICONS.map((i) => i.name)).toEqual([
       "camera",
       "mail",
@@ -19,6 +19,30 @@ describe("assistant icons", () => {
       "chat",
       "doc",
       "toolbox",
+      "tasks",
+      "idea",
+      "study",
+      "news",
+      "search",
+      "translate",
+      "terminal",
+      "bug",
+      "rocket",
+      "server",
+      "database",
+      "shield",
+      "flask",
+      "palette",
+      "picture",
+      "music",
+      "gamepad",
+      "money",
+      "shop",
+      "travel",
+      "home",
+      "health",
+      "food",
+      "people",
     ]);
     for (const [name, d] of Object.entries(ICON_DRAWINGS)) {
       for (const [n, grid] of [
@@ -36,6 +60,7 @@ describe("assistant icons", () => {
       // columns, as its other icons do.
       expect(d.g16[0].trim().replace(/\./g, ""), name).toBe("");
       expect(d.g16[15].replace(/\./g, ""), name).toBe("");
+      for (const row of d.g16) expect(row[0] + row[15], name).toBe("..");
     }
   });
 
