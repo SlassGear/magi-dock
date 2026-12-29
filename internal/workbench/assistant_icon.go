@@ -43,6 +43,18 @@ func builtinIcon(name string) bool {
 	return false
 }
 
+var iconNameRE = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// knownIcon reads a drawing this version does not have as the default: the
+// files are shared between computers, and another may run a newer one. The
+// file keeps the name.
+func knownIcon(v string) string {
+	if iconNameRE.MatchString(v) && !builtinIcon(v) {
+		return ""
+	}
+	return v
+}
+
 // checkIcon: "", a drawing's name, or a .png file name in the folder.
 func checkIcon(v string) error {
 	if v == "" || builtinIcon(v) || iconFileRE.MatchString(v) {

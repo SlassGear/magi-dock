@@ -40,6 +40,11 @@ func TestAssistantIconIsChecked(t *testing.T) {
 	if _, err := readAssistant(p); err == nil || !strings.Contains(err.Error(), "icon") {
 		t.Fatalf("a path outside its folder: %v", err)
 	}
+	// A drawing of a newer version, from another computer.
+	writeToml(t, p, "name = \"x\"\nagent = \"codex\"\nicon = \"unicorn\"")
+	if f, err := readAssistant(p); err != nil || f.Icon != "" {
+		t.Fatalf("a drawing not known here: %q %v", f.Icon, err)
+	}
 }
 
 // The names an assistant.toml may give are the drawings the page has, and
