@@ -2,9 +2,9 @@
 // assistant's, a session's subsessions, a project's related sessions and the
 // Other groups, Pinned and the assistants themselves all show their first LIST_SHOWN, Show more adds
 // LIST_STEP at a time and Show less folds them back. The open session and
-// every session that needs the user stay listed past the limit, and a search
-// shows every match. Active is not folded: what is there runs or waits
-// for the user.
+// every session that needs the user stay listed past the limit, in Pinned and
+// at an assistant those at work too, and a search shows every match. Active
+// is not folded: what is there runs or waits for the user.
 export const LIST_SHOWN = 5;
 export const LIST_STEP = 15;
 
@@ -22,23 +22,33 @@ export function limited<T>(
   return keeps ? [...shown, ...items.slice(limit).filter(keeps)] : shown;
 }
 
+// The limit Show more goes to: past LIST_STEP items not shown yet. Those
+// kept are passed over: they often lead the list, and it would show fewer
+// more than it says, or none.
+export function moreLimit<T>(items: T[], shown: T[], limit: number): number {
+  const there = new Set(shown);
+  let more = 0;
+  for (let i = 0; i < items.length; i++)
+    if (!there.has(items[i]) && ++more === LIST_STEP) return i + 1;
+  return Math.max(items.length, limit + LIST_STEP);
+}
+
 // The Show more and Show less buttons under a folded list whose rows sit at
 // depth (indented to line up with them).
-export function ShowMoreLess({
-  total,
+export function ShowMoreLess<T>({
+  items,
+  shown,
   limit,
   setLimit,
-  shown = Math.min(total, limit),
   depth = 1,
   first = LIST_SHOWN,
   all = false,
 }: {
-  total: number;
+  // The whole list, and what it shows of it now (limited's).
+  items: T[];
+  shown: T[];
   limit: number;
   setLimit: (n: number) => void;
-  // How many rows the list shows now (limited's length: those kept past
-  // the limit are already there); the first limit when left out.
-  shown?: number;
   depth?: number;
   // How many the folded list starts with, if fewer than LIST_SHOWN though
   // there are more (assistants turned off).
@@ -47,20 +57,21 @@ export function ShowMoreLess({
   all?: boolean;
 }) {
   if (all) return null;
+  const left = items.length - shown.length;
   const style = { paddingLeft: 36 + (depth - 1) * 12 };
   return (
     <>
-      {total > shown && (
+      {left > 0 && (
         <button
           type="button"
           className="show-more"
           style={style}
-          onClick={() => setLimit(limit + LIST_STEP)}
+          onClick={() => setLimit(moreLimit(items, shown, limit))}
         >
-          Show {Math.min(LIST_STEP, total - shown)} more
+          Show {Math.min(LIST_STEP, left)} more
         </button>
       )}
-      {limit > LIST_SHOWN && total > first && (
+      {limit > LIST_SHOWN && items.length > first && (
         <button
           type="button"
           className="show-more"

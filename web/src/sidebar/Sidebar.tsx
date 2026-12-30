@@ -449,8 +449,8 @@ const SessionRow = memo(function SessionRow({
             />
           ))}
           <ShowMoreLess
-            total={node.children.length}
-            shown={kids.length}
+            items={node.children}
+            shown={kids}
             limit={limit}
             setLimit={setLimit}
             depth={depth + 1}
@@ -650,8 +650,8 @@ function ProjectNode({
             ),
           )}
           <ShowMoreLess
-            total={project.entries.length}
-            shown={shown.length}
+            items={project.entries}
+            shown={shown}
             limit={limit}
             setLimit={setLimit}
             depth={depth + 1}
@@ -692,8 +692,8 @@ function ProjectNode({
                 ))}
               {showRelated && (
                 <ShowMoreLess
-                  total={project.related.length}
-                  shown={related.length}
+                  items={project.related}
+                  shown={related}
                   limit={relatedLimit}
                   setLimit={setRelatedLimit}
                   depth={depth + 1}
@@ -786,8 +786,8 @@ function OtherGroup({
             />
           ))}
           <ShowMoreLess
-            total={nodes.length}
-            shown={shown.length}
+            items={nodes}
+            shown={shown}
             limit={limit}
             setLimit={setLimit}
             all={forceOpen}
@@ -801,7 +801,7 @@ function OtherGroup({
 // How many of a section's sessions wait for the user, as its header says.
 // One assistant (lib/assistants.ts): opening it shows its ongoing topic or
 // a new message for it; it unfolds to its sessions.
-function AssistantRow({
+export function AssistantRow({
   assistant: a,
   nodes,
   actions,
@@ -841,7 +841,7 @@ function AssistantRow({
   const items = limited(
     nodes,
     limit,
-    (n) => keepsRow(n, "assistants", actions),
+    (n) => keepsBusy(n, "assistants", actions),
     searching,
   );
   const [anchor, setAnchor] = useState<Element | null>(null);
@@ -1119,8 +1119,8 @@ function AssistantRow({
             />
           ))}
           <ShowMoreLess
-            total={nodes.length}
-            shown={items.length}
+            items={nodes}
+            shown={items}
             limit={limit}
             setLimit={setLimit}
             all={searching}
@@ -1159,6 +1159,10 @@ export const inHand = (
 
 const keepsRow = (n: Node, scope: string, actions: Actions): boolean =>
   keepsNode(n, actions.activeId) || inHand(n, scope, actions);
+// In Pinned and at an assistant also those where something happens: they are
+// not under Active, so none may be out of sight here.
+const keepsBusy = (n: Node, scope: string, actions: Actions): boolean =>
+  urgency(n) < 2 || keepsRow(n, scope, actions);
 
 function needsYouBadge(nodes: Node[]) {
   return countBadge(nodes.filter(needsYou).length);
@@ -1371,8 +1375,7 @@ export function Sidebar({
   const pinnedShown = limited(
     model.pinned,
     pinnedLimit,
-    // Those at work are not under Active, so none may be out of sight here.
-    (n) => urgency(n) < 2 || keepsRow(n, "pinned", actions),
+    (n) => keepsBusy(n, "pinned", actions),
     model.searching,
   );
   const projectOf = (n: Node) =>
@@ -1523,8 +1526,8 @@ export function Sidebar({
               />
             ))}
             <ShowMoreLess
-              total={rows.total}
-              shown={rows.listed.length}
+              items={rows.rows}
+              shown={rows.listed}
               limit={assistantLimit}
               setLimit={setAssistantLimit}
               first={rows.first}
@@ -1551,8 +1554,8 @@ export function Sidebar({
               />
             ))}
             <ShowMoreLess
-              total={model.pinned.length}
-              shown={pinnedShown.length}
+              items={model.pinned}
+              shown={pinnedShown}
               limit={pinnedLimit}
               setLimit={setPinnedLimit}
               all={model.searching}

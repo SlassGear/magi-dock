@@ -512,8 +512,8 @@ export function PageGroup({
             </button>
           ))}
           <ShowMoreLess
-            total={pages.length}
-            shown={shown.length}
+            items={pages}
+            shown={shown}
             limit={limit}
             setLimit={setLimit}
             depth={0}

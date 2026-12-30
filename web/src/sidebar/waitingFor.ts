@@ -118,7 +118,7 @@ export function assistantRows<
   return {
     listed,
     waiting: listed.reduce((n, r) => n + r.wait.count, 0),
-    total: rows.length,
+    rows,
     first,
   };
 }
