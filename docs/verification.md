@@ -1762,3 +1762,8 @@ These are maintainer notes on how each feature of Magi Dock (Agent Workbench bef
 
 - Vitest (`AssistantIcon.test.tsx`): the 24 new drawings at both sizes, in the palette and inside the 14×14 middle at 16. Go (`assistant_icon_test.go`): the names the server accepts are the page's drawings, and the template and the create-assistant skill name them all.
 - By eye: every drawing at 16 and 32 pixels, enlarged and at its own size, on light and dark. Playwright on an isolated instance: the choice in an assistant's settings at 1440 px, light and dark, and at 390 px; one chosen, saved and shown in the sidebar after a reload. No page errors.
+
+## An assistant's sessions at work stay listed (after v0.16.0)
+
+- Vitest (`limit.test.tsx`): of an assistant's eleven sessions, those past the fifth that run, have background work, failed, need the user or have a subsession at work stay listed; an idle one waits behind Show more. Show more adds as many rows as it says, also when those kept lead the list.
+- Playwright on an isolated instance with a stand-in Claude and an assistant of thirty sessions: seven of them at work, none among the newest five, were all listed while folded and not under Active; Show 15 more added fifteen; opening a row's menu changed no other row; five again once they were done. Light and dark at 1440 px, and at 390 px. No page errors.

@@ -65,7 +65,7 @@ describe("the Assistants heading and its rows", () => {
     ]);
     expect(v.waiting).toBe(3);
     // The third is turned off: behind Show more.
-    expect([v.total, v.first]).toEqual([3, 2]);
+    expect([v.rows.length, v.first]).toEqual([3, 2]);
   });
   it("hands each row its runs under way, which wait for no one", () => {
     const run = { routine: "r", name: "Check mail", run: {} } as RunningRun;
@@ -118,7 +118,7 @@ describe("the Assistants heading and its rows", () => {
   it("puts Moss first, then pins, then activity, five at first", () => {
     const v = assistantRows(many, history, {});
     expect(dirs(v)).toBe("maincdfb");
-    expect([v.total, v.first]).toEqual([7, 5]);
+    expect([v.rows.length, v.first]).toEqual([7, 5]);
     expect(dirs(assistantRows(many, history, {}, { limit: 20 }))).toBe(
       "maincdfbae",
     );
