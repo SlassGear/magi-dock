@@ -21,7 +21,7 @@ import {
 import { usePreferences } from "../../composer/suggestion";
 import { ContinueToggle } from "../ContinueToggle";
 import { Button } from "../ui/button";
-import { UnitPlate } from "../../slassgear-vi";
+import { UnitPlate } from "slassgear-vi/sg-00";
 import { OTHER_UNITS, SeriesMark } from "../Logo";
 
 // Restrained industrial nameplate card for SG-00 Magi Dock (About tab).
