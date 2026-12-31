@@ -123,7 +123,8 @@ Works with Claude Code 2.1.330+, Codex 0.170+, Antigravity CLI 1.5.25+ and DeepS
 
 ## License
 
-[MIT](LICENSE)
+The code is under [MIT](LICENSE). The SlassGear names, logos, animations and machine
+artwork are not; they are under [LICENSE-VI.md](LICENSE-VI.md).
 
 ---
 

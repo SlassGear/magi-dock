@@ -10,5 +10,9 @@ export default defineConfig({
   resolve: { alias: { "@": new URL("./src", import.meta.url).pathname } },
   // themes.test.ts reads the stylesheets as text (?raw); Vitest blanks CSS
   // modules it isn't told to load.
-  test: { css: { include: [/\/src\/(style|themes)\.css/] } },
+  // slassgear-vi ships TSX, which Node can't load by itself.
+  test: {
+    css: { include: [/\/src\/(style|themes)\.css/] },
+    server: { deps: { inline: ["slassgear-vi"] } },
+  },
 });

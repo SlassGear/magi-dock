@@ -4,10 +4,10 @@ import {
   UnitLogo,
   UNITS,
   type UnitId,
-} from "../slassgear-vi";
+} from "slassgear-vi/sg-00";
 
 // SG-00 Magi Dock marks. The drawings and their motion are generated
-// (src/slassgear-vi); this file only sets the sizes used here.
+// in the slassgear-vi package; this file only sets the sizes used here.
 
 // Sidebar header: animated cartridge, pixel wordmark and unit number.
 export function LogoLockup() {
