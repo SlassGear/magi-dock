@@ -119,6 +119,16 @@ Review the current changes. List only problems you can show, most severe first, 
 
 While a goal is set, a bar above the composer shows its status in the CLI's words (*Pursuing goal*, *Goal paused*, *Goal stalled*, *Goal achieved* for Codex and dsh; *Goal active*, *Goal met* for Claude and Antigravity), the objective, and time, checks and tokens; click it for the full objective and the latest check. Its buttons are **Pause**, **Resume** and **Edit** (Codex) and **Stop**, which ends the goal and also stops the turn pursuing it. When a goal ends, a line in the conversation says how, and the bar stays until you close it. A Codex engine pursuing a goal is not put to sleep between its turns.
 
+### Checking GPT-6.3 Astra
+
+Codex tells a model its exact version only when the model of a session changes, and compacting the context drops that line. The model may then call itself just "GPT-6". **Settings → Experimental → Check GPT-6.3 Astra after compaction** (off by default) does what you might do by hand: it asks GPT-6.2 Sol which model it is, then goes back to GPT-6.3 Astra and asks again.
+
+- **Which sessions:** every Codex session set to GPT-6.3 Astra, new ones too. Others are left alone.
+- **When:** about 10 seconds after a turn ends, once per compaction. It waits while the session has a running turn, queued messages, an active goal, or something for you to answer.
+- **What it costs:** two short turns in the conversation, from your quota. The Sol turn runs at low effort. What you write meanwhile is queued and goes to Astra.
+- **Your settings come back:** the session returns to Astra at its own effort, also if the check fails, you stop it, or Magi Dock restarts.
+- **Suspected** under the composer, with a name: Codex's server reported that model instead of Astra, or Astra gave that answer at the end instead of naming itself.
+
 ### Background work
 
 Work that runs outside a turn shows where you look, and can be stopped there.
@@ -417,6 +427,7 @@ How the global rules are copied and private words checked: [Computers and privat
 - **Routines:** messages and commands run on a schedule (see [Routines](#routines)).
 - **Access & security:** how this page is connected, which devices may sign in and how, allowed origins, and signed-in devices (see [Access from other devices](#access-from-other-devices)). Saved with its button. Below it, **Path prefix** serves the pages under a path such as `/aw1/` for a reverse proxy ([Under a path](install.md#under-a-path)); saving it applies at once and moves the page there.
 - Unsaved changes on Agents or Access & security are marked on the tab and kept while you switch tabs. Closing asks before discarding them.
+- **Experimental:** features still being tried out, each off by default: the [GPT-6.3 Astra check](#checking-gpt-63-astra). They apply at once.
 - **About:**
   - This workbench: version with its release notes, web build, how long it has run, whether engines run as systemd units or child processes, platform and Go version, listen address, data directory, start at login.
   - Each CLI: version, path, whether the program and its home folder were chosen in Settings, and for Claude Code the optional features the workbench uses that this version has.

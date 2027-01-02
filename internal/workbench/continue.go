@@ -82,6 +82,10 @@ func atWork(r *runtime, now time.Time) (continued, bool) {
 	if s.NativeID == "" || s.ReadOnly || s.Archived || s.Status == "stopped" || r.interrupted {
 		return c, false
 	}
+	if r.proc != nil && r.turn && r.check.asking != "" {
+		// Only the workbench's own model check (model_check.go).
+		return c, false
+	}
 	if r.proc != nil && r.turn {
 		c.Tag, c.Steered, c.Self = r.routineRun, slices.Clone(r.steeredTags), r.selfTurn
 		return c, true

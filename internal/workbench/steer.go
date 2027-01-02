@@ -157,6 +157,8 @@ func (m *Manager) steerable(id string) (r *runtime, reason string) {
 		return r, "the turn had ended"
 	case len(r.pending) > 0:
 		return r, "answer the pending request first"
+	case r.check.asking != "":
+		return r, "the model check ends first"
 	}
 	return r, ""
 }

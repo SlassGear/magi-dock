@@ -64,6 +64,8 @@ type Telemetry struct {
 	Background []BackgroundTask `json:"background,omitempty"`
 	// What the user would likely type next (suggest.go).
 	Suggestion string `json:"suggestion,omitempty"`
+	// Why the session's model is in doubt (model_check.go).
+	ModelMark *ModelMark `json:"modelMark,omitempty"`
 }
 type metadata struct {
 	Models      []any          `json:"models"`
@@ -195,7 +197,7 @@ func (m *Manager) codexSyncSettings(id, thread string) (mode string, leftPlan bo
 		m.mu.Unlock()
 		return "", false
 	}
-	chosen := m.options(r.session.ID)
+	chosen := checkOptions(r, m.options(r.session.ID))
 	if chosen.Mode != "" && chosen.Model == "" {
 		chosen.Model = r.effective.Model
 	}
@@ -637,6 +639,9 @@ func (m *Manager) Telemetry(id string) Telemetry {
 	if r := m.find(id); r != nil && r.proc != nil {
 		t.Background = tasksOf(r)
 		t.Suggestion = suggestionOf(r)
+		if r.check.mark != nil && m.modelChecked(r) {
+			t.ModelMark = r.check.mark
+		}
 	}
 	t.Background = append(t.Background, m.dshScheduleRows(id)...)
 	m.mu.Unlock()

@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Button } from "./components/ui/button";
 import { DetailsPopup } from "./components/DetailsPopup";
+import { markLabel, markText, type ModelMark } from "./lib/modelMark";
 import {
   cachedCapabilities,
   cachedQuota,
@@ -85,6 +86,8 @@ type Usage = {
   reading?: boolean;
   // What the user would likely type next, after a turn.
   suggestion?: string;
+  // Why the session's model is in doubt (server model_check.go).
+  modelMark?: ModelMark;
 };
 type Meta = {
   models?: Model[];
@@ -571,6 +574,11 @@ export function UsageDetails({ ctl, session, hint }: Part & { hint?: string }) {
             {data?.pending && (
               <span className="usage-pending">Pending — next turn · </span>
             )}
+            {data?.modelMark && (
+              <span className="model-mark" title={markText(data.modelMark)}>
+                {markLabel(data.modelMark)} ·{" "}
+              </span>
+            )}
             {session.status === "running" && data?.speed
               ? `~${data.speed.toFixed(1)} tok/s · `
               : !["running", "waiting"].includes(session.status) &&
@@ -598,6 +606,9 @@ export function UsageDetails({ ctl, session, hint }: Part & { hint?: string }) {
         {(_close, open) => (
           <div className="usage-body">
             <p>Current model: {data?.effective.model || "CLI default"}</p>
+            {data?.modelMark && (
+              <p className="model-mark">{markText(data.modelMark)}</p>
+            )}
             <p>
               Session tokens: {count(tokens(data?.total))} · This turn:{" "}
               {count(tokens(data?.last))}

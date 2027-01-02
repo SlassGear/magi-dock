@@ -30,6 +30,9 @@ type Preferences struct {
 	// ContinueAfterUpdate: tell the sessions an update cut short to go on
 	// (continue.go; off unless turned on).
 	ContinueAfterUpdate bool `json:"continueAfterUpdate"`
+	// ModelCheck: after a compaction, check the model of the Codex sessions
+	// set to GPT-6.3 Astra (model_check.go; off unless turned on).
+	ModelCheck bool `json:"modelCheck"`
 	// AssistantDetail and SessionDetail: how much of the work behind each
 	// reply conversations show, in the assistants' sessions and in the
 	// others (DetailMessages unless changed).
