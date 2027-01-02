@@ -575,7 +575,7 @@ export function buildSidebar(
     .map((id) => flat.find((n) => n.session.id === id))
     .filter((n): n is Node => !!n)
     .map(arranged)
-    .sort(urgentFirst(() => 0));
+    .sort(byActivity);
   // Subsessions (subagents) stay under their parent here too: a session is
   // listed when it is active or one of its subsessions is at work or needs
   // you, with those subsessions under it, ranked by the most urgent of them.

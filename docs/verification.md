@@ -1774,3 +1774,8 @@ These are maintainer notes on how each feature of Magi Dock (Agent Workbench bef
 - Real Codex CLI 0.180.0 on an isolated instance (own port, data directory and home), one short session at medium effort: after `/compact`, Codex's record shows a turn on `gpt-6.2-sol` at low and one on `gpt-6.3-astra` at medium, each after its `The current model is …` line, and no more turns.
 - Playwright on an isolated instance, with made-up marks: the marks and the switch in Settings → Experimental, light and dark at 1440 px, and at 390 px. No page errors.
 - Not seen for real: `model/rerouted` from the server, a check in a long conversation, and any effect on the quality of answers.
+
+## The sidebar stays as you left it, and Pinned by activity (after v0.17.0)
+
+- Vitest (`folding.test.tsx`, `tree.test.ts`): what is unfolded is kept for each list on its own, dropped at its default, bounded at 200 entries, read from another tab, and ignored when damaged or without storage; Pinned by urgency, then activity, while Later keeps its order.
+- Playwright on an isolated instance with made-up sessions and assistants: a folder, its related sessions, a session's subsessions, an assistant, Pinned, the assistants and Other, all taken past five with Show more, were the same after a reload, after folding the folder, and after a search with clicks on what it had opened; Show less was kept; opening a subsession kept nothing; a pinned session with new activity moved to the top. Light and dark at 1440 px, and at 390 px. No page errors.

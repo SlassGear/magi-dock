@@ -61,7 +61,8 @@ import { since, whereRuns } from "../routines/when";
 import { PixelPulse } from "../components/pixel";
 import { api } from "../lib/api";
 import { readStored, writeStored } from "../lib/stored";
-import { LIST_SHOWN, ShowMoreLess, limited } from "./limit";
+import { keepOpen, keptUnder, useKeptLimit, useKeptOpen } from "./folding";
+import { ShowMoreLess, limited } from "./limit";
 import { assistantRows, waitingFor } from "./waitingFor";
 import {
   activityOf,
@@ -262,8 +263,13 @@ const SessionRow = memo(function SessionRow({
   const childSelected = node.children.some(
     (c) => c.session.id === actions.activeId,
   );
-  const [open, setOpen] = useState(childSelected);
-  const [limit, setLimit] = useState(LIST_SHOWN);
+  const menuKey = scope + ":" + s.id;
+  const [open, setOpen, toggleOpen] = useKeptOpen(
+    menuKey,
+    childSelected,
+    !!actions.query,
+  );
+  const [limit, setLimit] = useKeptLimit(menuKey);
   const kids = limited(
     node.children,
     limit,
@@ -271,7 +277,6 @@ const SessionRow = memo(function SessionRow({
     !!actions.query,
   );
   const ref = useRef<HTMLDivElement>(null);
-  const menuKey = scope + ":" + s.id;
   const [anchor, setAnchor] = useState<Element | null>(null);
   const editing = actions.editing === menuKey;
   const pinned = actions.prefs.pinnedSessions.includes(s.id);
@@ -309,7 +314,7 @@ const SessionRow = memo(function SessionRow({
                 : `Show ${node.children.length} subsessions`
             }
             aria-expanded={open}
-            onClick={() => setOpen(!open)}
+            onClick={toggleOpen}
           >
             <ChevronRight size={12} className={open ? "chev open" : "chev"} />
           </button>
@@ -488,15 +493,16 @@ function ProjectNode({
       readStored("workbench-workspaces")[project.path] ??
       (project.pinned || holdsActive),
   );
-  const [limit, setLimit] = useState(LIST_SHOWN);
-  const [relatedLimit, setRelatedLimit] = useState(LIST_SHOWN);
+  const [limit, setLimit] = useKeptLimit("folder:" + project.path);
+  const relatedKey = "related:" + project.path;
+  const [relatedLimit, setRelatedLimit] = useKeptLimit(relatedKey);
   const related = limited(
     project.related,
     relatedLimit,
-    (n) => keepsRow(n, "related:" + project.path, actions),
+    (n) => keepsRow(n, relatedKey, actions),
     forceOpen,
   );
-  const [relatedOpen, setRelatedOpen] = useState(false);
+  const [relatedOpen, , toggleRelated] = useKeptOpen(relatedKey);
   const [anchor, setAnchor] = useState<Element | null>(null);
   const menuKey = "folder:" + project.path;
   const folder = (op: FolderOp) => {
@@ -539,6 +545,8 @@ function ProjectNode({
           title={project.path}
           aria-expanded={expanded}
           onClick={() => {
+            // A search opens it, whatever is clicked; nothing to remember.
+            if (forceOpen) return;
             setOpen(!expanded);
             writeStored("workbench-workspaces", project.path, !expanded);
           }}
@@ -665,7 +673,7 @@ function ProjectNode({
                 style={{ paddingLeft: 22 + depth * 12 }}
                 aria-expanded={showRelated}
                 title="Sessions launched elsewhere that worked in this project"
-                onClick={() => setRelatedOpen(!relatedOpen)}
+                onClick={forceOpen ? undefined : toggleRelated}
               >
                 <ChevronRight
                   size={11}
@@ -679,7 +687,7 @@ function ProjectNode({
                     key={"related:" + n.session.id}
                     node={n}
                     depth={depth + 1}
-                    scope={"related:" + project.path}
+                    scope={relatedKey}
                     context={
                       "↗ " +
                       (n.session.workspace || n.session.cwd)
@@ -741,7 +749,7 @@ function OtherGroup({
     () =>
       readStored("workbench-workspaces")[id] ?? (defaultOpen || holdsActive),
   );
-  const [limit, setLimit] = useState(LIST_SHOWN);
+  const [limit, setLimit] = useKeptLimit("other:" + id);
   useEffect(() => {
     if (holdsActive) setOpen(true);
   }, [holdsActive]);
@@ -764,6 +772,7 @@ function OtherGroup({
           className="project-toggle"
           aria-expanded={expanded}
           onClick={() => {
+            if (forceOpen) return;
             setOpen(!expanded);
             writeStored("workbench-workspaces", id, !expanded);
           }}
@@ -833,7 +842,7 @@ export function AssistantRow({
   // bell, or alone.
   running?: RunningRun[];
 }) {
-  const [limit, setLimit] = useState(LIST_SHOWN);
+  const [limit, setLimit] = useKeptLimit("assistant:" + a.dir);
   // Searching: its matching sessions are listed, all of them, as a
   // project's are.
   const searching = !!actions.query && nodes.length > 0;
@@ -911,7 +920,7 @@ export function AssistantRow({
               listed ? "Hide its sessions" : `Show its ${nodes.length} sessions`
             }
             aria-expanded={listed}
-            onClick={() => onUnfold(a.dir, !listed)}
+            onClick={() => !searching && onUnfold(a.dir, !unfolded)}
           >
             <ChevronRight size={12} className={listed ? "chev open" : "chev"} />
           </button>
@@ -1200,6 +1209,7 @@ function Section({
         className="section-head"
         aria-expanded={expanded}
         onClick={() => {
+          if (forceOpen) return;
           setOpen(!expanded);
           writeStored("workbench-sections", id, !expanded);
         }}
@@ -1274,9 +1284,9 @@ export function Sidebar({
   const [showHidden, setShowHidden] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
-  const [assistantLimit, setAssistantLimit] = useState(LIST_SHOWN);
-  const [unfolded, setUnfolded] = useState<string[]>([]);
-  const [pinnedLimit, setPinnedLimit] = useState(LIST_SHOWN);
+  const [assistantLimit, setAssistantLimit] = useKeptLimit("assistants");
+  const [unfolded, setUnfolded] = useState(() => keptUnder("assistant:"));
+  const [pinnedLimit, setPinnedLimit] = useKeptLimit("pinned");
   const offCount = assistants.filter((a) => a.enabled === false).length;
   const hasMoss = mossIn(assistants);
   const [editing, setEditing] = useState<string | null>(null);
@@ -1514,11 +1524,12 @@ export function Sidebar({
                 onOpen={onOpenAssistant}
                 open={r.assistant.dir === openAssistantDir}
                 unfolded={unfolded.includes(r.assistant.dir)}
-                onUnfold={(dir, open) =>
+                onUnfold={(dir, open) => {
+                  keepOpen("assistant:" + dir, open);
                   setUnfolded((v) =>
                     open ? [...v, dir] : v.filter((d) => d !== dir),
-                  )
-                }
+                  );
+                }}
                 installed={installedAgents}
                 runs={r.runs}
                 reports={r.reports}
