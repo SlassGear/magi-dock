@@ -2992,7 +2992,8 @@ textarea {
 /* Settings: access from other devices. */
 /* Settings: three tabs in a wider dialog. */
 .modal.settings-modal {
-  width: min(640px, calc(100vw - 32px));
+  /* Every tab fits, also with the dots of unsaved changes. */
+  width: min(728px, calc(100vw - 32px));
   /* One height for every tab: switching does not move the dialog. */
   height: min(760px, 92dvh);
   padding: 26px 28px 24px;
@@ -4691,6 +4692,9 @@ button.agent-option {
 }
 .context-ring.high .ring-value {
   stroke: var(--warning);
+}
+.model-mark {
+  color: var(--warning);
 }
 .usage-pending {
   display: none;

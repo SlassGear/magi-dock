@@ -30,6 +30,8 @@ export type Preferences = {
   preventLock?: boolean;
   // Tell the sessions an update cut short to go on.
   continueAfterUpdate?: boolean;
+  // After a compaction, check the model of sessions set to GPT-6.3 Astra.
+  modelCheck?: boolean;
   // How much of the work behind each reply shows, in the assistants'
   // sessions and in the others.
   assistantDetail?: Detail;

@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 import { AccessTab } from "./AccessTab";
 import { AboutTab } from "./AboutTab";
 import { AgentsTab } from "./AgentsTab";
+import { ExperimentalTab } from "./ExperimentalTab";
 import { GeneralTab } from "./GeneralTab";
 import { RoutinesTab } from "./RoutinesTab";
 import { AssistantsTab } from "../../assistants/lazy";
@@ -19,6 +20,7 @@ export type SettingsTab =
   | "routines"
   | "usage"
   | "access"
+  | "experimental"
   | "about";
 export const TABS: { id: SettingsTab; label: string }[] = [
   { id: "general", label: "General" },
@@ -27,6 +29,7 @@ export const TABS: { id: SettingsTab; label: string }[] = [
   { id: "routines", label: "Routines" },
   { id: "usage", label: "Usage" },
   { id: "access", label: "Access & security" },
+  { id: "experimental", label: "Experimental" },
   { id: "about", label: "About" },
 ];
 // Tabs with unsaved changes.
@@ -210,6 +213,9 @@ export function SettingsDialog({
             onDirty={mark(setDirty, "access")}
             onBusy={mark(setWorking, "access")}
           />
+        </div>
+        <div {...panel("experimental")}>
+          <ExperimentalTab />
         </div>
         <div {...panel("about")}>
           <AboutTab active={open && tab === "about"} />

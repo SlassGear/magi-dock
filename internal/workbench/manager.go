@@ -162,6 +162,8 @@ type runtime struct {
 	// the engine exited (agent_messages.go).
 	messageResumed bool
 	reply          string
+	// Codex: the model check after a compaction (model_check.go).
+	check modelCheck
 }
 type Manager struct {
 	// Terminal tabs (terminal.go), made on first use.
@@ -721,7 +723,7 @@ func (m *Manager) send(id, text string, images []string, routine string) error {
 			switch r.session.Agent {
 			case "codex":
 				params := map[string]any{"threadId": r.session.NativeID, "input": codexInput(attach, text, pics)}
-				chosen := m.options(r.session.ID)
+				chosen := checkOptions(r, m.options(r.session.ID))
 				if chosen.Mode != "" && chosen.Model == "" {
 					chosen.Model = r.effective.Model
 				}
@@ -911,6 +913,9 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 		}
 		return
 	}
+	if m.modelCheckAnswer(r, v) {
+		return
+	}
 	if m.sideReceive(r, v) {
 		return
 	}
@@ -929,8 +934,15 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 		// Codex keeps turn overrides for later turns, so a cleared override
 		// leaves the previous value in effect.
 		r.effective = mergeOptions(r.effective, chosen)
+		// It carried the model a check had yet to give back.
+		m.modelGivenBack(r)
 	}
-	m.track(r, v)
+	if model := r.effective.Model; r.session.Agent == "codex" && m.noteModel(r, v) {
+		m.track(r, v)
+		r.effective.Model = model
+	} else {
+		m.track(r, v)
+	}
 	if activity(r, v) {
 		r.last = time.Now()
 	}
@@ -1029,6 +1041,7 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 			// mode, a goal that waited there starts, as Codex starts an
 			// active goal on waking in Default mode anyway.
 			r.goalRead = false
+			m.resumeModelCheck(r)
 			if chosen := m.options(r.session.ID); chosen.Mode != "" && chosen.Mode != r.effective.Mode {
 				go m.codexApplyOptions(r.session.ID, r.session.NativeID, true)
 			}
@@ -1112,7 +1125,19 @@ func (m *Manager) receive(id string, generation int, v map[string]any) {
 			r.pending = map[string]any{}
 			m.status(r, "idle")
 			turnStatus := str(obj(params["turn"])["status"])
-			m.turnEnded(r, turnStatus == "failed" || turnStatus == "interrupted")
+			failed := turnStatus == "failed" || turnStatus == "interrupted"
+			if r.check.asking != "" {
+				if m.modelCheckTurnEnded(r, failed) {
+					return
+				}
+				// The check's failure does not hold back the user's queue;
+				// a stop does, as ever.
+				failed = false
+			}
+			m.turnEnded(r, failed)
+			if !failed {
+				m.modelCheckLater(r)
+			}
 		}
 	} else if r.session.Agent == "agy" {
 		m.agyReceive(r, v)

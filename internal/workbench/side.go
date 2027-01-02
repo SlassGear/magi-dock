@@ -424,7 +424,7 @@ func (m *Manager) runSide(ctx context.Context, sc *sideRuntime, text string) err
 				m.saveSide(sc)
 			}
 			sc.generation = r.generation
-			sc.options = m.options(r.session.ID)
+			sc.options = checkOptions(r, m.options(r.session.ID))
 			if sc.options.Model == "" {
 				sc.options.Model = r.effective.Model
 			}

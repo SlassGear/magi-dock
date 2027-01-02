@@ -853,6 +853,7 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			PreventSleep        *bool        `json:"preventSleep"`
 			PreventLock         *bool        `json:"preventLock"`
 			ContinueAfterUpdate *bool        `json:"continueAfterUpdate"`
+			ModelCheck          *bool        `json:"modelCheck"`
 			AssistantDetail     *DetailLevel `json:"assistantDetail"`
 			SessionDetail       *DetailLevel `json:"sessionDetail"`
 		}
@@ -878,6 +879,9 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 		}
 		if v.ContinueAfterUpdate != nil {
 			p.ContinueAfterUpdate = *v.ContinueAfterUpdate
+		}
+		if v.ModelCheck != nil {
+			p.ModelCheck = *v.ModelCheck
 		}
 		if v.AssistantDetail != nil {
 			p.AssistantDetail = *v.AssistantDetail
