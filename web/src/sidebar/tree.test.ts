@@ -180,13 +180,13 @@ describe("sidebar tree", () => {
     expect(back.active[0].session.id).toBe("codex:a");
   });
 
-  it("keeps pin order and puts pinned projects first", () => {
+  it("sorts Pinned by activity and puts pinned projects first", () => {
     let p = emptyPrefs();
     p = applyOp(p, "pinSession", "codex:d");
     p = applyOp(p, "pinSession", "claude:b");
     p = applyOp(p, "pinWorkspace", "/y/old");
     const m = buildSidebar(sessions, p);
-    expect(m.pinned.map((n) => n.session.id)).toEqual(["codex:d", "claude:b"]);
+    expect(m.pinned.map((n) => n.session.id)).toEqual(["claude:b", "codex:d"]);
     expect(m.projects[0]).toMatchObject({ name: "old", pinned: true });
   });
 
@@ -771,17 +771,18 @@ describe("sessions where something happens", () => {
     expect(ids(a.assistants)).toEqual(byTime);
   });
 
-  it("lead in Pinned and Later, which keep the user's order otherwise", () => {
+  it("lead in Pinned and in Later, which keeps the user's order otherwise", () => {
     const put = (op: "pinSession" | "saveLater") =>
       ["loaded", "new", "parent", "asks"].reduce(
         (p, id) => applyOp(p, op, "codex:" + id),
         emptyPrefs(),
       );
+    // The newest activity first, whichever was pinned first.
     expect(ids(buildSidebar(list(), put("pinSession")).pinned)).toEqual([
       "codex:asks",
       "codex:parent",
-      "codex:loaded",
       "codex:new",
+      "codex:loaded",
     ]);
     expect(ids(buildSidebar(list(), put("saveLater")).other.later)).toEqual([
       "codex:asks",
